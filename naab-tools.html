@@ -6,27 +6,27 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ip-api.com https://ipinfo.io https://ipapi.co https://api.ipify.org https://ipwho.is https://dns.google https://cloudflare-dns.com https://dns.quad9.net:5053; img-src 'self' data:; base-uri 'none'; form-action 'none';">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231976FF'/%3E%3Ctext x='20' y='28' font-size='20' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'%3EN%3C/text%3E%3C/svg%3E">
-<title>NaaB Toolbox</title>
-<meta name="description" content="Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.">
+<title>NaaB Tools</title>
+<meta name="description" content="Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.">
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
-<meta property="og:title" content="NaaB Toolbox">
-<meta property="og:description" content="Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.">
-<meta property="og:site_name" content="NaaB Toolbox">
+<meta property="og:title" content="NaaB Tools">
+<meta property="og:description" content="Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.">
+<meta property="og:site_name" content="NaaB Tools">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="NaaB Toolbox">
-<meta name="twitter:description" content="Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.">
+<meta name="twitter:title" content="NaaB Tools">
+<meta name="twitter:description" content="Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "NaaB Toolbox",
-  "description": "Free client-side security tools for pentesters: encoder/decoder, hash generator, JWT debugger, reverse shell, IP/DNS lookup, Google dork builder, AES encrypt/decrypt, JSON parser, subnet calculator.",
-  "applicationCategory": "SecurityApplication",
+  "name": "NaaB Tools",
+  "description": "Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.",
+  "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
   "browserRequirements": "Requires JavaScript",
   "offers": {
@@ -167,10 +167,9 @@ header.topbar {
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand .logo {
   width: 40px; height: 40px; border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  display: grid; place-items: center; color: var(--accent-contrast);
+  object-fit: contain; flex-shrink: 0;
   box-shadow: 0 4px 14px rgba(25,118,255,0.35);
-  font-weight: 800; font-size: 20px; flex-shrink: 0;
+  background: var(--bg-elev-2);
 }
 .brand h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .brand .sub { font-size: 12px; color: var(--text-dim); margin: 0; }
@@ -479,20 +478,55 @@ footer {
 }
 .footer-inner {
   max-width: 1200px; margin: 0 auto;
-  display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 28px;
+  display: grid; grid-template-columns: 1.4fr 2.6fr 1fr 1fr; gap: 28px;
   padding-bottom: 20px; border-bottom: 1px solid var(--border);
 }
 .footer-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.footer-brand .logo { width: 32px; height: 32px; font-size: 16px; border-radius: 8px; }
+.footer-brand .logo { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; }
 .footer-brand span { font-weight: 700; color: var(--text); font-size: 14px; }
-.footer-desc { font-size: 12px; line-height: 1.6; margin: 0; max-width: 360px; }
+.footer-desc { font-size: 12px; line-height: 1.6; margin: 0 0 12px; max-width: 320px; }
 .footer-col h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text); margin: 0 0 10px; font-weight: 700; }
 .footer-col a { display: block; color: var(--text-dim); font-size: 13px; padding: 3px 0; transition: color .15s; text-decoration: none; }
 .footer-col a:hover { color: var(--accent); }
-.footer-social { display: flex; gap: 14px; }
+.footer-social { display: flex; flex-wrap: wrap; gap: 10px; }
+.footer-social a {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid var(--border); color: var(--text-dim);
+  transition: border-color .15s, color .15s, background .15s, transform .15s;
+}
+.footer-social a:hover {
+  border-color: var(--accent); color: var(--accent);
+  background: rgba(25,118,255,0.06); transform: translateY(-2px);
+}
+.footer-social svg { width: 18px; height: 18px; }
+.footer-tools-inline { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.footer-tools-inline a {
+  font-size: 12px; color: var(--text-dim); padding: 2px 0;
+  transition: color .15s; text-decoration: none;
+}
+.footer-tools-inline a:hover { color: var(--accent); }
 .footer-bottom { max-width: 1200px; margin: 16px auto 0; text-align: center; font-size: 12px; }
 .footer-bottom p { margin: 4px 0; }
 footer a { color: var(--accent); text-decoration: none; }
+.footer-site-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px;
+  border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--text); transition: border-color .15s, background .15s, color .15s;
+}
+.footer-site-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(25,118,255,0.06); }
+.footer-site-link svg { flex-shrink: 0; }
+.footer-powered {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text-dim); margin-top: 2px;
+}
+.footer-powered a {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-weight: 700; color: var(--text); text-decoration: none;
+  transition: color .15s;
+}
+.footer-powered a:hover { color: var(--accent); }
+.footer-powered svg { flex-shrink: 0; }
 
 /* Mobile sidebar overlay */
 .sidebar-overlay { display: none; }
@@ -513,11 +547,14 @@ footer a { color: var(--accent); text-decoration: none; }
   .sidebar-overlay.show { display: block; }
   .content { padding: 16px; }
 }
-@media (max-width: 700px) {
+@media (max-width: 1100px) {
   .footer-inner { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 480px) {
+@media (max-width: 700px) {
   .footer-inner { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 480px) {
+
 }
 
 /* Loading spinner */
@@ -618,6 +655,55 @@ footer a { color: var(--accent); text-decoration: none; }
 .ts-now-display { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
 .ts-now-display .ts-big { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; color: var(--accent); }
 .ts-now-display .ts-sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+#tsUnixInput, #tsDateInput {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 14px; padding: 9px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-elev); color: var(--text);
+  outline: none; transition: border-color .15s, box-shadow .15s;
+  width: 100%; box-sizing: border-box;
+}
+#tsUnixInput:focus, #tsDateInput:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18);
+}
+#tsUnixInput::placeholder { color: var(--text-dim); font-style: italic; }
+#tsDateInput::-webkit-calendar-picker-indicator {
+  cursor: pointer; padding: 4px; margin: -4px -4px -4px 0;
+  color: transparent;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+  background-repeat: no-repeat; background-position: center; background-size: 14px;
+  transition: background-image .15s, transform .15s;
+}
+#tsDateInput::-webkit-calendar-picker-indicator:hover {
+  transform: scale(1.1);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230F172A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+}
+[data-theme="dark"] #tsDateInput::-webkit-calendar-picker-indicator {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238B949E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+}
+[data-theme="dark"] #tsDateInput::-webkit-calendar-picker-indicator:hover {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23E6EDF3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+}
+#tsDateInput { color-scheme: light dark; cursor: text; }
+#tsDateInput::-webkit-datetime-edit { color: var(--text); }
+#tsDateInput::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+#tsDateInput::-webkit-datetime-edit-text { color: var(--text-dim); padding: 0 2px; }
+#tsDateInput::-webkit-datetime-edit-year-field,
+#tsDateInput::-webkit-datetime-edit-month-field,
+#tsDateInput::-webkit-datetime-edit-day-field,
+#tsDateInput::-webkit-datetime-edit-hour-field,
+#tsDateInput::-webkit-datetime-edit-minute-field,
+#tsDateInput::-webkit-datetime-edit-ampm-field {
+  color: var(--text); background: transparent; border-radius: 3px; padding: 1px 3px;
+}
+#tsDateInput::-webkit-datetime-edit-year-field:focus,
+#tsDateInput::-webkit-datetime-edit-month-field:focus,
+#tsDateInput::-webkit-datetime-edit-day-field:focus,
+#tsDateInput::-webkit-datetime-edit-hour-field:focus,
+#tsDateInput::-webkit-datetime-edit-minute-field:focus,
+#tsDateInput::-webkit-datetime-edit-ampm-field:focus {
+  background: rgba(25,118,255,0.15); color: var(--accent);
+}
 
 /* Panel entrance */
 .panel.active > .card { animation: cardIn .3s ease; }
@@ -657,10 +743,10 @@ footer a { color: var(--accent); text-decoration: none; }
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
   </button>
   <div class="brand">
-      <div class="logo">N</div>
+      <img class="logo" src="" alt="NaaB Tools logo">
       <div>
-        <h1>NaaB Toolbox</h1>
-        <p class="sub">Client-side security testing utilities</p>
+        <h1>NaaB Tools</h1>
+        <p class="sub">Free online tools for developers, security researchers, and network engineers</p>
       </div>
     </div>
     <div class="tool-search" id="toolSearchWrap" role="search">
@@ -670,6 +756,10 @@ footer a { color: var(--accent); text-decoration: none; }
       <div class="search-results" id="searchResults"></div>
     </div>
     <div class="topbar-right">
+      <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+        NaaB Tech
+      </a>
       <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
         <span class="dot" id="themeDot"></span>
         <span id="themeLabel">Dark</span>
@@ -1215,17 +1305,34 @@ footer a { color: var(--accent); text-decoration: none; }
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <div class="logo">N</div>
-        <span>NaaB Toolbox</span>
+        <img class="logo" src="" alt="NaaB Tools logo">
+        <span>NaaB Tools</span>
       </div>
-      <p class="footer-desc">Client-side security testing utilities. Runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <div class="footer-powered">
+        Powered by
+        <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          NaaB Tech
+        </a>
+      </div>
     </div>
     <div class="footer-col">
       <h4>Tools</h4>
-      <a href="#encoder">Encoder / Decoder</a>
-      <a href="#hash">Hash Generator</a>
-      <a href="#jwt">JWT Debugger</a>
-      <a href="#cidr">Subnet / CIDR</a>
+      <div class="footer-tools-inline">
+        <a href="#encoder">Encoder / Decoder</a>
+        <a href="#hash">Hash Generator</a>
+        <a href="#aes">AES Encrypt / Decrypt</a>
+        <a href="#revshell">Reverse Shell</a>
+        <a href="#dork">Google Dork Builder</a>
+        <a href="#jwt">JWT Debugger</a>
+        <a href="#ipdns">IP / DNS Lookup</a>
+        <a href="#cidr">Subnet / CIDR</a>
+        <a href="#json">JSON Parser</a>
+        <a href="#ts">Unix Timestamp Converter</a>
+        <a href="#pwgen">Password Generator</a>
+        <a href="#uuid">UUID Generator</a>
+      </div>
     </div>
     <div class="footer-col">
       <h4>Resources</h4>
@@ -1237,15 +1344,16 @@ footer a { color: var(--accent); text-decoration: none; }
     <div class="footer-col">
       <h4>Connect</h4>
       <div class="footer-social">
-        <a href="#" aria-label="GitHub">GitHub</a>
-        <a href="#" aria-label="Twitter">Twitter</a>
-        <a href="#" aria-label="LinkedIn">LinkedIn</a>
+        <a href="#" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="#" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="#" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="#" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
       </div>
     </div>
   </div>
   <div class="footer-bottom">
     <p>&copy; 2026 NaaB Tech. All rights reserved.</p>
-    <p>For authorized security testing and educational purposes only — misuse of these tools is illegal and unethical.</p>
+    <p>Tools that work for you. Privacy by design.</p>
   </div>
 </footer>
 
@@ -1332,6 +1440,7 @@ function applyTheme(theme, origin) {
   const root = document.documentElement;
   const apply = () => {
     root.setAttribute('data-theme', theme);
+    root.style.colorScheme = theme;
     $('themeLabel').textContent = theme === 'light' ? 'Light' : 'Dark';
     $('themeToggle').title = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
     $('themeToggle').setAttribute('aria-pressed', String(theme === 'light'));
@@ -3156,6 +3265,9 @@ function resetToNow() {
 
 tsUnixInput.addEventListener('input', updateFromUnix);
 tsDateInput.addEventListener('input', updateFromDate);
+tsDateInput.addEventListener('click', function() {
+  if (this.showPicker) try { this.showPicker(); } catch(e) {}
+});
 $('tsNowBtn').addEventListener('click', resetToNow);
 $('tsCopy').addEventListener('click', async () => {
   if (!tsUnixInput.value) { toast('Nothing to copy'); return; }
