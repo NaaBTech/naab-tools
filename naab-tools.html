@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ip-api.com https://ipinfo.io https://ipapi.co https://api.ipify.org https://ipwho.is https://dns.google https://cloudflare-dns.com https://dns.quad9.net:5053; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ip-api.com https://ipinfo.io https://ipapi.co https://api.ipify.org https://ipwho.is https://dns.google https://cloudflare-dns.com https://dns.quad9.net:5053; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; trusted-types default; require-trusted-types-for 'script';">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231976FF'/%3E%3Ctext x='20' y='28' font-size='20' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'%3EN%3C/text%3E%3C/svg%3E">
 <title>NaaB Tools</title>
@@ -54,6 +54,7 @@
   --text-dim: #8B949E;
   --accent: #1976FF;
   --accent-dim: #0B5FCC;
+  --accent-strong: #0F6CD8;
   --accent-2: #2DD4FF;
   --accent-contrast: #FFFFFF;
   --danger: #EF4444;
@@ -71,9 +72,10 @@
   --bg-elev-2: #F1F5F9;
   --border: #CBD5E1;
   --text: #0F172A;
-  --text-dim: #64748B;
+  --text-dim: #475569;
   --accent: #1976FF;
   --accent-dim: #0B5FCC;
+  --accent-strong: #0F6CD8;
   --accent-2: #2DD4FF;
   --accent-contrast: #FFFFFF;
   --danger: #EF4444;
@@ -96,11 +98,13 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
-  min-height: 100vh;
+  min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
+  cursor: default;
 }
-button, input, textarea, select { font-family: inherit; font-size: 14px; color: inherit; }
+button, input, textarea, select { font-family: inherit; font-size: 14px; color: inherit; touch-action: manipulation; }
 a { color: var(--accent); text-decoration: none; }
+img { pointer-events: none; }
 
 ::selection { background: rgba(25,118,255,0.35); color: var(--text); }
 
@@ -112,13 +116,13 @@ a { color: var(--accent); text-decoration: none; }
 :focus { outline: none; }
 .skip-link {
   position: absolute; top: -40px; left: 0;
-  background: var(--accent); color: var(--accent-contrast);
+  background: var(--accent-strong); color: var(--accent-contrast);
   padding: 8px 16px; border-radius: 0 0 8px 0;
   text-decoration: none; font-weight: 600; font-size: 13px;
   z-index: 200; transition: top .2s;
 }
 .skip-link:focus { top: 0; }
-button:focus-visible, [role="menuitem"]:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+button:focus-visible, [role="menuitem"]:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 
@@ -139,7 +143,7 @@ header.topbar {
 }
 .hamburger {
   display: none; align-items: center; justify-content: center;
-  width: 38px; height: 38px; border-radius: 8px;
+  width: 44px; height: 44px; border-radius: 8px;
   background: var(--bg-elev); border: 1px solid var(--border);
   color: var(--text); cursor: pointer; flex-shrink: 0;
   transition: border-color .15s, color .15s;
@@ -153,13 +157,17 @@ header.topbar {
   background: var(--bg-elev);
   border-right: 1px solid var(--border);
   position: sticky; top: 68px;
-  height: calc(100vh - 68px); overflow-y: auto;
+  height: calc(100dvh - 68px); overflow-y: auto;
   padding: 16px 12px; z-index: 30;
 }
 .sidebar-title {
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
   color: var(--text-dim); padding: 0 8px 10px; margin-bottom: 6px;
   border-bottom: 1px solid var(--border);
+}
+.sidebar-divider {
+  height: 1px; background: var(--bg-elev-2);
+  margin: 10px 0 16px;
 }
 
 .content { flex: 1; min-width: 0; padding: 20px 24px; }
@@ -173,7 +181,8 @@ header.topbar {
 }
 .brand h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .brand .sub { font-size: 12px; color: var(--text-dim); margin: 0; }
-.topbar-right { display: flex; align-items: center; gap: 12px; }
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.topbar-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 
 /* Theme toggle */
 .theme-toggle {
@@ -250,7 +259,7 @@ header.topbar {
   font-size: 10px; font-weight: 700; min-width: 18px; text-align: center;
   padding: 1px 6px; border-radius: 999px; background: var(--bg-elev-2); color: var(--text-dim);
 }
-.cat.has-active .cat-count { background: var(--accent); color: var(--accent-contrast); }
+.cat.has-active .cat-count { background: var(--accent-strong); color: var(--accent-contrast); }
 .cat-caret { display: none; }
 .cat.open .cat-caret { transform: rotate(180deg); }
 
@@ -301,8 +310,8 @@ header.topbar {
 .card .desc { color: var(--text-dim); font-size: 13px; margin: 0 0 14px; }
 
 /* Form controls */
-label.field { display: block; margin-bottom: 12px; }
-label.field > span { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600; }
+label.field, div.field { display: block; margin-bottom: 12px; }
+label.field > span, div.field > span { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600; }
 input[type=text], input[type=password], textarea, select {
   width: 100%; background: var(--bg-elev-2); border: 1px solid var(--border);
   border-radius: 8px; padding: 10px 12px; color: var(--text); outline: none;
@@ -330,12 +339,13 @@ input:focus:not(#pwLength), textarea:focus, select:focus { border-color: var(--a
 }
 .num-step-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 38px; border: none; background: transparent; color: var(--text-dim);
+  width: 44px; height: 44px; border: none; background: transparent; color: var(--text-dim);
   cursor: pointer; transition: background .15s, color .15s; outline: none;
   font-size: 18px; font-weight: 700; line-height: 1; user-select: none;
 }
 .num-step-btn:hover { background: var(--bg-elev-2); color: var(--accent); }
 .num-step-btn:active { background: rgba(25,118,255,0.15); }
+.num-step-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .num-step-btn.left { border-right: 1px solid var(--border); }
 .num-step-btn.right { border-left: 1px solid var(--border); }
 .num-step-btn:disabled { opacity: .35; cursor: not-allowed; }
@@ -361,6 +371,7 @@ textarea { resize: vertical; min-height: 110px; font-family: ui-monospace, "SF M
   text-align: left;
 }
 .csel-trigger:hover { border-color: var(--accent); }
+.csel-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .csel.open .csel-trigger { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18); }
 .csel-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .csel-caret { flex: none; transition: transform .18s; color: var(--text-dim); display: inline-flex; }
@@ -404,18 +415,35 @@ button.btn {
   transition: all .15s; display: inline-flex; align-items: center; gap: 6px;
 }
 button.btn:hover { border-color: var(--accent); color: var(--accent); }
-button.btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 600; }
+button.btn.primary { background: var(--accent-strong); color: var(--accent-contrast); border-color: var(--accent-strong); font-weight: 600; }
 button.btn.primary:hover { background: var(--accent-dim); border-color: var(--accent-dim); color: var(--accent-contrast); }
 button.btn.ghost { background: transparent; }
 button.btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Toggle switch */
 .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-dim); }
-.switch input { display: none; }
-.switch .track { width: 36px; height: 20px; background: var(--border); border-radius: 999px; position: relative; transition: background .2s; }
+.switch input {
+  position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.switch .track { width: 36px; height: 20px; background: var(--border); border-radius: 999px; position: relative; transition: background .2s; flex-shrink: 0; }
 .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
-.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track { background: var(--accent-strong); }
 .switch input:checked + .track::after { transform: translateX(16px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Password field with show/hide toggle */
+.pw-field { position: relative; }
+.pw-field input { padding-right: 40px; }
+.pw-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border: none; background: transparent;
+  color: var(--text-dim); cursor: pointer; border-radius: 6px;
+  transition: color .15s, background .15s;
+}
+.pw-toggle:hover { color: var(--accent); background: var(--bg-elev-2); }
+.pw-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Output */
 .output {
@@ -458,13 +486,17 @@ table.results tr:last-child td { border-bottom: none; }
 @media (max-width: 700px) {
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .brand h1 { font-size: 16px; }
+  .topbar-left { gap: 8px; }
+  .brand { gap: 8px; }
+  .brand .logo { width: 30px; height: 30px; }
   .content { padding: 14px; }
+  input, textarea, select { font-size: 16px; }
 }
 
 /* Toast */
 .toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
-  background: var(--accent); color: var(--accent-contrast); padding: 10px 18px;
+  background: var(--accent-strong); color: var(--accent-contrast); padding: 10px 18px;
   border-radius: 999px; font-weight: 600; font-size: 13px; opacity: 0;
   transition: all .25s; pointer-events: none; z-index: 100; box-shadow: var(--shadow);
 }
@@ -484,14 +516,14 @@ footer {
 .footer-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .footer-brand .logo { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; }
 .footer-brand span { font-weight: 700; color: var(--text); font-size: 14px; }
-.footer-desc { font-size: 12px; line-height: 1.6; margin: 0 0 12px; max-width: 320px; }
+.footer-desc { font-size: 12px; line-height: 1.6; margin: 0 0 12px; }
 .footer-col h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text); margin: 0 0 10px; font-weight: 700; }
-.footer-col a { display: block; color: var(--text-dim); font-size: 13px; padding: 3px 0; transition: color .15s; text-decoration: none; }
+.footer-col a { display: block; color: var(--text-dim); font-size: 13px; padding: 3px 0; transition: color .15s; text-decoration: none; width: max-content; }
 .footer-col a:hover { color: var(--accent); }
 .footer-social { display: flex; flex-wrap: wrap; gap: 10px; }
 .footer-social a {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border-radius: 50%;
+  width: 39px; height: 39px; border-radius: 50%;
   border: 1px solid var(--border); color: var(--text-dim);
   transition: border-color .15s, color .15s, background .15s, transform .15s;
 }
@@ -523,7 +555,7 @@ footer a { color: var(--accent); text-decoration: none; }
 .footer-powered a {
   display: inline-flex; align-items: center; gap: 5px;
   font-weight: 700; color: var(--text); text-decoration: none;
-  transition: color .15s;
+  transition: color .15s; font-size: 12px;
 }
 .footer-powered a:hover { color: var(--accent); }
 .footer-powered svg { flex-shrink: 0; }
@@ -534,7 +566,7 @@ footer a { color: var(--accent); text-decoration: none; }
   .hamburger { display: inline-flex; }
   .sidebar {
     position: fixed; top: 0; left: 0; bottom: 0;
-    width: 280px; height: 100vh;
+    width: 280px; height: 100dvh;
     transform: translateX(-100%);
     transition: transform .25s cubic-bezier(.16,1,.3,1);
     z-index: 70; box-shadow: var(--shadow);
@@ -553,14 +585,14 @@ footer a { color: var(--accent); text-decoration: none; }
 @media (max-width: 700px) {
   .footer-inner { grid-template-columns: 1fr; gap: 20px; }
 }
-@media (max-width: 480px) {
-
-}
-
 /* Loading spinner */
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .muted { color: var(--text-dim); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .error-msg { color: var(--danger); font-size: 13px; margin-top: 8px; }
 
 /* JSON Parser */
@@ -575,8 +607,12 @@ footer a { color: var(--accent); text-decoration: none; }
 .dork-cat:first-child { margin-top: 0; }
 .dork-item { border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; background: var(--bg-elev); cursor: pointer; transition: border-color .15s, transform .15s; }
 .dork-item:hover { border-color: var(--accent); transform: translateY(-1px); }
+.dork-item:focus-visible { border-color: var(--accent); outline: none; transform: translateY(-1px); }
 .dork-item .dtitle { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
 .dork-item .dquery { font-family: ui-monospace, monospace; font-size: 11px; color: var(--text-dim); word-break: break-word; }
+
+.dropzone { position: relative; cursor: pointer; }
+.dropzone:focus-visible { border-color: var(--accent); background: var(--bg-elev-2); outline: none; }
 .dork-preview { margin-top: 14px; border: 1px dashed var(--border); border-radius: 10px; background: var(--bg-elev-2); padding: 12px; }
 .dork-preview .dlabel { font-size: 11px; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
 .dork-preview .dvalue { font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; word-break: break-word; white-space: pre-wrap; }
@@ -605,11 +641,13 @@ footer a { color: var(--accent); text-decoration: none; }
 .search-item .sname { font-size: 13px; font-weight: 600; color: var(--text); }
 .search-item .scat { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 .search-empty { padding: 12px; text-align: center; color: var(--text-dim); font-size: 13px; }
+.search-group { padding: 6px 12px 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); opacity: 0.7; }
+.search-group:not(:first-child) { margin-top: 4px; }
 
 /* Ethical banner close */
 .ethical { position: relative; }
-.ethical-close { background: none; border: none; color: var(--text-dim); font-size: 20px; cursor: pointer; padding: 0 2px; margin-left: auto; line-height: 1; flex-shrink: 0; transition: color .15s; }
-.ethical-close:hover { color: var(--text); }
+.ethical-close { background: none; border: none; color: var(--text-dim); cursor: pointer; padding: 1px; margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 6px; transition: color .15s, background .15s; }
+.ethical-close:hover { color: var(--text); background: rgba(127,127,127,0.12); }
 .ethical.dismissed { display: none; }
 
 /* Card hover */
@@ -655,7 +693,7 @@ footer a { color: var(--accent); text-decoration: none; }
 .ts-now-display { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
 .ts-now-display .ts-big { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; color: var(--accent); }
 .ts-now-display .ts-sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
-#tsUnixInput, #tsDateInput {
+#tsUnixInput {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 14px; padding: 9px 12px;
   border: 1px solid var(--border); border-radius: 8px;
@@ -663,46 +701,102 @@ footer a { color: var(--accent); text-decoration: none; }
   outline: none; transition: border-color .15s, box-shadow .15s;
   width: 100%; box-sizing: border-box;
 }
-#tsUnixInput:focus, #tsDateInput:focus {
+#tsUnixInput:focus {
   border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18);
 }
 #tsUnixInput::placeholder { color: var(--text-dim); font-style: italic; }
-#tsDateInput::-webkit-calendar-picker-indicator {
-  cursor: pointer; padding: 4px; margin: -4px -4px -4px 0;
-  color: transparent;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
-  background-repeat: no-repeat; background-position: center; background-size: 14px;
-  transition: background-image .15s, transform .15s;
+
+/* Custom date+time picker (forced 24-hour, fully styled) */
+.dtp { position: relative; display: block; }
+.dtp-trigger {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 14px; padding: 9px 12px; text-align: left;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-elev); color: var(--text);
+  cursor: pointer; outline: none; box-sizing: border-box;
+  transition: border-color .15s, box-shadow .15s;
 }
-#tsDateInput::-webkit-calendar-picker-indicator:hover {
-  transform: scale(1.1);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230F172A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+.dtp-trigger:hover { border-color: var(--accent); }
+.dtp-trigger:focus, .dtp.open .dtp-trigger {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18);
 }
-[data-theme="dark"] #tsDateInput::-webkit-calendar-picker-indicator {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238B949E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+.dtp-trigger-icon { color: var(--text-dim); flex-shrink: 0; transition: color .15s; }
+.dtp-trigger:hover .dtp-trigger-icon, .dtp.open .dtp-trigger-icon { color: var(--accent); }
+.dtp-trigger-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtp-trigger-text.empty { color: var(--text-dim); font-style: italic; }
+.dtp-caret { color: var(--text-dim); flex-shrink: 0; transition: transform .2s, color .15s; }
+.dtp.open .dtp-caret { transform: rotate(180deg); color: var(--accent); }
+
+.dtp-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 100;
+  display: none; flex-direction: column; gap: 12px;
+  min-width: 320px; max-width: 360px; width: max-content;
+  padding: 16px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg-elev);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.25), 0 2px 8px rgba(0,0,0,0.12);
+  animation: dtpIn .18s ease;
 }
-[data-theme="dark"] #tsDateInput::-webkit-calendar-picker-indicator:hover {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23E6EDF3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2'/><path d='M8 2v4M16 2v4M3 10h18'/></svg>");
+.dtp.open .dtp-panel { display: flex; }
+@keyframes dtpIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+.dtp-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.dtp-cal-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.dtp-nav {
+  display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; color: var(--text-dim); cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
 }
-#tsDateInput { color-scheme: light dark; cursor: text; }
-#tsDateInput::-webkit-datetime-edit { color: var(--text); }
-#tsDateInput::-webkit-datetime-edit-fields-wrapper { padding: 0; }
-#tsDateInput::-webkit-datetime-edit-text { color: var(--text-dim); padding: 0 2px; }
-#tsDateInput::-webkit-datetime-edit-year-field,
-#tsDateInput::-webkit-datetime-edit-month-field,
-#tsDateInput::-webkit-datetime-edit-day-field,
-#tsDateInput::-webkit-datetime-edit-hour-field,
-#tsDateInput::-webkit-datetime-edit-minute-field,
-#tsDateInput::-webkit-datetime-edit-ampm-field {
-  color: var(--text); background: transparent; border-radius: 3px; padding: 1px 3px;
+.dtp-nav:hover { border-color: var(--accent); color: var(--accent); background: rgba(25,118,255,0.08); }
+
+.dtp-dow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 4px; }
+.dtp-dow span { text-align: center; font-size: 11px; font-weight: 700; color: var(--text-dim); padding: 4px 0; text-transform: uppercase; }
+
+.dtp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dtp-day {
+  display: flex; align-items: center; justify-content: center;
+  height: 40px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text); font-size: 13px;
+  cursor: pointer; transition: background .12s, color .12s, border-color .12s;
 }
-#tsDateInput::-webkit-datetime-edit-year-field:focus,
-#tsDateInput::-webkit-datetime-edit-month-field:focus,
-#tsDateInput::-webkit-datetime-edit-day-field:focus,
-#tsDateInput::-webkit-datetime-edit-hour-field:focus,
-#tsDateInput::-webkit-datetime-edit-minute-field:focus,
-#tsDateInput::-webkit-datetime-edit-ampm-field:focus {
-  background: rgba(25,118,255,0.15); color: var(--accent);
+.dtp-day:hover { background: rgba(25,118,255,0.10); }
+.dtp-day.other { color: var(--text-dim); opacity: 0.45; }
+.dtp-day.today { border-color: var(--accent); font-weight: 700; }
+.dtp-day.selected { background: var(--accent-strong); color: #fff; font-weight: 700; }
+.dtp-day.selected:hover { background: var(--accent-strong); opacity: 0.9; }
+
+.dtp-time { display: flex; align-items: flex-end; justify-content: center; gap: 10px; padding-top: 4px; border-top: 1px solid var(--border); }
+.dtp-time-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.dtp-time-label { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.dtp-spin { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dtp-spin-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 56px; height: 40px; border: 1px solid var(--border); border-radius: 5px;
+  background: transparent; color: var(--text-dim); cursor: pointer;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.dtp-spin-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(25,118,255,0.08); }
+.dtp-spin-input {
+  width: 56px !important; height: 40px; text-align: center;
+  padding: 0 !important;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 16px; font-weight: 700;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg) !important; color: var(--text);
+  outline: none; box-sizing: border-box;
+  transition: border-color .12s, box-shadow .12s;
+}
+.dtp-spin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18); }
+.dtp-time-sep { font-size: 20px; font-weight: 700; color: var(--text-dim); padding-bottom: 6px; }
+
+.dtp-footer { display: flex; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 1px solid var(--border); }
+.dtp-footer .btn { font-size: 13px; padding: 7px 16px; }
+.dtp-btn-today { flex: 0 0 auto; }
+.dtp-btn-done { flex: 0 0 auto; }
+
+@media (max-width: 520px) {
+  .dtp-panel { min-width: unset; max-width: unset; width: calc(100vw - 48px); left: 0; }
 }
 
 /* Panel entrance */
@@ -732,35 +826,371 @@ footer a { color: var(--accent); text-decoration: none; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .home-hero-bg, .home-orb-1, .home-orb-2, .spinner { animation: none !important; }
+  .reveal { opacity: 1 !important; transform: none !important; }
+  .home-badge, .home-title, .home-subtitle, .home-cta-row, .home-stats { opacity: 1 !important; transform: none !important; }
 }
+
+/* ============================================================
+   LANDING / HOME PAGE
+   ============================================================ */
+body.home-active .ethical { display: none; }
+
+.sidebar-home-link {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 10px; border-radius: 8px;
+  cursor: pointer; font-size: 13px; font-weight: 600;
+  color: var(--text); margin-bottom: 10px;
+  background: var(--bg-elev-2);
+  transition: all .15s; text-decoration: none;
+}
+.sidebar-home-link:hover { background: rgba(25,118,255,0.1); color: var(--accent); }
+.sidebar-home-link.active { background: rgba(25,118,255,0.10); color: var(--accent); }
+
+.home-hero {
+  position: relative;
+  min-height: calc(100dvh - 108px);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  text-align: center;
+  padding: 48px 24px;
+  overflow: hidden;
+  border-radius: 16px;
+  margin-bottom: 8px;
+}
+.home-hero-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(25,118,255,0.15), transparent 50%),
+    radial-gradient(ellipse at 80% 70%, rgba(45,212,255,0.12), transparent 50%),
+    radial-gradient(ellipse at 50% 50%, rgba(25,118,255,0.08), transparent 60%);
+  animation: meshShift 12s ease-in-out infinite alternate;
+}
+@keyframes meshShift {
+  0% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1.15) rotate(2deg); }
+}
+.home-hero-grid {
+  position: absolute; inset: 0; z-index: 0;
+  background-image:
+    linear-gradient(rgba(25,118,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25,118,255,0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
+}
+.home-orb {
+  position: absolute; border-radius: 50%;
+  filter: blur(60px); opacity: 0.4; z-index: 0;
+}
+.home-orb-1 { width: 300px; height: 300px; background: var(--accent); top: 10%; left: 5%; animation: floatOrb 8s ease-in-out infinite; }
+.home-orb-2 { width: 250px; height: 250px; background: var(--accent-2); bottom: 15%; right: 8%; animation: floatOrb 10s ease-in-out infinite reverse; }
+@keyframes floatOrb {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(30px, -20px) scale(1.1); }
+  66% { transform: translate(-20px, 30px) scale(0.95); }
+}
+.home-hero-content { position: relative; z-index: 1; max-width: 800px; }
+
+.home-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 16px; border-radius: 999px;
+  background: rgba(25,118,255,0.1); border: 1px solid rgba(25,118,255,0.3);
+  font-size: 13px; font-weight: 600; color: var(--accent);
+  margin-bottom: 24px; opacity: 0;
+  animation: fadeInUp .6s ease forwards; animation-delay: .1s;
+}
+.home-title {
+  font-size: clamp(36px, 6vw, 64px); font-weight: 800;
+  line-height: 1.1; letter-spacing: -0.03em;
+  margin: 0 0 20px; opacity: 0;
+  animation: fadeInUp .7s ease forwards; animation-delay: .2s;
+}
+.home-title-gradient {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.home-subtitle {
+  font-size: clamp(16px, 2.5vw, 20px); color: var(--text-dim);
+  line-height: 1.6; max-width: 600px; margin: 0 auto 36px; opacity: 0;
+  animation: fadeInUp .7s ease forwards; animation-delay: .35s;
+}
+.home-cta-row {
+  display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; opacity: 0;
+  animation: fadeInUp .7s ease forwards; animation-delay: .5s;
+}
+.home-cta {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 28px; border-radius: 12px;
+  font-size: 15px; font-weight: 700; cursor: pointer; border: none;
+  transition: all .25s cubic-bezier(.16,1,.3,1); text-decoration: none;
+}
+.home-cta-primary {
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-dim));
+  color: #fff; box-shadow: 0 8px 24px rgba(25,118,255,0.35);
+}
+.home-cta-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(25,118,255,0.45); }
+.home-cta-secondary { background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); }
+.home-cta-secondary:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-2px); }
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+
+.home-stats {
+  display: flex; gap: 40px; justify-content: center; margin-top: 48px; flex-wrap: wrap; opacity: 0;
+  animation: fadeInUp .7s ease forwards; animation-delay: .65s;
+}
+.home-stat { text-align: center; }
+.home-stat-num { font-size: 32px; font-weight: 800; color: var(--accent); font-family: ui-monospace, monospace; }
+.home-stat-label { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+
+.home-section { padding: 48px 24px; max-width: 1000px; margin: 0 auto; }
+.home-section-title { font-size: 28px; font-weight: 800; text-align: center; margin: 0 0 8px; letter-spacing: -0.02em; }
+.home-section-sub { text-align: center; color: var(--text-dim); font-size: 15px; margin: 0 0 40px; }
+
+.home-cat-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;
+}
+.home-cat-card {
+  background: var(--bg-elev); border: 1px solid var(--border);
+  border-radius: 16px; padding: 24px; cursor: pointer;
+  transition: all .3s cubic-bezier(.16,1,.3,1); position: relative; overflow: hidden;
+}
+.home-cat-card::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transform: scaleX(0); transform-origin: left; transition: transform .3s ease;
+}
+.home-cat-card:hover, .home-cat-card:focus-visible { border-color: rgba(25,118,255,0.4); transform: translateY(-4px); box-shadow: 0 12px 32px rgba(0,0,0,0.3); outline: none; }
+.home-cat-card:focus-visible::before, .home-cat-card:hover::before { transform: scaleX(1); }
+#brandHome:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.home-cat-icon {
+  width: 48px; height: 48px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(25,118,255,0.1); color: var(--accent);
+  margin-bottom: 16px; transition: all .3s ease;
+}
+.home-cat-card:hover .home-cat-icon { background: var(--accent); color: #fff; transform: scale(1.1); }
+.home-cat-name { font-size: 17px; font-weight: 700; margin: 0 0 6px; }
+.home-cat-desc { font-size: 13px; color: var(--text-dim); line-height: 1.5; margin: 0 0 14px; }
+.home-cat-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.home-cat-tool { font-size: 11px; padding: 3px 10px; border-radius: 999px; background: var(--bg-elev-2); color: var(--text-dim); transition: all .2s; }
+.home-cat-card:hover .home-cat-tool { color: var(--text); }
+
+.home-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+.home-feature { text-align: center; padding: 28px 20px; }
+.home-feature-icon {
+  width: 56px; height: 56px; border-radius: 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, rgba(25,118,255,0.1), rgba(45,212,255,0.08));
+  color: var(--accent); margin-bottom: 16px; transition: all .3s ease;
+}
+.home-feature:hover .home-feature-icon { transform: scale(1.1) rotate(-5deg); }
+.home-feature-title { font-size: 16px; font-weight: 700; margin: 0 0 8px; }
+.home-feature-desc { font-size: 13px; color: var(--text-dim); line-height: 1.5; margin: 0; }
+
+.home-cat-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 22px; padding: 0 7px;
+  border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: rgba(25,118,255,0.12); color: var(--accent);
+  margin-left: 8px; vertical-align: 1px;
+}
+.home-cat-card:hover .home-cat-count { background: rgba(25,118,255,0.22); }
+
+.home-quick-search {
+  text-align: center; margin-bottom: 36px; padding: 20px 24px;
+  background: var(--bg-elev); border: 1px solid var(--border);
+  border-radius: 14px; transition: border-color .3s ease;
+}
+.home-quick-search:hover { border-color: var(--accent); }
+.home-quick-search-text { margin: 0; font-size: 14px; color: var(--text-dim); line-height: 1.6; }
+.home-quick-search-text kbd {
+  display: inline-block; padding: 2px 8px; margin: 0 2px;
+  border-radius: 6px; font-size: 12px; font-family: var(--font-mono, monospace);
+  background: var(--bg); border: 1px solid var(--border); color: var(--text);
+  box-shadow: 0 2px 0 var(--border);
+}
+
+.home-cta-final {
+  position: relative; max-width: 1000px; margin: 0 auto 48px;
+  border-radius: 20px; overflow: hidden;
+  padding: 56px 32px; text-align: center;
+}
+.home-cta-final-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(135deg, rgba(25,118,255,0.08), rgba(45,212,255,0.05));
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+.home-cta-final-content { position: relative; z-index: 1; }
+.home-cta-final-title { font-size: 26px; font-weight: 800; margin: 0 0 12px; letter-spacing: -0.02em; }
+.home-cta-final-sub { font-size: 15px; color: var(--text-dim); margin: 0 0 28px; max-width: 560px; margin-left: auto; margin-right: auto; line-height: 1.6; }
+
+.back-to-top {
+  position: fixed; bottom: 24px; right: 24px; z-index: 100;
+  width: 44px; height: 44px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; border: none; cursor: pointer;
+  box-shadow: 0 4px 16px rgba(25,118,255,0.35);
+  opacity: 0; pointer-events: none; transform: translateY(10px);
+  transition: opacity .3s ease, transform .3s ease, box-shadow .3s ease;
+}
+.back-to-top.visible { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.back-to-top:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(25,118,255,0.45); }
+.back-to-top:active { transform: translateY(0); }
+
+.reveal { opacity: 0; transform: translateY(30px); transition: opacity .6s ease, transform .6s ease; }
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+[data-theme="light"] .home-orb { opacity: 0.25; }
+[data-theme="light"] .home-hero-grid {
+  background-image:
+    linear-gradient(rgba(25,118,255,0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25,118,255,0.06) 1px, transparent 1px);
+}
+@media (max-width: 700px) {
+  .home-stats { gap: 24px; }
+  .home-stat-num { font-size: 26px; }
+  .home-section { padding: 40px 16px; }
+}
+
+/* ============================================================
+   LEGAL / INFO PAGES
+   ============================================================ */
+.legal-page {
+  max-width: 820px; margin: 0 auto;
+  padding: 8px 0 32px;
+}
+.legal-header {
+  margin-bottom: 28px; padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.legal-header h2 {
+  font-size: 28px; font-weight: 800; margin: 0 0 8px;
+  letter-spacing: -0.02em;
+}
+.legal-updated {
+  font-size: 13px; color: var(--text-dim); margin: 0;
+}
+.legal-content h3 {
+  font-size: 18px; font-weight: 700; margin: 32px 0 10px;
+  letter-spacing: -0.01em;
+}
+.legal-content h3:first-child { margin-top: 0; }
+.legal-content p {
+  font-size: 14px; line-height: 1.7; color: var(--text);
+  margin: 0 0 14px;
+}
+.legal-content ul, .legal-content ol {
+  font-size: 14px; line-height: 1.7; color: var(--text);
+  margin: 0 0 14px; padding-left: 22px;
+}
+.legal-content ul li, .legal-content ol li { margin-bottom: 6px; }
+.legal-content a { color: var(--accent); }
+.legal-content a:hover { text-decoration: underline; }
+.legal-content strong { font-weight: 700; color: var(--text); }
+.legal-content .legal-note {
+  background: rgba(25,118,255,0.08); border: 1px solid rgba(25,118,255,0.25);
+  border-radius: 10px; padding: 14px 18px; margin: 20px 0;
+  font-size: 13px; line-height: 1.6; color: var(--text);
+}
+.legal-content .legal-note strong { color: var(--accent); }
+
+/* Contact page */
+.contact-intro {
+  font-size: 15px; color: var(--text-dim); line-height: 1.7;
+  margin: 0 0 28px; max-width: 600px;
+}
+.contact-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px; margin-bottom: 28px;
+}
+.contact-card {
+  background: var(--bg-elev); border: 1px solid var(--border);
+  border-radius: 12px; padding: 22px;
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+  text-decoration: none; color: inherit; display: flex; flex-direction: column;
+}
+.contact-card:hover {
+  border-color: rgba(25,118,255,0.4); transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+}
+.contact-card-icon {
+  width: 44px; height: 44px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(25,118,255,0.1); color: var(--accent);
+  margin-bottom: 14px; flex-shrink: 0;
+}
+.contact-card:hover .contact-card-icon {
+  background: var(--accent); color: #fff; transition: background .2s, color .2s;
+}
+.contact-card h3 { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
+.contact-card p { font-size: 13px; color: var(--text-dim); margin: 0; line-height: 1.5; }
+.contact-form {
+  background: var(--bg-elev); border: 1px solid var(--border);
+  border-radius: 12px; padding: 24px;
+}
+.contact-form h3 { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
+.contact-form .desc { font-size: 13px; color: var(--text-dim); margin: 0 0 18px; }
+.contact-form-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;
+}
+@media (max-width: 600px) { .contact-form-grid { grid-template-columns: 1fr; } }
+.contact-form input, .contact-form textarea {
+  width: 100%; background: var(--bg-elev-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 12px; color: var(--text); outline: none;
+  transition: border-color .15s, box-shadow .15s; font-size: 14px;
+}
+.contact-form input:focus, .contact-form textarea:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,118,255,0.18);
+}
+.contact-form textarea { min-height: 140px; resize: vertical;
+  font-family: inherit; }
+.contact-form .form-status {
+  font-size: 13px; margin-top: 12px; font-weight: 600;
+}
+.contact-form .form-status.ok { color: var(--success); }
+.contact-form .form-status.err { color: var(--danger); }
 </style>
+
+  <meta property="og:image" content="https://bolt.new/static/og_default.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://bolt.new/static/og_default.png">
 </head>
 <body>
+<noscript>
+  <div style="padding:2rem;text-align:center;font-family:system-ui,sans-serif;">
+    <h1>JavaScript Required</h1>
+    <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
+  </div>
+</noscript>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <!-- ===================== TOP BAR (full width) ===================== -->
 <header class="topbar">
+  <div class="topbar-left">
   <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
   </button>
-  <div class="brand">
-      <img class="logo" src="" alt="NaaB Tools logo">
+  <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="NaaB Tools — go to home" style="cursor:pointer">
+      <img class="logo" width="36" height="36" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231976FF'/%3E%3Ctext x='20' y='28' font-size='20' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'%3EN%3C/text%3E%3C/svg%3E" alt="NaaB Tools logo">
       <div>
         <h1>NaaB Tools</h1>
-        <p class="sub">Free online tools for developers, security researchers, and network engineers</p>
+        <p class="sub">Fast. Private. Browser-native.</p>
       </div>
     </div>
+  </div>
     <div class="tool-search" id="toolSearchWrap" role="search">
       <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-      <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools">
+      <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
       <span class="search-hint">Ctrl+K / ⌘K</span>
-      <div class="search-results" id="searchResults"></div>
+      <div class="search-results" id="searchResults" role="listbox"></div>
     </div>
     <div class="topbar-right">
       <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
         NaaB Tech
       </a>
-      <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+      <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
         <span class="dot" id="themeDot"></span>
         <span id="themeLabel">Dark</span>
       </button>
@@ -770,10 +1200,15 @@ footer a { color: var(--accent); text-decoration: none; }
 <div class="page">
   <!-- ===================== SIDEBAR (tool navigation) ===================== -->
   <aside class="sidebar" id="sidebar">
+    <a href="#home" class="sidebar-home-link" id="sidebarHome">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      Home
+    </a>
+    <div class="sidebar-divider"></div>
     <div class="sidebar-title">Tools</div>
     <nav class="catnav" id="catnav" aria-label="Tools">
     <div class="cat" data-cat="crypto">
-      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+      <button class="cat-btn" type="button" tabindex="-1">
         <span class="cat-label">Crypto &amp; Encoding</span>
         <span class="cat-count">3</span>
         <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -785,7 +1220,7 @@ footer a { color: var(--accent); text-decoration: none; }
       </ul>
     </div>
     <div class="cat" data-cat="sec">
-      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+      <button class="cat-btn" type="button" tabindex="-1">
         <span class="cat-label">Security &amp; Pentest</span>
         <span class="cat-count">3</span>
         <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -797,7 +1232,7 @@ footer a { color: var(--accent); text-decoration: none; }
       </ul>
     </div>
     <div class="cat" data-cat="net">
-      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+      <button class="cat-btn" type="button" tabindex="-1">
         <span class="cat-label">Network</span>
         <span class="cat-count">2</span>
         <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -808,7 +1243,7 @@ footer a { color: var(--accent); text-decoration: none; }
       </ul>
     </div>
     <div class="cat" data-cat="code">
-      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+      <button class="cat-btn" type="button" tabindex="-1">
         <span class="cat-label">Code &amp; Data</span>
         <span class="cat-count">2</span>
         <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -819,7 +1254,7 @@ footer a { color: var(--accent); text-decoration: none; }
       </ul>
     </div>
     <div class="cat" data-cat="gen">
-      <button class="cat-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+      <button class="cat-btn" type="button" tabindex="-1">
         <span class="cat-label">Generators</span>
         <span class="cat-count">2</span>
         <svg class="cat-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -831,6 +1266,7 @@ footer a { color: var(--accent); text-decoration: none; }
     </div>
     </nav>
     <select class="tab-select" id="tabSelect" aria-label="Select tool">
+      <option value="home">Home</option>
       <optgroup label="Crypto & Encoding">
         <option value="encoder">Encoder / Decoder</option>
         <option value="hash">Hash Generator</option>
@@ -853,20 +1289,149 @@ footer a { color: var(--accent); text-decoration: none; }
         <option value="pwgen">Password Generator</option>
         <option value="uuid">UUID Generator</option>
       </optgroup>
+      <optgroup label="Legal &amp; Info">
+        <option value="privacy">Privacy Policy</option>
+        <option value="terms">Terms of Use</option>
+        <option value="contact">Contact</option>
+        <option value="disclaimer">Disclaimer</option>
+      </optgroup>
     </select>
   </aside>
 
   <!-- ===================== MAIN CONTENT ===================== -->
   <main class="content" id="main-content" tabindex="-1">
+    <!-- ===================== HOME / LANDING ===================== -->
+    <section class="panel active" id="panel-home" role="region" aria-label="Home">
+      <div class="home-hero">
+        <div class="home-hero-bg"></div>
+        <div class="home-hero-grid"></div>
+        <div class="home-orb home-orb-1"></div>
+        <div class="home-orb home-orb-2"></div>
+        <div class="home-hero-content">
+          <div class="home-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            12 Tools &middot; 100% Client-Side &middot; Privacy-First
+          </div>
+          <h1 class="home-title">Your Swiss Army Knife for<br><span class="home-title-gradient">Developer &amp; Security Tools</span></h1>
+          <p class="home-subtitle">A growing collection of free online tools for encoding, hashing, encryption, JWT debugging, network analysis, and more. Everything runs in your browser &mdash; your private data never leaves your device.</p>
+          <div class="home-cta-row">
+            <button class="home-cta home-cta-primary" type="button" data-action="switch-tab" data-tab="encoder">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              Explore Tools
+            </button>
+            <button class="home-cta home-cta-secondary" type="button" data-action="focus-search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              Search Tools
+            </button>
+          </div>
+          <div class="home-stats">
+            <div class="home-stat"><div class="home-stat-num" data-count="12" data-suffix="">0</div><div class="home-stat-label">Tools Available</div></div>
+            <div class="home-stat"><div class="home-stat-num" data-count="100" data-suffix="%">0</div><div class="home-stat-label">Client-Side</div></div>
+            <div class="home-stat"><div class="home-stat-num" data-count="0" data-suffix="">0</div><div class="home-stat-label">Data Collected</div></div>
+            <div class="home-stat"><div class="home-stat-num" data-count="5" data-suffix="">0</div><div class="home-stat-label">Categories</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="home-section reveal">
+        <h2 class="home-section-title">Tool Categories</h2>
+        <p class="home-section-sub">Click a card to jump to that tool group</p>
+        <div class="home-cat-grid">
+          <div class="home-cat-card" role="button" tabindex="0" data-action="switch-tab" data-tab="encoder">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+            <h3 class="home-cat-name">Crypto &amp; Encoding <span class="home-cat-count">3</span></h3>
+            <p class="home-cat-desc">Encode/decode between Base64, URL, Hex, HTML, ROT13, Binary, and more. Generate hashes and encrypt with AES-256.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">Encoder / Decoder</span><span class="home-cat-tool">Hash Generator</span><span class="home-cat-tool">AES Encrypt / Decrypt</span></div>
+          </div>
+          <div class="home-cat-card" role="button" tabindex="0" data-action="switch-tab" data-tab="revshell">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <h3 class="home-cat-name">Security &amp; Pentest <span class="home-cat-count">3</span></h3>
+            <p class="home-cat-desc">Generate reverse shells, build Google dorks, and debug JWT tokens with live expiry countdown.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">Reverse Shell</span><span class="home-cat-tool">Google Dork Builder</span><span class="home-cat-tool">JWT Debugger</span></div>
+          </div>
+          <div class="home-cat-card" role="button" tabindex="0" data-action="switch-tab" data-tab="ipdns">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+            <h3 class="home-cat-name">Network <span class="home-cat-count">2</span></h3>
+            <p class="home-cat-desc">Look up IP geolocation and DNS records. Calculate subnets, CIDR ranges, and host counts.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">IP / DNS Lookup</span><span class="home-cat-tool">Subnet / CIDR</span></div>
+          </div>
+          <div class="home-cat-card" role="button" tabindex="0" data-action="switch-tab" data-tab="json">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
+            <h3 class="home-cat-name">Code &amp; Data <span class="home-cat-count">2</span></h3>
+            <p class="home-cat-desc">Parse, format, and inspect JSON with syntax highlighting and a collapsible tree. Convert Unix timestamps.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">JSON Parser</span><span class="home-cat-tool">Unix Timestamp Converter</span></div>
+          </div>
+          <div class="home-cat-card" role="button" tabindex="0" data-action="switch-tab" data-tab="pwgen">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .962 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.962 0z"/></svg></div>
+            <h3 class="home-cat-name">Generators <span class="home-cat-count">2</span></h3>
+            <p class="home-cat-desc">Create cryptographically secure passwords and RFC 9562 compliant UUIDs (v4 and v7).</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">Password Generator</span><span class="home-cat-tool">UUID Generator</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="home-section reveal">
+        <h2 class="home-section-title">Why NaaB Tools?</h2>
+        <p class="home-section-sub">Built for developers, security researchers, and network engineers</p>
+        <div class="home-quick-search">
+          <p class="home-quick-search-text">Looking for a specific tool? Use the search bar at the top, or press <kbd>Ctrl</kbd>+<kbd>K</kbd> to find it instantly.</p>
+        </div>
+        <div class="home-features">
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+            <h3 class="home-feature-title">100% Client-Side</h3>
+            <p class="home-feature-desc">All processing happens in your browser. No servers, no round-trips, no latency.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <h3 class="home-feature-title">Privacy-First</h3>
+            <p class="home-feature-desc">No data collected, no tracking, no accounts. Your input never leaves your device.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+            <h3 class="home-feature-title">Fast &amp; Lightweight</h3>
+            <p class="home-feature-desc">Instant results with no page reloads. Optimized for speed and efficiency.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></div>
+            <h3 class="home-feature-title">Dark &amp; Light Mode</h3>
+            <p class="home-feature-desc">Beautiful in both themes with a smooth circular reveal transition.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></div>
+            <h3 class="home-feature-title">Mobile Friendly</h3>
+            <p class="home-feature-desc">Fully responsive design that works flawlessly on any device or screen size.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+            <h3 class="home-feature-title">Open Standards</h3>
+            <p class="home-feature-desc">Built with web standards &mdash; Web Crypto API, vanilla JS, no frameworks or dependencies.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="home-cta-final reveal">
+        <div class="home-cta-final-bg"></div>
+        <div class="home-cta-final-content">
+          <h2 class="home-cta-final-title">Ready to get started?</h2>
+          <p class="home-cta-final-sub">Pick a tool from the sidebar or search for what you need. Everything is free, private, and runs entirely in your browser.</p>
+          <button class="home-cta home-cta-primary" type="button" data-action="focus-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            Search Tools
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== ETHICAL BANNER ===================== -->
     <div class="ethical" id="ethicalBanner">
-      <strong>⚠ Ethical Use:</strong>
+      <strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;vertical-align:-3px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> Ethical Use:</strong>
       <span>For authorized security testing and educational purposes only. Misuse of these tools is illegal and unethical.</span>
-      <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss">×</button>
+      <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
 
     <!-- ===================== 1. ENCODER / DECODER ===================== -->
-    <section class="panel active" id="panel-encoder">
+    <section class="panel" id="panel-encoder" role="region" aria-label="Encoder / Decoder">
     <div class="card">
       <h2>Encoder / Decoder</h2>
       <p class="desc">Encode and decode between Base64, URL, Hex, HTML entities, ROT13, Binary, Octal, and Decimal.</p>
@@ -881,6 +1446,7 @@ footer a { color: var(--accent); text-decoration: none; }
           <span>Format</span>
           <select id="encFormat">
             <option value="b64">Base64</option>
+            <option value="b64url">Base64URL</option>
             <option value="url">URL</option>
             <option value="hex">Hex</option>
             <option value="html">HTML entities</option>
@@ -897,20 +1463,20 @@ footer a { color: var(--accent); text-decoration: none; }
       </div>
 
       <div class="btn-row">
-        <button class="btn ghost" id="encSwap">⇅ Swap Input/Output</button>
+        <button class="btn ghost" id="encSwap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m21 16-4 4-4-4"/></svg> Swap Input/Output</button>
         <label class="switch"><input type="checkbox" id="encLive"><span class="track"></span>Live mode (re-apply on input change)</label>
       </div>
 
       <label class="field">
         <span>Output</span>
-        <div class="output empty" id="encOutput">Output will appear here.</div>
+        <div class="output empty" id="encOutput" aria-live="polite">Output will appear here.</div>
       </label>
       <button class="btn" id="encCopy">Copy Output</button>
     </div>
   </section>
 
   <!-- ===================== 2. HASH GENERATOR ===================== -->
-  <section class="panel" id="panel-hash">
+  <section class="panel" id="panel-hash" role="region" aria-label="Hash Generator">
     <div class="card">
       <h2>Hash Generator</h2>
       <p class="desc">Generate cryptographic hashes using the Web Crypto API. MD5 uses an inline implementation.</p>
@@ -926,7 +1492,7 @@ footer a { color: var(--accent); text-decoration: none; }
 
       <label class="field">
         <span>Or hash a file (drag &amp; drop / browse)</span>
-        <div id="hashDropZone" style="border:2px dashed var(--border); border-radius:8px; padding:18px; text-align:center; cursor:pointer; transition:border-color .15s,background .15s; color:var(--text-dim); font-size:13px;">
+        <div id="hashDropZone" class="dropzone" role="button" tabindex="0" style="border:2px dashed var(--border); border-radius:8px; padding:18px; text-align:center; transition:border-color .15s,background .15s; color:var(--text-dim); font-size:13px;">
           Drop a file here or click to browse
           <input type="file" id="hashFileInput" style="display:none;">
         </div>
@@ -937,7 +1503,7 @@ footer a { color: var(--accent); text-decoration: none; }
         <button class="btn" id="hashClear">Clear</button>
       </div>
 
-      <div id="hashResults">
+      <div id="hashResults" aria-live="polite">
         <div class="hash-row"><span class="label">MD5</span><span class="val muted" id="h-md5">—</span><button class="btn copy" data-copy="h-md5">Copy</button></div>
         <div class="hash-row"><span class="label">SHA-1</span><span class="val muted" id="h-sha1">—</span><button class="btn copy" data-copy="h-sha1">Copy</button></div>
         <div class="hash-row"><span class="label">SHA-256</span><span class="val muted" id="h-sha256">—</span><button class="btn copy" data-copy="h-sha256">Copy</button></div>
@@ -955,12 +1521,12 @@ footer a { color: var(--accent); text-decoration: none; }
         <label class="field"><span>Hash B</span><input type="text" id="cmpB" placeholder="hash B"></label>
       </div>
       <button class="btn primary" id="cmpBtn">Compare</button>
-      <div id="cmpResult" style="margin-top:10px; font-weight:600;"></div>
+      <div id="cmpResult" style="margin-top:10px; font-weight:600;" aria-live="polite"></div>
     </div>
   </section>
 
   <!-- ===================== 3. JWT DEBUGGER ===================== -->
-  <section class="panel" id="panel-jwt">
+  <section class="panel" id="panel-jwt" role="region" aria-label="JWT Debugger">
     <div class="card">
       <h2>JWT Debugger</h2>
       <p class="desc">Decodes the header and payload of a JWT. Signature is shown but not cryptographically verified.</p>
@@ -971,7 +1537,7 @@ footer a { color: var(--accent); text-decoration: none; }
       <div class="btn-row">
         <button class="btn primary" id="jwtDecodeBtn">Decode</button>
         <button class="btn" id="jwtClear">Clear</button>
-        <span id="jwtStatus"></span>
+        <span id="jwtStatus" aria-live="polite"></span>
       </div>
 
       <div class="jwt-section">
@@ -1002,7 +1568,7 @@ footer a { color: var(--accent); text-decoration: none; }
   </section>
 
   <!-- ===================== 4. REVERSE SHELL GENERATOR ===================== -->
-  <section class="panel" id="panel-revshell">
+  <section class="panel" id="panel-revshell" role="region" aria-label="Reverse Shell Generator">
     <div class="card">
       <h2>Reverse Shell Generator</h2>
       <p class="desc">Generate common reverse shell one-liners. Replace IP and port with your listener's details.</p>
@@ -1027,13 +1593,13 @@ footer a { color: var(--accent); text-decoration: none; }
             <option value="mkfifo">mkfifo + nc</option>
           </select>
         </label>
-        <label class="field"><span>IP Address</span><input type="text" id="rsIp" placeholder="10.0.0.1" value="10.0.0.1"></label>
+        <label class="field"><span>IP / Host</span><input type="text" id="rsIp" placeholder="10.0.0.1 or example.com" value="10.0.0.1"></label>
         <label class="field"><span>Port</span><input type="text" id="rsPort" placeholder="4444" value="4444"></label>
       </div>
       <button class="btn primary" id="rsGen">Generate</button>
       <div style="margin-top:14px;">
         <span class="muted" style="font-size:12px;">Generated command</span>
-        <div class="output" id="rsOutput" style="margin-top:6px;">—</div>
+        <div class="output" id="rsOutput" style="margin-top:6px;" aria-live="polite">—</div>
       </div>
       <div class="btn-row" style="margin-top:10px;">
         <button class="btn" id="rsCopy">Copy Command</button>
@@ -1042,7 +1608,7 @@ footer a { color: var(--accent); text-decoration: none; }
   </section>
 
   <!-- ===================== 5. IP / DNS LOOKUP ===================== -->
-  <section class="panel" id="panel-ipdns">
+  <section class="panel" id="panel-ipdns" role="region" aria-label="IP / DNS Lookup">
     <div class="card">
       <h2>IP / DNS Lookup</h2>
       <p class="desc">Looks up geolocation for IPs (ip-api.com) and DNS records for domains (dns.google over HTTPS). Runs client-side via fetch.</p>
@@ -1054,14 +1620,14 @@ footer a { color: var(--accent); text-decoration: none; }
         <button class="btn primary" id="lookupBtn">Lookup</button>
         <button class="btn" id="lookupMyIp">My Public IP</button>
       </div>
-      <div id="lookupStatus" style="margin-bottom:10px;"></div>
+      <div id="lookupStatus" style="margin-bottom:10px;" aria-live="polite"></div>
       <div id="lookupResults"></div>
       <button class="btn" id="lookupCopy" style="margin-top:10px; display:none;">Copy Results</button>
     </div>
   </section>
 
   <!-- ===================== 6. GOOGLE DORK BUILDER ===================== -->
-  <section class="panel" id="panel-dork">
+  <section class="panel" id="panel-dork" role="region" aria-label="Google Dork Builder">
     <div class="card">
       <h2>Google Dork Builder</h2>
       <p class="desc">Build advanced Google search queries (dorks) for reconnaissance. Click a library entry to load it.</p>
@@ -1100,7 +1666,7 @@ footer a { color: var(--accent); text-decoration: none; }
   </section>
 
   <!-- ===================== 7. AES ENCRYPT / DECRYPT ===================== -->
-  <section class="panel" id="panel-aes">
+  <section class="panel" id="panel-aes" role="region" aria-label="AES Encrypt / Decrypt">
     <div class="card">
       <h2>AES Encrypt / Decrypt</h2>
       <p class="desc">Symmetric AES-256-GCM encryption via the Web Crypto API. Output is Base64 containing salt + IV + ciphertext + auth tag. Keep the passphrase safe — there is no recovery.</p>
@@ -1111,7 +1677,12 @@ footer a { color: var(--accent); text-decoration: none; }
             <option value="decrypt">Decrypt</option>
           </select>
         </label>
-        <label class="field"><span>Passphrase</span><input type="password" id="aesPass" placeholder="Shared secret" autocomplete="off"></label>
+        <label class="field"><span>Passphrase</span>
+          <div class="pw-field">
+            <input type="password" id="aesPass" placeholder="Shared secret" autocomplete="off">
+            <button type="button" class="pw-toggle" id="aesPassToggle" aria-label="Show passphrase" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </label>
       </div>
       <label class="field"><span>Input</span>
         <textarea id="aesInput" placeholder="Plaintext (encrypt) or Base64 ciphertext (decrypt)..."></textarea>
@@ -1119,17 +1690,17 @@ footer a { color: var(--accent); text-decoration: none; }
       <div class="btn-row">
         <button class="btn primary" id="aesGo">Run</button>
         <button class="btn" id="aesClear">Clear</button>
-        <span id="aesStatus"></span>
+        <span id="aesStatus" aria-live="polite"></span>
       </div>
       <label class="field"><span>Output</span>
-        <div class="output empty" id="aesOutput">Output will appear here.</div>
+        <div class="output empty" id="aesOutput" aria-live="polite">Output will appear here.</div>
       </label>
-      <button class="btn" id="aesCopy">Copy Output</button>
+      <button class="btn" id="aesCopy" style="margin-top: 10px;">Copy Output</button>
     </div>
   </section>
 
   <!-- ===================== 8. JSON PARSER ===================== -->
-  <section class="panel" id="panel-json">
+  <section class="panel" id="panel-json" role="region" aria-label="JSON Formatter">
     <div class="card">
       <h2>JSON Parser</h2>
       <p class="desc">Format, validate, and inspect JSON with a syntax-highlighted view and a collapsible tree. Click a tree node to highlight its region in the formatted output.</p>
@@ -1142,13 +1713,20 @@ footer a { color: var(--accent); text-decoration: none; }
           <div class="output" id="jsonOutput" style="height:240px; white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; box-sizing:border-box;"></div>
         </label>
       </div>
+      <label class="field" style="margin-top:10px;">
+        <span>Or load a .json file (drag &amp; drop / browse, max 5 MB)</span>
+        <div id="jsonDropZone" class="dropzone" role="button" tabindex="0" style="border:2px dashed var(--border); border-radius:8px; padding:18px; text-align:center; transition:border-color .15s,background .15s; color:var(--text-dim); font-size:13px;">
+          Drop a file here or click to browse
+          <input type="file" accept=".json,application/json" id="jsonFile" style="display:none;">
+        </div>
+      </label>
 
       <div class="btn-row">
         <button class="btn primary" id="jsonParse">Format / Parse</button>
         <button class="btn" id="jsonMinify">Minify</button>
-        <button class="btn" id="jsonCopy">Copy</button>
+        <button class="btn" id="jsonCopy">Copy Output</button>
         <button class="btn ghost" id="jsonClear">Clear</button>
-        <span id="jsonStatus"></span>
+        <span id="jsonStatus" aria-live="polite"></span>
       </div>
 
       <div class="btn-row" style="margin-top:6px;">
@@ -1163,7 +1741,7 @@ footer a { color: var(--accent); text-decoration: none; }
   </section>
 
   <!-- ===================== 9. SUBNET / CIDR CALCULATOR ===================== -->
-  <section class="panel" id="panel-cidr">
+  <section class="panel" id="panel-cidr" role="region" aria-label="CIDR / Subnet Calculator">
     <div class="card">
       <h2>Subnet / CIDR Calculator</h2>
       <p class="desc">Compute network address, broadcast, mask, wildcard, host range, and address count from any IPv4 CIDR notation. Optionally split a network into smaller subnets.</p>
@@ -1183,7 +1761,7 @@ footer a { color: var(--accent); text-decoration: none; }
         <button class="btn primary" id="cidrCalc">Calculate</button>
         <button class="btn" id="cidrClear">Clear</button>
         <button class="btn" id="cidrCopy">Copy Results</button>
-        <span id="cidrStatus"></span>
+        <span id="cidrStatus" aria-live="polite"></span>
       </div>
 
       <div id="cidrResults"></div>
@@ -1192,7 +1770,7 @@ footer a { color: var(--accent); text-decoration: none; }
   </section>
 
   <!-- ===================== 10. PASSWORD GENERATOR ===================== -->
-  <section class="panel" id="panel-pwgen">
+  <section class="panel" id="panel-pwgen" role="region" aria-label="Password Generator">
     <div class="card">
       <h2>Password Generator</h2>
       <p class="desc">Generate cryptographically secure passwords using crypto.getRandomValues(). Adjust length and character sets, then copy the result.</p>
@@ -1218,11 +1796,11 @@ footer a { color: var(--accent); text-decoration: none; }
 
       <label class="field" style="margin-top:14px;">
         <span>Generated password</span>
-        <div class="pw-output empty" id="pwOutput">Click Generate to create a password.</div>
+        <div class="pw-output empty" id="pwOutput" aria-live="polite">Click Generate to create a password.</div>
       </label>
 
       <div style="margin-top:8px;">
-        <div class="entropy-bar"><div class="entropy-fill" id="pwEntropyFill" style="width:0%;"></div></div>
+        <div class="entropy-bar"><div class="entropy-fill" id="pwEntropyFill" style="width:0;"></div></div>
         <span class="entropy-label" id="pwEntropyLabel">—</span>
         <span class="muted" style="font-size:12px; margin-left:8px;" id="pwEntropyBits"></span>
       </div>
@@ -1230,7 +1808,7 @@ footer a { color: var(--accent); text-decoration: none; }
   </section>
 
   <!-- ===================== 11. UUID GENERATOR ===================== -->
-  <section class="panel" id="panel-uuid">
+  <section class="panel" id="panel-uuid" role="region" aria-label="UUID Generator">
     <div class="card">
       <h2>UUID Generator</h2>
       <p class="desc">Generate RFC 9562 compliant UUIDs. Version 4 is fully random; version 7 is time-ordered using a 48-bit Unix millisecond timestamp plus 74 random bits.</p>
@@ -1258,13 +1836,13 @@ footer a { color: var(--accent); text-decoration: none; }
 
       <label class="field" style="margin-top:14px;">
         <span>Generated UUIDs</span>
-        <div class="uuid-output empty" id="uuidOutput">Click Generate to create UUIDs.</div>
+        <div class="uuid-output empty" id="uuidOutput" aria-live="polite">Click Generate to create UUIDs.</div>
       </label>
     </div>
   </section>
 
   <!-- ===================== 12. UNIX TIMESTAMP CONVERTER ===================== -->
-  <section class="panel" id="panel-ts">
+  <section class="panel" id="panel-ts" role="region" aria-label="Timestamp Converter">
     <div class="card">
       <h2>Unix Timestamp Converter</h2>
       <p class="desc">Convert between Unix timestamps (seconds) and human-readable dates. All conversions update live as you type.</p>
@@ -1289,13 +1867,258 @@ footer a { color: var(--accent); text-decoration: none; }
         <div class="ts-row"><span class="label">ISO 8601</span><span class="val" id="tsIso">—</span></div>
       </div>
 
-      <label class="field">
+      <div class="field">
         <span>Date &amp; time</span>
-        <input type="datetime-local" id="tsDateInput">
-      </label>
+        <div class="dtp" id="tsDtp">
+          <button class="dtp-trigger" id="tsDtpTrigger" type="button" aria-haspopup="dialog" aria-expanded="false">
+            <svg class="dtp-trigger-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+            <span class="dtp-trigger-text" id="tsDtpText">Select date &amp; time</span>
+            <svg class="dtp-caret" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 L6 7.5 L9 4.5"/></svg>
+          </button>
+          <div class="dtp-panel" id="tsDtpPanel" role="dialog" aria-label="Pick date and time">
+            <div class="dtp-cal">
+              <div class="dtp-cal-head">
+                <button class="dtp-nav" id="tsDtpPrev" type="button" aria-label="Previous month"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <span class="dtp-cal-title" id="tsDtpTitle">—</span>
+                <button class="dtp-nav" id="tsDtpNext" type="button" aria-label="Next month"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+              </div>
+              <div class="dtp-dow" id="tsDtpDow"></div>
+              <div class="dtp-grid" id="tsDtpGrid"></div>
+            </div>
+            <div class="dtp-time">
+              <div class="dtp-time-group">
+                <label class="dtp-time-label" for="tsDtpHour">Hour</label>
+                <div class="dtp-spin">
+                  <button class="dtp-spin-btn" id="tsDtpHourUp" type="button" aria-label="Increment hour"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg></button>
+                  <input class="dtp-spin-input" id="tsDtpHour" type="text" inputmode="numeric" maxlength="2" aria-label="Hour (00-23)">
+                  <button class="dtp-spin-btn" id="tsDtpHourDown" type="button" aria-label="Decrement hour"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+                </div>
+              </div>
+              <span class="dtp-time-sep">:</span>
+              <div class="dtp-time-group">
+                <label class="dtp-time-label" for="tsDtpMin">Minute</label>
+                <div class="dtp-spin">
+                  <button class="dtp-spin-btn" id="tsDtpMinUp" type="button" aria-label="Increment minute"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg></button>
+                  <input class="dtp-spin-input" id="tsDtpMin" type="text" inputmode="numeric" maxlength="2" aria-label="Minute (00-59)">
+                  <button class="dtp-spin-btn" id="tsDtpMinDown" type="button" aria-label="Decrement minute"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <div class="dtp-footer">
+              <button class="btn ghost dtp-btn-today" id="tsDtpToday" type="button">Today</button>
+              <button class="btn primary dtp-btn-done" id="tsDtpDone" type="button">Done</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="ts-row"><span class="label">Unix timestamp</span><span class="val" id="tsFromdate">—</span></div>
     </div>
   </section>
+
+    <!-- ===================== PRIVACY POLICY ===================== -->
+    <section class="panel" id="panel-privacy" role="region" aria-label="Privacy Policy">
+      <div class="legal-page">
+        <div class="legal-header">
+          <h2>Privacy Policy</h2>
+          <p class="legal-updated">Last updated: August 14, 2026</p>
+        </div>
+        <div class="legal-content">
+          <p>At NaaB Tools, accessible from this website, your privacy is fundamental to us. This Privacy Policy explains what information we collect — and, just as importantly, what we do not.</p>
+
+          <div class="legal-note"><strong>The short version:</strong> NaaB Tools is a client-side application. All tool operations run entirely in your browser. We do not collect, store, or transmit your input data, generated results, or usage activity to any server.</div>
+
+          <h3>Information We Do Not Collect</h3>
+          <ul>
+            <li><strong>Tool inputs and outputs:</strong> All text, files, hashes, passwords, UUIDs, tokens, and other data you process with our tools never leave your device. Everything is computed locally in your browser.</li>
+            <li><strong>Accounts:</strong> We do not require accounts, logins, or registration. There is no user database.</li>
+            <li><strong>Tracking and analytics:</strong> We do not use tracking pixels, analytics scripts, fingerprinting, or advertising trackers.</li>
+            <li><strong>Cookies for tracking:</strong> We do not set tracking cookies. The only local storage we use is for your theme preference (dark or light mode), which is stored in your browser only.</li>
+          </ul>
+
+          <h3>External API Requests</h3>
+          <p>Two tools make outbound network requests to public APIs. These requests are initiated directly from your browser:</p>
+          <ul>
+            <li><strong>IP / DNS Lookup:</strong> Queries are sent to public IP geolocation services (such as ip-api.com) and DNS-over-HTTPS providers (such as dns.google) to retrieve publicly available information about IP addresses and domains you enter. The query content (the IP or domain you look up) is sent to those third-party services.</li>
+            <li><strong>"My Public IP" feature:</strong> Requests are sent to public IP detection services to determine your current public IP address.</li>
+          </ul>
+          <p>These third-party services have their own privacy policies. We encourage you to review them. We have no control over how these services handle data they receive.</p>
+
+          <h3>Local Storage</h3>
+          <p>We use your browser's local storage to remember your theme preference (dark or light). This data never leaves your device. You can clear it at any time by clearing your browser's site data.</p>
+
+          <h3>Children's Privacy</h3>
+          <p>NaaB Tools is intended for developers, security researchers, and IT professionals. We do not knowingly collect any information from children under 13. As we do not collect personal information from anyone, this section is included for completeness.</p>
+
+          <h3>Changes to This Policy</h3>
+          <p>We may update this Privacy Policy from time to time. Changes will be posted on this page with an updated revision date. We encourage you to review this page periodically.</p>
+
+          <h3>Contact Us</h3>
+          <p>If you have questions or concerns about this Privacy Policy, please visit our <a href="#contact">Contact page</a> for ways to reach us.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TERMS OF USE ===================== -->
+    <section class="panel" id="panel-terms" role="region" aria-label="Terms of Use">
+      <div class="legal-page">
+        <div class="legal-header">
+          <h2>Terms of Use</h2>
+          <p class="legal-updated">Last updated: August 14, 2026</p>
+        </div>
+        <div class="legal-content">
+          <p>Welcome to NaaB Tools. By accessing or using this website, you agree to be bound by these Terms of Use. If you do not agree with any part of these terms, please do not use the website.</p>
+
+          <h3>Acceptance of Terms</h3>
+          <p>By using NaaB Tools, you acknowledge that you have read, understood, and agree to be bound by these Terms of Use and our <a href="#privacy">Privacy Policy</a>. If you are using this website on behalf of an organization, you represent that you have the authority to bind that organization to these terms.</p>
+
+          <h3>Description of Service</h3>
+          <p>NaaB Tools provides a collection of free, browser-based developer and security utilities, including but not limited to encoding/decoding tools, hash generators, encryption utilities, JWT debuggers, reverse shell generators, network lookup tools, and code/data formatters. All tools run client-side in your browser.</p>
+
+          <h3>Ethical Use and Acceptable Use Policy</h3>
+          <div class="legal-note"><strong>For authorized security testing and educational purposes only.</strong> Misuse of these tools is illegal and unethical.</div>
+          <p>You agree that you will use NaaB Tools solely for:</p>
+          <ul>
+            <li>Lawful security testing on systems you own or have explicit written permission to test.</li>
+            <li>Educational and learning purposes.</li>
+            <li>Legitimate development, debugging, and network administration tasks.</li>
+          </ul>
+          <p>You agree <strong>not</strong> to use NaaB Tools to:</p>
+          <ul>
+            <li>Access, probe, scan, or attack systems without authorization.</li>
+            <li>Generate or deploy malware, ransomware, or other malicious code.</li>
+            <li>Conduct denial-of-service attacks or any form of network disruption.</li>
+            <li>Violate any local, national, or international law or regulation.</li>
+            <li>Infringe upon the rights, privacy, or property of others.</li>
+          </ul>
+
+          <h3>Intellectual Property</h3>
+          <p>NaaB Tools is provided by NaaB Tech. The website design, tool implementations, and original content are the intellectual property of NaaB Tech. You may use the tools freely for your personal or professional work. You may not copy, redistribute, or republish the website or its tools for commercial purposes without prior written consent.</p>
+
+          <h3>Disclaimer of Warranties</h3>
+          <p>NaaB Tools is provided "as is" and "as available," without warranties of any kind, either express or implied. We do not guarantee that the tools will be error-free, uninterrupted, or produce accurate results. You use the tools at your own risk. See our <a href="#disclaimer">Disclaimer page</a> for full details.</p>
+
+          <h3>Limitation of Liability</h3>
+          <p>To the fullest extent permitted by law, NaaB Tech shall not be liable for any direct, indirect, incidental, special, consequential, or punitive damages, or any loss of data, profits, or business opportunity, arising from your use of or inability to use NaaB Tools.</p>
+
+          <h3>Third-Party Services</h3>
+          <p>Some tools interact with third-party APIs (such as IP geolocation and DNS services). We are not responsible for the availability, accuracy, or practices of these third-party services.</p>
+
+          <h3>Changes to These Terms</h3>
+          <p>We may revise these Terms of Use at any time. Updated terms will be posted on this page with a revised date. Continued use of the website after changes are posted constitutes your acceptance of the revised terms.</p>
+
+          <h3>Contact</h3>
+          <p>Questions about these Terms of Use? Please visit our <a href="#contact">Contact page</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== CONTACT ===================== -->
+    <section class="panel" id="panel-contact" role="region" aria-label="Contact">
+      <div class="legal-page">
+        <div class="legal-header">
+          <h2>Contact Us</h2>
+          <p class="legal-updated">We'd love to hear from you</p>
+        </div>
+        <p class="contact-intro">Whether you have a question about a tool, a feature request, a bug report, or a privacy concern, there are several ways to reach us. Choose the one that works best for you.</p>
+
+        <div class="contact-grid">
+          <a class="contact-card" href="https://t.me/naabtech" target="_blank" rel="noopener">
+            <div class="contact-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></div>
+            <h3>Telegram</h3>
+            <p>Chat with us on Telegram for quick questions and updates.</p>
+          </a>
+          <a class="contact-card" href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener">
+            <div class="contact-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></div>
+            <h3>Instagram</h3>
+            <p>Follow us and reach out via direct message.</p>
+          </a>
+          <a class="contact-card" href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener">
+            <div class="contact-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></div>
+            <h3>LinkedIn</h3>
+            <p>Connect with us professionally on LinkedIn.</p>
+          </a>
+          <a class="contact-card" href="https://github.com/naabtech" target="_blank" rel="noopener">
+            <div class="contact-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></div>
+            <h3>GitHub</h3>
+            <p>Report issues, suggest features, or contribute on GitHub.</p>
+          </a>
+          <a class="contact-card" href="https://naabtech.ir" target="_blank" rel="noopener">
+            <div class="contact-card-icon"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg></div>
+            <h3>Company Website</h3>
+            <p>Visit naabtech.ir for more about NaaB Tech.</p>
+          </a>
+        </div>
+
+        <div class="contact-form">
+          <h3>Send us a message</h3>
+          <p class="desc">Fill out the form below and we'll get back to you. This form opens your email client — no data is sent to a server.</p>
+          <form id="contactForm" autocomplete="off">
+            <div class="contact-form-grid">
+              <input type="text" id="contactName" placeholder="Your name" required>
+              <input type="email" id="contactEmail" placeholder="Your email" required>
+            </div>
+            <input type="text" id="contactSubject" placeholder="Subject" style="width:100%; margin-bottom:14px;" required>
+            <textarea id="contactMessage" placeholder="Your message..." required></textarea>
+            <div class="btn-row" style="margin-top:14px;">
+              <button type="submit" class="btn primary">Send Message</button>
+              <button type="reset" class="btn">Reset</button>
+            </div>
+            <div class="form-status" id="contactStatus" aria-live="polite"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== DISCLAIMER ===================== -->
+    <section class="panel" id="panel-disclaimer" role="region" aria-label="Disclaimer">
+      <div class="legal-page">
+        <div class="legal-header">
+          <h2>Disclaimer</h2>
+          <p class="legal-updated">Last updated: August 14, 2026</p>
+        </div>
+        <div class="legal-content">
+          <div class="legal-note"><strong>Important:</strong> The information and tools on this website are provided for educational and authorized testing purposes only. NaaB Tech is not responsible for any misuse or damage caused by these tools.</div>
+
+          <h3>General Information Disclaimer</h3>
+          <p>The tools and content on NaaB Tools are provided for general informational and utility purposes. While we strive to keep the tools accurate and up to date, we make no representations or warranties of any kind, express or implied, about the completeness, accuracy, reliability, or suitability of the tools for any particular purpose.</p>
+
+          <h3>No Professional Advice</h3>
+          <p>Nothing on this website constitutes professional, legal, or security advice. The tools are utilities for developers and security professionals. Any reliance you place on the output of these tools is strictly at your own risk.</p>
+
+          <h3>Security Tools Disclaimer</h3>
+          <p>NaaB Tools includes utilities such as reverse shell generators, Google dork builders, and JWT debuggers. These tools are intended for:</p>
+          <ul>
+            <li>Security professionals conducting authorized penetration tests.</li>
+            <li>Students and educators learning about cybersecurity concepts.</li>
+            <li>Developers testing and debugging their own applications.</li>
+          </ul>
+          <p><strong>You are solely responsible for ensuring you have proper authorization before using any security-related tool against a system.</strong> Unauthorized access to computer systems is a crime in most jurisdictions. NaaB Tech disclaims all liability for any actions taken using tools from this website.</p>
+
+          <h3>Encryption and Hashing Tools</h3>
+          <p>The encryption and hashing tools provided on this website are implemented using browser-native APIs (such as the Web Crypto API). While these implementations follow established standards, no encryption method is guaranteed to be unbreakable. Do not rely solely on these tools for protecting sensitive or critical data. Always follow industry best practices for data security.</p>
+
+          <h3>Password and UUID Generators</h3>
+          <p>Generated passwords and UUIDs are produced using cryptographically secure random number generation (crypto.getRandomValues). However, the security of generated values depends on how you store and manage them. NaaB Tech is not responsible for any loss or compromise resulting from the use of generated values.</p>
+
+          <h3>External Links Disclaimer</h3>
+          <p>This website may contain links to external websites and third-party APIs that are not provided or controlled by NaaB Tech. We have no control over the nature, content, and availability of those sites. The inclusion of any links does not necessarily imply a recommendation or endorsement.</p>
+
+          <h3>Accuracy of Results Disclaimer</h3>
+          <p>While we test our tools thoroughly, software may contain bugs or produce unexpected results. Always verify critical results through independent means. NaaB Tech is not liable for any decisions made or actions taken based on tool output.</p>
+
+          <h3>"Use at Your Own Risk" Statement</h3>
+          <p>By using NaaB Tools, you acknowledge and agree that:</p>
+          <ul>
+            <li>You use the tools entirely at your own risk.</li>
+            <li>You are responsible for any consequences of using the tools.</li>
+            <li>NaaB Tech is not liable for any damages, losses, or legal issues arising from tool usage.</li>
+          </ul>
+
+          <h3>Contact</h3>
+          <p>If you have any questions about this Disclaimer, please visit our <a href="#contact">Contact page</a>.</p>
+        </div>
+      </div>
+    </section>
 
   </main>
 </div>
@@ -1305,7 +2128,7 @@ footer a { color: var(--accent); text-decoration: none; }
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <img class="logo" src="" alt="NaaB Tools logo">
+        <img class="logo" width="36" height="36" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231976FF'/%3E%3Ctext x='20' y='28' font-size='20' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'%3EN%3C/text%3E%3C/svg%3E" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
       <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
@@ -1336,29 +2159,29 @@ footer a { color: var(--accent); text-decoration: none; }
     </div>
     <div class="footer-col">
       <h4>Resources</h4>
-      <a href="#">Privacy Policy</a>
-      <a href="#">Terms of Use</a>
-      <a href="#">Contact</a>
-      <a href="#">Disclaimer</a>
+      <a href="#privacy" rel="nofollow">Privacy Policy</a>
+      <a href="#terms" rel="nofollow">Terms of Use</a>
+      <a href="#contact" rel="nofollow">Contact</a>
+      <a href="#disclaimer" rel="nofollow">Disclaimer</a>
     </div>
     <div class="footer-col">
       <h4>Connect</h4>
       <div class="footer-social">
-        <a href="#" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
-        <a href="#" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
-        <a href="#" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
-        <a href="#" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
       </div>
     </div>
   </div>
   <div class="footer-bottom">
     <p>&copy; 2026 NaaB Tech. All rights reserved.</p>
-    <p>Tools that work for you. Privacy by design.</p>
   </div>
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script>
 /* ============================================================
@@ -1366,6 +2189,19 @@ footer a { color: var(--accent); text-decoration: none; }
    ============================================================ */
 
 const $ = (id) => document.getElementById(id);
+
+// Trusted Types enforcement (CSP: require-trusted-types-for 'script'; trusted-types default).
+// A default policy routes every DOM HTML sink through one auditable point. All sinks in this
+// app already escape untrusted data before assignment; the policy keeps that invariant enforced.
+if (window.trustedTypes && window.trustedTypes.createPolicy) {
+  window.trustedTypes.createPolicy('default', { createHTML: (s) => s });
+}
+
+// Storage helpers that degrade gracefully when localStorage is blocked (private mode, sandboxed
+// iframes, storage-disabled policies) — otherwise a single SecurityError would kill the whole app.
+function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* no-op */ } }
+
 document.querySelectorAll('textarea').forEach(t => { t.spellcheck = false; t.autocapitalize = 'off'; });
 
 // Escape HTML special characters — used across all tools to safely insert untrusted text into the DOM.
@@ -1379,7 +2215,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 1500);
+  toast._t = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
 // Copy text to clipboard with fallback
@@ -1390,12 +2226,32 @@ async function copyText(text) {
   } catch {
     // Fallback using a temporary textarea
     const ta = document.createElement('textarea');
-    ta.value = text; document.body.appendChild(ta); ta.select();
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.setAttribute('aria-hidden', 'true');
+    ta.setAttribute('readonly', '');
+    document.body.appendChild(ta);
     let ok = false;
-    try { ok = document.execCommand('copy'); } catch {}
-    document.body.removeChild(ta);
+    try { ta.select(); ok = document.execCommand('copy'); } catch {}
+    finally { document.body.removeChild(ta); }
     return ok;
   }
+}
+
+// Shared DOM helpers (moved here from the JWT section so all tools can use them).
+function clearChildren(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+function makeBadge(cls, text) {
+  const s = document.createElement('span');
+  s.className = 'badge ' + cls;
+  s.textContent = text;
+  return s;
+}
+function makeMuted(text) {
+  const s = document.createElement('span');
+  s.className = 'muted';
+  s.textContent = text;
+  return s;
 }
 
 // UTF-8 safe base64
@@ -1406,8 +2262,10 @@ function b64encode(str) {
   return btoa(bin);
 }
 function b64decode(str) {
+  const clean = str.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64');
   try {
-    const bin = atob(str.trim());
+    const bin = atob(clean);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new TextDecoder().decode(bytes);
@@ -1426,6 +2284,7 @@ function strToUtf8BinStr(str) {
 function b64urlDecode(str) {
   let s = str.replace(/-/g, '+').replace(/_/g, '/');
   while (s.length % 4) s += '=';
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('Invalid Base64URL');
   const bin = atob(s);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -1444,7 +2303,7 @@ function applyTheme(theme, origin) {
     $('themeLabel').textContent = theme === 'light' ? 'Light' : 'Dark';
     $('themeToggle').title = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
     $('themeToggle').setAttribute('aria-pressed', String(theme === 'light'));
-    localStorage.setItem('psak-theme', theme);
+    storageSet('psak-theme', theme);
   };
   if (origin && document.startViewTransition && !themeTransitioning) {
     themeTransitioning = true;
@@ -1456,7 +2315,8 @@ function applyTheme(theme, origin) {
     apply();
   }
 }
-const savedTheme = localStorage.getItem('psak-theme') || 'dark';
+// Respect saved preference, otherwise fallback to dark theme unless the OS explicitly prefers light.
+const savedTheme = storageGet('psak-theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
 applyTheme(savedTheme);
 $('themeToggle').addEventListener('click', e => {
   const cur = document.documentElement.getAttribute('data-theme');
@@ -1467,10 +2327,10 @@ $('themeToggle').addEventListener('click', e => {
 /* ============================================================
    ETHICAL BANNER — dismissible
    ============================================================ */
-if (localStorage.getItem('psak-ethical-dismissed')) $('ethicalBanner').classList.add('dismissed');
+if (storageGet('psak-ethical-dismissed')) $('ethicalBanner').classList.add('dismissed');
 $('ethicalClose').addEventListener('click', () => {
   $('ethicalBanner').classList.add('dismissed');
-  localStorage.setItem('psak-ethical-dismissed', '1');
+  storageSet('psak-ethical-dismissed', '1');
 });
 
 /* ============================================================
@@ -1500,24 +2360,39 @@ function renderSearchResults(q) {
     t.name.toLowerCase().includes(norm) || t.cat.toLowerCase().includes(norm) || t.keywords.includes(norm)
   ) : toolMeta;
   searchSelected = -1;
+  searchInput.setAttribute('aria-expanded', 'true');
   if (searchMatches.length === 0) {
-    searchResults.innerHTML = '<div class="search-empty">No matching tools</div>';
+    searchResults.innerHTML = '<div class="search-empty" role="presentation">No matching tools</div>';
     searchResults.classList.add('show');
+    searchInput.removeAttribute('aria-activedescendant');
     return;
   }
-  searchResults.innerHTML = searchMatches.map((t, i) =>
-    `<div class="search-item${i === 0 ? ' selected' : ''}" data-tab="${t.tab}" data-idx="${i}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></div>`
-  ).join('');
+  const groups = {};
+  searchMatches.forEach(t => { (groups[t.cat] = groups[t.cat] || []).push(t); });
+  let html = '', idx = 0;
+  Object.keys(groups).forEach(cat => {
+    html += `<div class="search-group" role="presentation">${escapeHtml(cat)}</div>`;
+    groups[cat].forEach(t => {
+      html += `<div class="search-item${idx === 0 ? ' selected' : ''}" id="search-item-${idx}" role="option" aria-selected="${idx === 0}" data-tab="${t.tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></div>`;
+      idx++;
+    });
+  });
+  searchResults.innerHTML = html;
   searchSelected = 0;
+  searchInput.setAttribute('aria-activedescendant', 'search-item-0');
   searchResults.classList.add('show');
 }
-function closeSearch() { searchResults.classList.remove('show'); searchInput.value = ''; searchSelected = -1; }
+function closeSearch() { searchResults.classList.remove('show'); searchInput.value = ''; searchSelected = -1; searchInput.setAttribute('aria-expanded', 'false'); searchInput.removeAttribute('aria-activedescendant'); }
 function searchSelect(idx) {
   const item = searchMatches[idx];
   if (item) { switchTab(item.tab); closeSearch(); searchInput.blur(); }
 }
 function updateSearchSelection() {
-  searchResults.querySelectorAll('.search-item').forEach((el, i) => el.classList.toggle('selected', i === searchSelected));
+  searchResults.querySelectorAll('.search-item').forEach((el, i) => {
+    el.classList.toggle('selected', i === searchSelected);
+    el.setAttribute('aria-selected', String(i === searchSelected));
+  });
+  if (searchSelected >= 0) searchInput.setAttribute('aria-activedescendant', 'search-item-' + searchSelected);
   const sel = searchResults.querySelector('.search-item.selected');
   if (sel) sel.scrollIntoView({ block: 'nearest' });
 }
@@ -1535,7 +2410,7 @@ searchResults.addEventListener('click', e => {
 });
 document.addEventListener('click', e => { if (!e.target.closest('.tool-search')) closeSearch(); });
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); searchInput.focus(); searchInput.select(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) { e.preventDefault(); searchInput.focus(); searchInput.select(); }
 });
 
 /* ============================================================
@@ -1549,23 +2424,101 @@ const catEls = Array.from(catNav.querySelectorAll('.cat'));
 const allMenuItems = Array.from(catNav.querySelectorAll('.cat-menu [data-tab]'));
 const validTabs = allMenuItems.map(li => li.dataset.tab);
 
+// Category headers are decorative (menus are always expanded), so keep the open class simple.
 function closeAllCats() {
-  catEls.forEach(c => { c.classList.remove('open'); c.querySelector('.cat-btn').setAttribute('aria-expanded', 'false'); });
+  catEls.forEach(c => c.classList.remove('open'));
 }
 function toggleCat(catEl) {
   const wasOpen = catEl.classList.contains('open');
   closeAllCats();
-  if (!wasOpen) { catEl.classList.add('open'); catEl.querySelector('.cat-btn').setAttribute('aria-expanded', 'true'); }
+  if (!wasOpen) catEl.classList.add('open');
 }
+
+// Menu pattern: one tabbable item (roving tabindex) + arrow-key navigation.
+function setRovingTab() {
+  allMenuItems.forEach(li => li.tabIndex = -1);
+  const active = allMenuItems.find(li => li.classList.contains('active')) || allMenuItems[0];
+  if (active) active.tabIndex = 0;
+}
+allMenuItems.forEach(li => {
+  li.addEventListener('focus', () => {
+    allMenuItems.forEach(x => { if (x !== li) x.tabIndex = -1; });
+    li.tabIndex = 0;
+  });
+});
+catNav.addEventListener('keydown', e => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const idx = allMenuItems.indexOf(document.activeElement);
+  if (idx === -1) return;
+  e.preventDefault();
+  let ni;
+  if (e.key === 'ArrowDown') ni = (idx + 1) % allMenuItems.length;
+  else if (e.key === 'ArrowUp') ni = (idx - 1 + allMenuItems.length) % allMenuItems.length;
+  else if (e.key === 'Home') ni = 0;
+  else ni = allMenuItems.length - 1;
+  allMenuItems[ni].focus();
+});
+let jwtTimer = null;
+function jwtClearTimer() { if (jwtTimer) { clearInterval(jwtTimer); jwtTimer = null; } }
+const legalTabs = ['privacy', 'terms', 'contact', 'disclaimer'];
+const legalTabTitles = { privacy: 'Privacy Policy', terms: 'Terms of Use', contact: 'Contact', disclaimer: 'Disclaimer' };
+const allTabs = ['home', ...validTabs, ...legalTabs];
+const tabTitles = Object.fromEntries(toolMeta.map(t => [t.tab, t.name]));
+Object.assign(tabTitles, legalTabTitles);
+const srStatus = $('srStatus');
 function switchTab(name) {
-  if (!validTabs.includes(name)) name = 'encoder';
+  if (!allTabs.includes(name)) name = 'home';
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
-  allMenuItems.forEach(li => li.classList.toggle('active', li.dataset.tab === name));
-  catEls.forEach(c => c.classList.toggle('has-active', !!c.querySelector('.cat-menu [data-tab="' + name + '"]')));
-  $('tabSelect').value = name;
+  allMenuItems.forEach(li => {
+    li.classList.toggle('active', li.dataset.tab === name);
+    if (li.dataset.tab === name) li.setAttribute('aria-current', 'page');
+    else li.removeAttribute('aria-current');
+  });
+  catEls.forEach(c => c.classList.toggle('has-active', !!c.querySelector('.cat-menu [data-tab="' + CSS.escape(name) + '"]')));
+  document.body.classList.toggle('home-active', name === 'home');
+  $('sidebarHome').classList.toggle('active', name === 'home');
+  $('sidebarHome').setAttribute('aria-current', name === 'home' ? 'page' : 'false');
+  $('tabSelect').value = name === 'home' ? 'home' : name;
   closeAllCats();
+  $('sidebar').classList.remove('open');
+  $('sidebarOverlay').classList.remove('show');
+  $('hamburger').setAttribute('aria-expanded', 'false');
   if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+  jwtClearTimer();
+  setRovingTab();
+  const label = name === 'home' ? 'Home' : (tabTitles[name] || name);
+  document.title = name === 'home' ? 'NaaB Tools' : label + ' — NaaB Tools';
+  srStatus.textContent = 'Now viewing: ' + label + '.';
+  if (name === 'home') startCounters();
+  else { cancelCounters(); window.scrollTo({ top: 0, behavior: 'instant' }); }
+  if (document.activeElement === document.body) {
+    const panel = $('panel-' + name);
+    const h = panel && panel.querySelector('h2');
+    if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+  }
 }
+
+// Event delegation for data-action elements (replaces inline onclick handlers for CSP compliance)
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+  if (action === 'switch-tab') {
+    e.preventDefault();
+    switchTab(el.dataset.tab);
+  } else if (action === 'focus-search') {
+    e.preventDefault();
+    const s = document.getElementById('toolSearch');
+    if (s) s.focus();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest('[data-action="switch-tab"]');
+  if (!el) return;
+  e.preventDefault();
+  switchTab(el.dataset.tab);
+});
 catEls.forEach(c => {
   c.querySelector('.cat-btn').addEventListener('click', e => { e.stopPropagation(); toggleCat(c); });
 });
@@ -1579,8 +2532,92 @@ allMenuItems.forEach(li => {
 document.addEventListener('click', closeAllCats);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAllCats(); });
 $('tabSelect').addEventListener('change', e => switchTab(e.target.value));
-window.addEventListener('hashchange', () => switchTab(location.hash.slice(1) || 'encoder'));
-switchTab(location.hash.slice(1) || 'encoder');
+/* ============================================================
+   HOME PAGE — counters & scroll reveal (must be defined before switchTab call)
+   ============================================================ */
+let countersStarted = false;
+let counterRafIds = [];
+function cancelCounters() {
+  counterRafIds.forEach(id => cancelAnimationFrame(id));
+  counterRafIds = [];
+}
+function startCounters() {
+  if (countersStarted) return;
+  countersStarted = true;
+  const DURATION = 1400;
+  document.querySelectorAll('.home-stat-num').forEach(el => {
+    const target = parseInt(el.dataset.count, 10);
+    const suffix = el.dataset.suffix || '';
+    if (target === 0) { el.textContent = '0' + suffix; return; }
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min((now - start) / DURATION, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = Math.round(target * eased) + suffix;
+      if (t < 1) counterRafIds.push(requestAnimationFrame(tick));
+    };
+    counterRafIds.push(requestAnimationFrame(tick));
+  });
+}
+if ('IntersectionObserver' in window) {
+  const revealObserver = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+} else {
+  document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
+}
+$('brandHome').addEventListener('click', () => switchTab('home'));
+$('brandHome').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchTab('home'); } });
+$('sidebarHome').addEventListener('click', (e) => { e.preventDefault(); switchTab('home'); });
+
+/* Back-to-top button */
+const backToTopBtn = document.createElement('button');
+backToTopBtn.className = 'back-to-top';
+backToTopBtn.setAttribute('aria-label', 'Back to top');
+backToTopBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
+document.body.appendChild(backToTopBtn);
+backToTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+let scrollTicking = false;
+window.addEventListener('scroll', () => {
+  if (!scrollTicking) {
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      backToTopBtn.classList.toggle('visible', window.scrollY > 400);
+      scrollTicking = false;
+    });
+  }
+}, { passive: true });
+
+/* ============================================================
+   CONTACT FORM — opens user's email client (no server, no data sent)
+   ============================================================ */
+(function() {
+  const form = $('contactForm');
+  if (!form) return;
+  const status = $('contactStatus');
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('contactName').value.trim();
+    const email = $('contactEmail').value.trim();
+    const subject = $('contactSubject').value.trim();
+    const message = $('contactMessage').value.trim();
+    if (!name || !email || !subject || !message) {
+      status.textContent = 'Please fill in all fields.';
+      status.className = 'form-status err';
+      return;
+    }
+    const body = 'Name: ' + name + '\nEmail: ' + email + '\n\n' + message;
+    const mailto = 'mailto:support@naabtech.ir?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    window.location.href = mailto;
+    status.textContent = 'Opening your email client...';
+    status.className = 'form-status ok';
+    setTimeout(() => { status.textContent = ''; status.className = 'form-status'; }, 5000);
+  });
+})();
+
+window.addEventListener('hashchange', () => switchTab(location.hash.slice(1) || 'home'));
+switchTab(location.hash.slice(1) || 'home');
 
 /* ============================================================
    CUSTOM SELECT — replaces native dropdown popup with styled overlay
@@ -1592,10 +2629,20 @@ function enhanceSelect(sel) {
   sel.dataset.enhanced = '1';
   sel.style.display = 'none';
 
+  const wrapId = 'csel-' + (window.__cselSeq = (window.__cselSeq || 0) + 1);
   const wrap = document.createElement('div');
   wrap.className = 'csel';
+  wrap.id = wrapId;
   wrap.setAttribute('role', 'combobox');
   wrap.setAttribute('aria-expanded', 'false');
+  wrap.setAttribute('aria-haspopup', 'listbox');
+  wrap.setAttribute('aria-controls', wrapId + '-list');
+  // Derive an accessible name from the wrapping <label> so screen readers announce the control.
+  const wrapLabel = sel.closest('label');
+  if (wrapLabel) {
+    const lbl = wrapLabel.querySelector('span');
+    if (lbl && lbl.textContent.trim()) wrap.setAttribute('aria-label', lbl.textContent.trim());
+  }
   wrap.tabIndex = 0;
   sel.parentNode.insertBefore(wrap, sel);
   wrap.appendChild(sel);
@@ -1613,6 +2660,7 @@ function enhanceSelect(sel) {
 
   const list = document.createElement('ul');
   list.className = 'csel-list';
+  list.id = wrapId + '-list';
   list.setAttribute('role', 'listbox');
 
   function currentText() {
@@ -1644,7 +2692,9 @@ function enhanceSelect(sel) {
   function makeOpt(opt) {
     const li = document.createElement('li');
     li.className = 'csel-opt' + (opt.selected ? ' selected' : '');
+    li.id = wrapId + '-opt-' + optEls.length;
     li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
     li.dataset.value = opt.value;
     li.innerHTML = '<span class="csel-label">' + escapeHtml(opt.textContent) + '</span><span class="csel-check"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6 L5 9 L10 3"/></svg></span>';
     optEls.push(li);
@@ -1656,7 +2706,10 @@ function enhanceSelect(sel) {
 
   function selectValue(val) {
     sel.value = val;
-    optEls.forEach(li => li.classList.toggle('selected', li.dataset.value === val));
+    optEls.forEach(li => {
+      li.classList.toggle('selected', li.dataset.value === val);
+      li.setAttribute('aria-selected', li.dataset.value === val ? 'true' : 'false');
+    });
     updateLabel();
     close();
     sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1681,11 +2734,14 @@ function enhanceSelect(sel) {
   function updateFocus() {
     optEls.forEach((li, i) => li.classList.toggle('focused', i === focusIdx));
     if (focusIdx >= 0 && optEls[focusIdx]) {
+      wrap.setAttribute('aria-activedescendant', optEls[focusIdx].id);
       const li = optEls[focusIdx];
       const lr = list.getBoundingClientRect();
       const r = li.getBoundingClientRect();
       if (r.top < lr.top) list.scrollTop -= lr.top - r.top + 4;
       else if (r.bottom > lr.bottom) list.scrollTop += r.bottom - lr.bottom + 4;
+    } else {
+      wrap.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -1702,22 +2758,23 @@ function enhanceSelect(sel) {
     }
   });
   // Sync if external code changes the select value
-  const observer = new MutationObserver(() => {
-    optEls.forEach(li => li.classList.toggle('selected', li.dataset.value === sel.value));
-    updateLabel();
-  });
-  observer.observe(sel, { attributes: true, attributeFilter: ['value'] });
-  // Also poll on hashchange / tab switches for the tab-select edge case
   sel.addEventListener('change', () => {
-    optEls.forEach(li => li.classList.toggle('selected', li.dataset.value === sel.value));
+    optEls.forEach(li => {
+      li.classList.toggle('selected', li.dataset.value === sel.value);
+      li.setAttribute('aria-selected', li.dataset.value === sel.value ? 'true' : 'false');
+    });
     updateLabel();
   });
 }
 
 // Enhance all form selects (skip the mobile tab-select which has its own styling)
 document.querySelectorAll('select:not(.tab-select)').forEach(enhanceSelect);
-document.addEventListener('click', e => { if (!e.target.closest('.csel')) document.querySelectorAll('.csel.open').forEach(c => c.classList.remove('open')); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.csel.open').forEach(c => c.classList.remove('open')); });
+document.addEventListener('click', e => {
+  if (!e.target.closest('.csel')) document.querySelectorAll('.csel.open').forEach(c => { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.querySelectorAll('.csel.open').forEach(c => { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); });
+});
 
 /* ============================================================
    1. ENCODER / DECODER
@@ -1726,8 +2783,18 @@ const encInput = $('encInput'), encOutput = $('encOutput');
 let encLiveMode = false, encLastOp = null;
 
 function encHtmlUnescape(s) {
-  const el = document.createElement('textarea');
-  el.innerHTML = s; return el.value;
+  const entities = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' };
+  let out = '', i = 0;
+  while (i < s.length) {
+    if (s[i] === '&') {
+      let matched = false;
+      for (const [ent, ch] of Object.entries(entities)) {
+        if (s.substr(i, ent.length) === ent) { out += ch; i += ent.length; matched = true; break; }
+      }
+      if (!matched) { out += s[i]; i++; }
+    } else { out += s[i]; i++; }
+  }
+  return out;
 }
 function hexEncode(s) {
   return Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2,'0')).join('');
@@ -1768,6 +2835,9 @@ function baseNDecode(s, radix) {
 const encOps = {
   b64enc: s => b64encode(s),
   b64dec: s => b64decode(s.trim()),
+  // Base64URL: standard Base64 with +→- , /→_ , trailing = stripped.
+  b64urlenc: s => b64encode(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
+  b64urldec: s => { let padded = s.replace(/-/g,'+').replace(/_/g,'/'); while(padded.length % 4) padded += '='; return b64decode(padded); },
   urlenc: s => encodeURIComponent(s),
   urldec: s => decodeURIComponent(s.trim()),
   hexenc: s => hexEncode(s),
@@ -1816,6 +2886,8 @@ $('encSwap').addEventListener('click', () => {
   encInput.value = encOutput.classList.contains('empty') ? '' : encOutput.textContent;
   encOutput.textContent = tmp || 'Output will appear here.';
   encOutput.classList.toggle('empty', !tmp);
+  if (encLastDir === 'enc') encLastDir = 'dec';
+  else if (encLastDir === 'dec') encLastDir = 'enc';
 });
 $('encCopy').addEventListener('click', async () => {
   if (encOutput.classList.contains('empty')) { toast('Nothing to copy'); return; }
@@ -1932,6 +3004,7 @@ async function sha3Supported(algo) {
 async function generateHashes() {
   const input = $('hashInput').value;
   if (!input) { toast('Enter text to hash, then click Generate'); return; }
+  const btn = $('hashGenBtn'); btn.disabled = true;
   const key = $('hmacKey').value;
   const isHmac = key.length > 0;
   for (const id in hashIds) {
@@ -1945,15 +3018,8 @@ async function generateHashes() {
         const v = await hmac(shaAlgos[id], key, input);
         $(id).textContent = v; $(id).classList.remove('muted');
       }
-      const sha3Ok = await sha3Supported('SHA-3-256');
-      if (sha3Ok) {
-        for (const id in sha3Algos) {
-          const v = await hmac(sha3Algos[id], key, input);
-          $(id).textContent = v; $(id).classList.remove('muted');
-        }
-      } else {
-        for (const id in sha3Algos) { $(id).textContent = 'Unsupported by this browser'; $(id).classList.add('muted'); }
-      }
+      // SHA-3 HMAC is not supported by the Web Crypto API — always show unsupported in HMAC mode.
+      for (const id in sha3Algos) { $(id).textContent = 'Unsupported by this browser'; $(id).classList.add('muted'); }
     } else {
       $('h-md5').textContent = md5(input); $('h-md5').classList.remove('muted');
       for (const id in shaAlgos) {
@@ -1975,7 +3041,7 @@ async function generateHashes() {
     toast('Hash error: ' + e.message);
   }
 }
-$('hashGenBtn').addEventListener('click', generateHashes);
+$('hashGenBtn').addEventListener('click', async () => { await generateHashes(); $('hashGenBtn').disabled = false; });
 $('hashClear').addEventListener('click', () => {
   Object.keys(hashIds).forEach(id => { $(id).textContent='—'; $(id).classList.add('muted'); });
   $('hashInput').value=''; $('hmacKey').value='';
@@ -1984,6 +3050,7 @@ $('hashClear').addEventListener('click', () => {
 const hashDropZone = $('hashDropZone');
 const hashFileInput = $('hashFileInput');
 hashDropZone.addEventListener('click', () => hashFileInput.click());
+hashDropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hashFileInput.click(); } });
 hashDropZone.addEventListener('dragover', e => { e.preventDefault(); hashDropZone.style.borderColor = 'var(--accent)'; hashDropZone.style.background = 'var(--bg-elev-2)'; });
 hashDropZone.addEventListener('dragleave', () => { hashDropZone.style.borderColor = 'var(--border)'; hashDropZone.style.background = ''; });
 hashDropZone.addEventListener('drop', e => { e.preventDefault(); hashDropZone.style.borderColor = 'var(--border)'; hashDropZone.style.background = ''; if (e.dataTransfer.files.length) hashFile(e.dataTransfer.files[0]); });
@@ -2049,19 +3116,7 @@ $('cmpBtn').addEventListener('click', () => {
 /* ============================================================
    3. JWT DEBUGGER
    ============================================================ */
-function clearChildren(el) { while (el.firstChild) el.removeChild(el.firstChild); }
-function makeBadge(cls, text) {
-  const s = document.createElement('span');
-  s.className = 'badge ' + cls;
-  s.textContent = text;
-  return s;
-}
-function makeMuted(text) {
-  const s = document.createElement('span');
-  s.className = 'muted';
-  s.textContent = text;
-  return s;
-}
+// clearChildren / makeBadge / makeMuted are defined at the top of the script.
 function makeMetaRow(label, text) {
   const row = document.createElement('div');
   row.className = 'meta-row';
@@ -2095,8 +3150,6 @@ function tsToUtc(ts) {
 function prettyJson(obj) {
   return JSON.stringify(obj, null, 2);
 }
-let jwtTimer = null;
-function jwtClearTimer() { if (jwtTimer) { clearInterval(jwtTimer); jwtTimer = null; } }
 
 function jwtResetMeta() {
   const hc = $('jwtHeaderClaims'), tc = $('jwtTokenClaims'), aw = $('jwtAlgWarning');
@@ -2258,7 +3311,7 @@ $('rsGen').addEventListener('click', () => {
   const lang = $('rsLang').value;
   const ip = $('rsIp').value.trim() || '10.0.0.1';
   const port = $('rsPort').value.trim() || '4444';
-  if (!isIp(ip)) { $('rsOutput').textContent = 'Error: Invalid IP address. Use a valid IPv4 like 10.0.0.1'; return; }
+  if (!isValidTarget(ip)) { $('rsOutput').textContent = 'Error: Invalid target. Use a valid IPv4 (10.0.0.1) or hostname (attacker.example.com).'; return; }
   if (!validPort(port)) { $('rsOutput').textContent = 'Error: Invalid port. Must be 1-65535.'; return; }
   const cmd = rsTemplates[lang](ip, port);
   $('rsOutput').textContent = cmd;
@@ -2275,7 +3328,14 @@ $('rsGen').click();
 /* ============================================================
    5. IP / DNS LOOKUP
    ============================================================ */
-function isIp(v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every(n => +n >= 0 && +n <= 255); }
+// IPv4-only check (used by the lookup tool to distinguish IPs from domains).
+function isIp(v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every(n => +n >= 0 && +n <= 255 && !/^0\d/.test(n)); }
+// Accepts valid IPv4 addresses and hostnames (e.g. attacker.example.com).
+function isValidTarget(v) {
+  if (!v || /\s/.test(v)) return false;
+  if (isIp(v)) return true;
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(v);
+}
 function isDomain(v) { return /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(v); }
 
 function setStatusEl(el, ...nodes) {
@@ -2310,7 +3370,17 @@ function renderTableSafe(rows) {
     th.textContent = r[0];
     const td = document.createElement('td');
     td.textContent = r[1];
-    tr.appendChild(th); tr.appendChild(td); tbody.appendChild(tr);
+    tr.appendChild(th); tr.appendChild(td);
+    // Optional 3rd column (record count) — shown as a small badge.
+    if (r.length > 2 && r[2] !== undefined) {
+      const td2 = document.createElement('td');
+      td2.style.fontSize = '12px';
+      td2.style.color = 'var(--text-dim)';
+      td2.style.width = '5%';
+      td2.textContent = r[2] > 0 ? r[2] + ' rec' : '—';
+      tr.appendChild(td2);
+    }
+    tbody.appendChild(tr);
   });
   table.appendChild(tbody);
   return table;
@@ -2327,10 +3397,13 @@ async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      const res = await fetch(url, { ...options, signal: ctrl.signal });
-      clearTimeout(timer);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      try {
+        const res = await fetch(url, { ...options, signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (e) {
       console.warn(`Failed: ${url} — ${e.message}`);
       continue;
@@ -2340,6 +3413,8 @@ async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
 }
 
 async function lookupIp(ip) {
+  const btn = $('lookupBtn'), myIp = $('lookupMyIp');
+  btn.disabled = true; myIp.disabled = true;
   setStatusSpinner('Looking up IP ' + ip + '...');
   const urls = [
     `https://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,message,country,countryCode,regionName,city,zip,lat,lon,timezone,isp,org,as,query`,
@@ -2378,10 +3453,14 @@ async function lookupIp(ip) {
     setStatusBadge('ok', 'Done');
   } catch (e) {
     setStatusBadge('err', 'Error', e.message + '. (All IP services may be unreachable.)');
+  } finally {
+    btn.disabled = false; myIp.disabled = false;
   }
 }
 
 async function lookupDomain(domain) {
+  const btn = $('lookupBtn'), myIp = $('lookupMyIp');
+  btn.disabled = true; myIp.disabled = true;
   setStatusSpinner('Resolving DNS for ' + domain + '...');
   const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
   const dnsEndpoints = [
@@ -2391,6 +3470,8 @@ async function lookupDomain(domain) {
   ];
 
   const rows = [];
+  const t0 = performance.now();
+  let totalRecords = 0;
   try {
     for (const t of types) {
       let resolved = false;
@@ -2401,8 +3482,11 @@ async function lookupDomain(domain) {
             { headers: { 'Accept': 'application/dns-json' } },
             5000
           );
-          const answers = (data.Answer || []).map(a => a.data).join(', ') || '—';
-          rows.push([t, answers]);
+          const answerArr = data.Answer || [];
+          const count = answerArr.length;
+          totalRecords += count;
+          const answers = answerArr.map(a => a.data).join(', ') || '—';
+          rows.push([t, answers, count]);
           resolved = true;
           break;
         } catch (e) {
@@ -2410,14 +3494,24 @@ async function lookupDomain(domain) {
         }
       }
       if (!resolved) {
-        rows.push([t, 'error: all DoH servers failed']);
+        rows.push([t, 'error: all DoH servers failed', 0]);
       }
     }
+    const elapsed = Math.round(performance.now() - t0);
     renderLookupResults(rows);
+    // Metadata line above the results table.
+    const meta = document.createElement('div');
+    meta.className = 'muted';
+    meta.style.fontSize = '12px';
+    meta.style.marginBottom = '8px';
+    meta.textContent = `Response time: ${elapsed} ms · Total records: ${totalRecords}`;
+    $('lookupResults').insertBefore(meta, $('lookupResults').firstChild);
     $('lookupCopy').style.display = '';
     setStatusBadge('ok', 'Done');
   } catch (e) {
     setStatusBadge('err', 'Error', e.message);
+  } finally {
+    btn.disabled = false; myIp.disabled = false;
   }
 }
 
@@ -2436,6 +3530,8 @@ $('lookupCopy').addEventListener('click', async () => {
 });
 
 $('lookupMyIp').addEventListener('click', async () => {
+  const btn = $('lookupMyIp'), lkBtn = $('lookupBtn');
+  btn.disabled = true; lkBtn.disabled = true;
   setStatusSpinner('Fetching your public IP...');
   const urls = [
     'https://api.ipify.org?format=json',
@@ -2447,9 +3543,11 @@ $('lookupMyIp').addEventListener('click', async () => {
     const ip = data.ip || data.ip_address || null;
     if (!ip) throw new Error('Could not extract IP from response');
     $('lookupInput').value = ip;
-    lookupIp(ip);
+    await lookupIp(ip);
   } catch (e) {
     setStatusBadge('err', 'Error', 'Could not fetch public IP: ' + e.message);
+  } finally {
+    btn.disabled = false; lkBtn.disabled = false;
   }
 });
 
@@ -2561,15 +3659,24 @@ function dorkUpdateFromFields() {
   dorkFromFields = false;
 }
 function dorkParseFreeform(query) {
-  const patterns = { site:/(?:^|\s)site:("[^"]+"|\S+)/i, intitle:/(?:^|\s)intitle:("[^"]+"|\S+)/i, inurl:/(?:^|\s)inurl:("[^"]+"|\S+)/i, intext:/(?:^|\s)intext:("[^"]+"|\S+)/i, filetype:/(?:^|\s)filetype:("[^"]+"|\S+)/i };
-  const map = { site:'dorkSite', intitle:'dorkIntitle', inurl:'dorkInurl', intext:'dorkIntext', filetype:'dorkFiletype' };
-  let remaining = query;
-  Object.keys(map).forEach(k => $(map[k]).value = '');
-  Object.keys(patterns).forEach(k => {
-    const m = remaining.match(patterns[k]);
-    if (m) { $(map[k]).value = m[1]; remaining = remaining.replace(m[0], ' '); }
-  });
-  $('dorkKeyword').value = remaining.replace(/\s+/g,' ').trim();
+  // Robust extraction: captures quoted values (with spaces) or unquoted tokens,
+  // and keeps the last occurrence when an operator appears multiple times.
+  const ops = { site:'dorkSite', intitle:'dorkIntitle', inurl:'dorkInurl', intext:'dorkIntext', filetype:'dorkFiletype' };
+  Object.keys(ops).forEach(k => $(ops[k]).value = '');
+  const tokenRe = /("(?:[^"]*)"|\S+)/g;
+  let remaining = [];
+  let m;
+  while ((m = tokenRe.exec(query)) !== null) {
+    let tok = m[1];
+    const colon = tok.indexOf(':');
+    if (colon > 0) {
+      const op = tok.slice(0, colon).toLowerCase();
+      const val = tok.slice(colon + 1).replace(/^"(.*)"$/, '$1');
+      if (ops[op]) { $(ops[op]).value = val; continue; }
+    }
+    remaining.push(tok);
+  }
+  $('dorkKeyword').value = remaining.join(' ').replace(/\s+/g,' ').trim();
 }
 function dorkUpdateFromFree() {
   if (dorkFromFields) return;
@@ -2611,8 +3718,15 @@ function renderDorkLibrary(filter = '') {
     const h = document.createElement('div'); h.className = 'dork-cat'; h.textContent = cat; c.appendChild(h);
     grouped[cat].forEach(item => {
       const d = document.createElement('div'); d.className = 'dork-item';
+      d.setAttribute('role', 'button');
+      d.setAttribute('tabindex', '0');
+      d.setAttribute('aria-label', 'Use dork: ' + item.title);
       d.innerHTML = `<div class="dtitle">${escapeHtml(item.title)}</div><div class="dquery">${escapeHtml(item.dork)}</div>`;
-      d.addEventListener('click', () => { $('dorkFreeform').value = item.dork; dorkUpdateFromFree(); });
+      const apply = () => { $('dorkFreeform').value = item.dork; dorkUpdateFromFree(); };
+      d.addEventListener('click', apply);
+      d.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply(); }
+      });
       c.appendChild(d);
     });
   });
@@ -2628,7 +3742,7 @@ async function deriveAesKey(passphrase, salt) {
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
     baseKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
   );
 }
@@ -2639,7 +3753,9 @@ function bufToB64(buf) {
   return btoa(bin);
 }
 function b64ToBuf(b64) {
-  const bin = atob(b64.trim());
+  const clean = b64.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64');
+  const bin = atob(clean);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes;
@@ -2650,9 +3766,11 @@ $('aesGo').addEventListener('click', async () => {
   const input = $('aesInput').value;
   const out = $('aesOutput');
   const status = $('aesStatus');
+  const btn = $('aesGo');
   clearChildren(status);
   if (!pass) { status.appendChild(makeBadge('err', 'Passphrase required')); status.appendChild(document.createTextNode(' Enter a passphrase above, then click Encrypt / Decrypt.')); return; }
   if (!input) { status.appendChild(makeBadge('warn', 'Input required')); status.appendChild(document.createTextNode(mode === 'encrypt' ? ' Enter text to encrypt above, then click Encrypt / Decrypt.' : ' Paste ciphertext to decrypt above, then click Encrypt / Decrypt.')); return; }
+  btn.disabled = true;
   out.classList.remove('empty');
   clearChildren(status);
   status.appendChild(makeSpinner(mode === 'encrypt' ? 'Encrypting...' : 'Decrypting...'));
@@ -2669,7 +3787,38 @@ $('aesGo').addEventListener('click', async () => {
       out.textContent = bufToB64(combined.buffer);
       clearChildren(status);
       status.appendChild(makeBadge('ok', 'Encrypted'));
+      // Expose salt and IV separately with copy buttons (encrypt mode only).
+      let meta = $('aesMeta');
+      if (!meta) {
+        meta = document.createElement('div');
+        meta.id = 'aesMeta';
+        meta.style.marginTop = '8px';
+        const aesField = out.parentNode;
+        aesField.parentNode.insertBefore(meta, aesField.nextSibling);
+      }
+      clearChildren(meta);
+      const saltB64 = bufToB64(salt.buffer);
+      const ivB64 = bufToB64(iv.buffer);
+      [['Salt', saltB64], ['IV', ivB64]].forEach(([label, val]) => {
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.alignItems = 'center';
+        row.style.gap = '6px';
+        row.style.marginTop = '4px';
+        const lbl = document.createElement('span');
+        lbl.className = 'muted'; lbl.style.fontSize = '12px'; lbl.textContent = label + ':';
+        const valEl = document.createElement('span');
+        valEl.style.fontSize = '12px'; valEl.style.fontFamily = 'var(--mono, monospace)';
+        valEl.style.wordBreak = 'break-all'; valEl.textContent = val;
+        const cp = document.createElement('button');
+        cp.className = 'btn'; cp.style.padding = '2px 8px'; cp.style.fontSize = '11px';
+        cp.textContent = 'Copy';
+        cp.addEventListener('click', async () => { toast(await copyText(val) ? label + ' copied!' : 'Copy failed'); });
+        row.appendChild(lbl); row.appendChild(valEl); row.appendChild(cp);
+        meta.appendChild(row);
+      });
     } else {
+      const meta = $('aesMeta'); if (meta) clearChildren(meta);
       const combined = b64ToBuf(input);
       if (combined.length < 29) throw new Error('Ciphertext too short');
       const salt = combined.slice(0, 16);
@@ -2687,6 +3836,8 @@ $('aesGo').addEventListener('click', async () => {
     clearChildren(status);
     status.appendChild(makeBadge('err', 'Error'));
     status.appendChild(document.createTextNode(' ' + e.message));
+  } finally {
+    btn.disabled = false;
   }
 });
 $('aesClear').addEventListener('click', () => {
@@ -2698,6 +3849,16 @@ $('aesCopy').addEventListener('click', async () => {
   if (!t || t === 'Output will appear here.') return toast('Nothing to copy');
   toast(await copyText(t) ? 'Copied!' : 'Failed');
 });
+const aesPassInput = $('aesPass'), aesPassToggleBtn = $('aesPassToggle');
+const eyeSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+const eyeOffSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+aesPassToggleBtn.addEventListener('click', () => {
+  const show = aesPassInput.type === 'password';
+  aesPassInput.type = show ? 'text' : 'password';
+  aesPassToggleBtn.setAttribute('aria-pressed', String(show));
+  aesPassToggleBtn.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
+  aesPassToggleBtn.innerHTML = show ? eyeOffSvg : eyeSvg;
+});
 
 /* ============================================================
    8. JSON PARSER
@@ -2706,9 +3867,7 @@ const jsonInput = $('jsonInput'), jsonOutput = $('jsonOutput'),
       jsonFormatted = $('jsonFormatted'), jsonTree = $('jsonTree');
 let jsonLastText = '', jsonLastValue = null;
 
-function jsonEscapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+
 function jsonEscapeAttr(s) {
   return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 }
@@ -2721,27 +3880,30 @@ function jsonPosToLineCol(str, pos) {
 }
 function jsonShowError(title, body) {
   jsonLastText = ''; jsonLastValue = null; jsonPathMap.clear();
-  jsonFormatted.innerHTML = `<div class="error-msg"><strong>${jsonEscapeHtml(title)}</strong><br>${jsonEscapeHtml(body)}</div>`;
+  jsonFormatted.innerHTML = `<div class="error-msg"><strong>${escapeHtml(title)}</strong><br>${escapeHtml(body)}</div>`;
   jsonTree.innerHTML = '<span class="muted">Tree view unavailable while JSON is invalid.</span>';
   const jstatus = $('jsonStatus');
   clearChildren(jstatus);
   jstatus.appendChild(makeBadge('err', 'Invalid JSON'));
 }
 function jsonKeySegment(key) {
-  return key.includes('.') ? `["${key}"]` : `.${key}`;
+  const safe = JSON.stringify(key).slice(1, -1);
+  return key.includes('.') || key.includes(']') || key.includes('"') ? `["${safe}"]` : `.${key}`;
 }
-function jsonFormatValue(value, indent, path) {
+const JSON_MAX_DEPTH = 200;
+function jsonFormatValue(value, indent, path, depth) {
+  if (depth > JSON_MAX_DEPTH) return '<span style="color:var(--text-dim);">[max depth reached]</span>';
   const pad = '  '.repeat(indent), padInner = '  '.repeat(indent + 1);
   if (value === null) return '<span style="color:var(--text-dim);">null</span>';
   const t = typeof value;
-  if (t === 'string') return `<span style="color:var(--success);">${jsonEscapeHtml(JSON.stringify(value))}</span>`;
-  if (t === 'number') return `<span style="color:var(--warning);">${value}</span>`;
+  if (t === 'string') return `<span style="color:var(--success);">${escapeHtml(JSON.stringify(value))}</span>`;
+  if (t === 'number') return `<span style="color:var(--warning);">${escapeHtml(String(value))}</span>`;
   if (t === 'boolean') return `<span style="color:var(--accent);">${value}</span>`;
   if (Array.isArray(value)) {
     if (value.length === 0) return '<span style="color:var(--text-dim);">[]</span>';
     const items = value.map((v, i) => {
       const comma = i < value.length - 1 ? '<span style="color:var(--text-dim);">,</span>' : '';
-      return `${padInner}${jsonFormatValue(v, indent + 1, `${path}[${i}]`)}${comma}`;
+      return `${padInner}${jsonFormatValue(v, indent + 1, `${path}[${i}]`, depth + 1)}${comma}`;
     });
     return `<span class="json-region" data-path="${jsonEscapeAttr(path)}" style="color:var(--text-dim);">[</span>\n${items.join('\n')}\n${pad}<span style="color:var(--text-dim);">]</span>`;
   }
@@ -2750,15 +3912,15 @@ function jsonFormatValue(value, indent, path) {
     if (keys.length === 0) return '<span style="color:var(--text-dim);">{}</span>';
     const entries = keys.map((k, i) => {
       const comma = i < keys.length - 1 ? '<span style="color:var(--text-dim);">,</span>' : '';
-      return `${padInner}<span style="color:var(--accent);">${jsonEscapeHtml(JSON.stringify(k))}</span> ${jsonFormatValue(value[k], indent + 1, path + jsonKeySegment(k))}${comma}`;
+      return `${padInner}<span style="color:var(--accent);">${escapeHtml(JSON.stringify(k))}</span> ${jsonFormatValue(value[k], indent + 1, path + jsonKeySegment(k), depth + 1)}${comma}`;
     });
     return `<span class="json-region" data-path="${jsonEscapeAttr(path)}" style="color:var(--text-dim);">{</span>\n${entries.join('\n')}\n${pad}<span style="color:var(--text-dim);">}</span>`;
   }
-  return jsonEscapeHtml(String(value));
+  return escapeHtml(String(value));
 }
 const jsonPathMap = new Map(); // path -> { region, row }; keyed lookup avoids CSS-selector escaping issues
 function jsonRenderFormatted(value) {
-  jsonFormatted.innerHTML = jsonFormatValue(value, 0, '$root');
+  jsonFormatted.innerHTML = jsonFormatValue(value, 0, '$root', 0);
   jsonLastText = JSON.stringify(value, null, 2);
   jsonFormatted.querySelectorAll('.json-region').forEach(el => {
     const p = el.dataset.path;
@@ -2771,17 +3933,8 @@ function jsonValueType(v) {
   if (Array.isArray(v)) return 'array';
   return typeof v;
 }
-function jsonPrimitivePreview(v) {
-  if (v === null) return '<span style="color:var(--text-dim);">null</span>';
-  if (typeof v === 'string') {
-    const shown = v.length > 40 ? v.slice(0, 37) + '…' : v;
-    return `<span style="color:var(--success);">${jsonEscapeHtml(JSON.stringify(shown))}</span>`;
-  }
-  if (typeof v === 'number') return `<span style="color:var(--warning);">${v}</span>`;
-  if (typeof v === 'boolean') return `<span style="color:var(--accent);">${v}</span>`;
-  return jsonEscapeHtml(String(v));
-}
-function jsonBuildNode(key, value, path, isRoot) {
+function jsonBuildNode(key, value, path, isRoot, depth) {
+  if (depth === undefined) depth = 0;
   const node = document.createElement('div');
   node.style.marginLeft = isRoot ? '0' : '18px';
   const row = document.createElement('div');
@@ -2792,10 +3945,16 @@ function jsonBuildNode(key, value, path, isRoot) {
   row.style.borderRadius = '4px';
   row.style.cursor = 'pointer';
   row.dataset.path = path;
+  // Keyboard accessibility: allow Enter/Space to toggle node like a click.
+  row.setAttribute('tabindex', '0');
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-expanded', 'true');
   if (!jsonPathMap.has(path)) jsonPathMap.set(path, {});
   jsonPathMap.get(path).row = row;
   row.addEventListener('mouseenter', () => row.style.background = 'var(--bg-elev-2)');
   row.addEventListener('mouseleave', () => { if (!row.classList.contains('json-hl')) row.style.background = ''; });
+  row.addEventListener('focus', () => row.style.background = 'var(--bg-elev-2)');
+  row.addEventListener('blur', () => { if (!row.classList.contains('json-hl')) row.style.background = ''; });
   node.appendChild(row);
 
   const toggle = document.createElement('span');
@@ -2838,21 +3997,34 @@ function jsonBuildNode(key, value, path, isRoot) {
   node.appendChild(children);
 
   let hasChildren = false;
-  if (Array.isArray(value)) {
+  if (depth > JSON_MAX_DEPTH) {
+    toggle.style.visibility = 'hidden';
+    row.style.cursor = 'default';
+    preview.textContent = '[max depth reached]';
+    preview.style.color = 'var(--text-dim)';
+  } else if (Array.isArray(value)) {
     preview.textContent = `Array(${value.length})`;
     if (value.length === 0) { toggle.style.visibility = 'hidden'; row.style.cursor = 'default'; }
     else { hasChildren = true; toggle.textContent = '▼';
-      value.forEach((v, i) => children.appendChild(jsonBuildNode(String(i), v, `${path}[${i}]`, false))); }
+      value.forEach((v, i) => children.appendChild(jsonBuildNode(String(i), v, `${path}[${i}]`, false, depth + 1))); }
   } else if (value !== null && typeof value === 'object') {
     const keys = Object.keys(value);
     preview.textContent = `Object{${keys.length}}`;
     if (keys.length === 0) { toggle.style.visibility = 'hidden'; row.style.cursor = 'default'; }
     else { hasChildren = true; toggle.textContent = '▼';
-      keys.forEach(k => children.appendChild(jsonBuildNode(k, value[k], path + jsonKeySegment(k), false))); }
+      keys.forEach(k => children.appendChild(jsonBuildNode(k, value[k], path + jsonKeySegment(k), false, depth + 1))); }
   } else {
     toggle.style.visibility = 'hidden';
     row.style.cursor = 'default';
-    preview.innerHTML = jsonPrimitivePreview(value);
+    preview.textContent = '';
+    if (value === null) { preview.textContent = 'null'; preview.style.color = 'var(--text-dim)'; }
+    else if (typeof value === 'string') {
+      const shown = value.length > 40 ? value.slice(0, 37) + '\u2026' : value;
+      preview.textContent = JSON.stringify(shown); preview.style.color = 'var(--success)';
+    }
+    else if (typeof value === 'number') { preview.textContent = String(value); preview.style.color = 'var(--warning)'; }
+    else if (typeof value === 'boolean') { preview.textContent = String(value); preview.style.color = 'var(--accent)'; }
+    else { preview.textContent = String(value); }
   }
 
   row.addEventListener('click', () => {
@@ -2860,17 +4032,25 @@ function jsonBuildNode(key, value, path, isRoot) {
       const collapsed = children.style.display === 'none';
       children.style.display = collapsed ? '' : 'none';
       toggle.textContent = collapsed ? '▼' : '▶';
+      row.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
     }
     jsonHighlightPath(path);
+  });
+  // Keyboard accessibility: Enter/Space toggles the node just like a click.
+  row.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      row.click();
+    }
   });
   return node;
 }
 function jsonRenderTree(value) {
   jsonTree.innerHTML = '';
-  jsonTree.appendChild(jsonBuildNode('$root', value, '$root', true));
+  jsonTree.appendChild(jsonBuildNode('$root', value, '$root', true, 0));
 }
 function jsonHighlightPath(path) {
-  jsonFormatted.querySelectorAll('.json-region.active').forEach(el => el.classList.remove('active'));
+  jsonFormatted.querySelectorAll('.json-region.active').forEach(el => { el.classList.remove('active'); el.style.background = ''; });
   jsonTree.querySelectorAll('.json-hl').forEach(el => { el.classList.remove('json-hl'); el.style.background = ''; });
   const entry = jsonPathMap.get(path);
   if (!entry) return;
@@ -2927,6 +4107,24 @@ document.querySelectorAll('.json-view').forEach(btn => {
 jsonInput.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); jsonParse(); }
 });
+// File upload: load .json file into the input textarea, then auto-parse.
+const jsonDropZone = $('jsonDropZone');
+const jsonFileInput = $('jsonFile');
+const MAX_JSON_SIZE = 5 * 1024 * 1024;
+function jsonLoadFile(file) {
+  if (!file) return;
+  if (file.size > MAX_JSON_SIZE) { toast('File too large (max 5 MB)'); return; }
+  const reader = new FileReader();
+  reader.onload = () => { jsonInput.value = String(reader.result); jsonParse(); };
+  reader.onerror = () => toast('Failed to read file');
+  reader.readAsText(file);
+}
+jsonDropZone.addEventListener('click', () => jsonFileInput.click());
+jsonDropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jsonFileInput.click(); } });
+jsonFileInput.addEventListener('change', () => { jsonLoadFile(jsonFileInput.files[0]); jsonFileInput.value = ''; });
+jsonDropZone.addEventListener('dragover', e => { e.preventDefault(); jsonDropZone.style.borderColor = 'var(--accent)'; jsonDropZone.style.background = 'var(--bg-elev-2)'; });
+jsonDropZone.addEventListener('dragleave', () => { jsonDropZone.style.borderColor = 'var(--border)'; jsonDropZone.style.background = ''; });
+jsonDropZone.addEventListener('drop', e => { e.preventDefault(); jsonDropZone.style.borderColor = 'var(--border)'; jsonDropZone.style.background = ''; if (e.dataTransfer.files.length) jsonLoadFile(e.dataTransfer.files[0]); });
 
 /* ============================================================
    9. SUBNET / CIDR CALCULATOR
@@ -3079,8 +4277,15 @@ pwLength.addEventListener('input', () => { pwLenVal.textContent = pwLength.value
 
 function secureRandomInt(max) {
   if (max <= 0) return 0;
-  const range = 256 - (256 % max);
-  const arr = new Uint8Array(1);
+  if (max <= 256) {
+    const range = 256 - (256 % max);
+    const arr = new Uint8Array(1);
+    let val;
+    do { crypto.getRandomValues(arr); val = arr[0]; } while (val >= range);
+    return val % max;
+  }
+  const range = 4294967296 - (4294967296 % max);
+  const arr = new Uint32Array(1);
   let val;
   do { crypto.getRandomValues(arr); val = arr[0]; } while (val >= range);
   return val % max;
@@ -3105,8 +4310,22 @@ function generatePassword() {
     return;
   }
   const len = parseInt(pwLength.value, 10);
-  let pw = '';
-  for (let i = 0; i < len; i++) pw += pool[secureRandomInt(pool.length)];
+  const sets = [];
+  if ($('pwUpper').checked) sets.push('ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+  if ($('pwLower').checked) sets.push('abcdefghijklmnopqrstuvwxyz');
+  if ($('pwNumbers').checked) sets.push('0123456789');
+  if ($('pwSymbols').checked) sets.push('!@#$%^&*()_+-=[]{}|;:,.<>?/~`');
+  if ($('pwExcludeSimilar').checked) {
+    for (let i = 0; i < sets.length; i++) sets[i] = sets[i].split('').filter(c => !similarChars.includes(c)).join('');
+  }
+  const result = [];
+  for (let i = 0; i < len; i++) result.push(pool[secureRandomInt(pool.length)]);
+  for (let i = 0; i < sets.length && i < len; i++) result[i] = sets[i][secureRandomInt(sets[i].length)];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = secureRandomInt(i + 1);
+    const tmp = result[i]; result[i] = result[j]; result[j] = tmp;
+  }
+  const pw = result.join('');
   pwOutput.textContent = pw;
   pwOutput.classList.remove('empty');
 
@@ -3152,8 +4371,8 @@ function uuidV7() {
   crypto.getRandomValues(rand);
   const b = new Uint8Array(16);
   const dv = new DataView(b.buffer);
-  dv.setUint32(0, tsHi);
-  dv.setUint32(4, tsLo);
+  dv.setUint16(0, tsHi);
+  dv.setUint32(2, tsLo);
   b[6] = (rand[0] & 0x0f) | 0x70;
   b[7] = rand[1];
   b[8] = (rand[2] & 0x3f) | 0x80;
@@ -3220,54 +4439,242 @@ $('uuidCopy').addEventListener('click', async () => {
 /* ============================================================
    12. UNIX TIMESTAMP CONVERTER
    ============================================================ */
-const tsUnixInput = $('tsUnixInput'), tsDateInput = $('tsDateInput');
+const tsUnixInput = $('tsUnixInput');
 const tsUtc = $('tsUtc'), tsLocal = $('tsLocal'), tsIso = $('tsIso'), tsFromdate = $('tsFromdate');
 const tsNow = $('tsNow'), tsNowSub = $('tsNowSub');
 
+const dtp = $('tsDtp'), dtpTrigger = $('tsDtpTrigger'), dtpText = $('tsDtpText'),
+      dtpPanel = $('tsDtpPanel'), dtpTitle = $('tsDtpTitle'), dtpGrid = $('tsDtpGrid'), dtpDow = $('tsDtpDow'),
+      dtpHour = $('tsDtpHour'), dtpMin = $('tsDtpMin');
+
+let dtpYear = 0, dtpMonth = 0, dtpDay = 0, dtpH = 0, dtpMi = 0;
+let dtpHasValue = false;
+const DOW_LABELS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
 function pad(n) { return String(n).padStart(2, '0'); }
-function localDatetimeValue(d) {
-  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+
+function fmtDtpText() {
+  if (!dtpHasValue) { dtpText.textContent = 'Select date & time'; dtpText.classList.add('empty'); return; }
+  dtpText.classList.remove('empty');
+  dtpText.textContent = dtpYear + '-' + pad(dtpMonth+1) + '-' + pad(dtpDay) + '  ' + pad(dtpH) + ':' + pad(dtpMi);
+}
+
+function renderDow() {
+  dtpDow.innerHTML = DOW_LABELS.map(function(d){ return '<span>' + d + '</span>'; }).join('');
+}
+
+function renderGrid() {
+  const first = new Date(dtpYear, dtpMonth, 1);
+  const startDow = first.getDay();
+  const daysInMonth = new Date(dtpYear, dtpMonth + 1, 0).getDate();
+  const prevDays = new Date(dtpYear, dtpMonth, 0).getDate();
+  const today = new Date();
+  var html = '';
+  for (var i = 0; i < startDow; i++) {
+    var day = prevDays - startDow + i + 1;
+    var pm = dtpMonth === 0 ? 11 : dtpMonth - 1;
+    var py = dtpMonth === 0 ? dtpYear - 1 : dtpYear;
+    html += '<button class="dtp-day other" type="button" tabindex="-1" data-y="' + py + '" data-m="' + pm + '" data-d="' + day + '">' + day + '</button>';
+  }
+  for (var d = 1; d <= daysInMonth; d++) {
+    var cls = 'dtp-day';
+    if (today.getFullYear() === dtpYear && today.getMonth() === dtpMonth && today.getDate() === d) cls += ' today';
+    if (dtpHasValue && dtpDay === d) cls += ' selected';
+    html += '<button class="' + cls + '" type="button" data-y="' + dtpYear + '" data-m="' + dtpMonth + '" data-d="' + d + '">' + d + '</button>';
+  }
+  var total = startDow + daysInMonth;
+  var rem = (7 - (total % 7)) % 7;
+  for (var j = 1; j <= rem; j++) {
+    var nm = dtpMonth === 11 ? 0 : dtpMonth + 1;
+    var ny = dtpMonth === 11 ? dtpYear + 1 : dtpYear;
+    html += '<button class="dtp-day other" type="button" tabindex="-1" data-y="' + ny + '" data-m="' + nm + '" data-d="' + j + '">' + j + '</button>';
+  }
+  dtpGrid.innerHTML = html;
+}
+
+function renderTitle() {
+  dtpTitle.textContent = MONTH_NAMES[dtpMonth] + ' ' + dtpYear;
+}
+
+function renderDtp() { renderTitle(); renderGrid(); }
+
+function openDtp() {
+  dtp.classList.add('open');
+  dtpTrigger.setAttribute('aria-expanded', 'true');
+  const target = dtpGrid.querySelector('.dtp-day.selected') ||
+                 dtpGrid.querySelector('.dtp-day.today') ||
+                 dtpGrid.querySelector('.dtp-day:not(.other)');
+  if (target) target.focus({ preventScroll: true });
+}
+function closeDtp() {
+  const wasOpen = dtp.classList.contains('open');
+  dtp.classList.remove('open');
+  dtpTrigger.setAttribute('aria-expanded', 'false');
+  if (wasOpen && dtp.contains(document.activeElement)) dtpTrigger.focus();
+}
+function toggleDtp() { dtp.classList.contains('open') ? closeDtp() : openDtp(); }
+
+// Keyboard navigation inside the calendar grid (date-picker pattern).
+function dtpFocusDate(y, m, d) {
+  setDtpDate(y, m, d);
+  const btn = dtpGrid.querySelector('.dtp-day[data-y="' + y + '"][data-m="' + m + '"][data-d="' + d + '"]');
+  if (btn) btn.focus();
+}
+dtpGrid.addEventListener('keydown', function(e) {
+  const btn = e.target.closest('.dtp-day');
+  if (!btn) return;
+  const y = parseInt(btn.dataset.y, 10), m = parseInt(btn.dataset.m, 10), d = parseInt(btn.dataset.d, 10);
+  const shift = (dy, dm) => {
+    const nd = new Date(y, m + dm, d + dy);
+    dtpFocusDate(nd.getFullYear(), nd.getMonth(), nd.getDate());
+  };
+  switch (e.key) {
+    case 'ArrowLeft': e.preventDefault(); shift(-1, 0); break;
+    case 'ArrowRight': e.preventDefault(); shift(1, 0); break;
+    case 'ArrowUp': e.preventDefault(); shift(-7, 0); break;
+    case 'ArrowDown': e.preventDefault(); shift(7, 0); break;
+    case 'Home': e.preventDefault(); dtpFocusDate(y, m, 1); break;
+    case 'End': e.preventDefault(); dtpFocusDate(y, m, new Date(y, m + 1, 0).getDate()); break;
+    case 'PageUp': e.preventDefault(); dtpFocusDate(y, m - 1, d); break;
+    case 'PageDown': e.preventDefault(); dtpFocusDate(y, m + 1, d); break;
+    case 'Enter':
+    case ' ':
+      e.preventDefault();
+      setDtpDate(y, m, d);
+      closeDtp();
+      break;
+  }
+});
+
+function setDtpDate(y, m, d) {
+  dtpYear = y; dtpMonth = m; dtpDay = d; dtpHasValue = true;
+  renderDtp(); fmtDtpText(); updateFromDate();
+}
+function setDtpTime(h, mi) {
+  dtpH = h; dtpMi = mi; dtpHasValue = true;
+  fmtDtpText(); updateFromDate();
+}
+
+function clampSpin(input, min, max) {
+  var v = parseInt(input.value, 10);
+  if (!Number.isFinite(v) || v < min) input.value = pad(min);
+  else if (v > max) input.value = pad(max);
+  else input.value = pad(v);
 }
 
 function updateFromUnix() {
-  const v = parseInt(tsUnixInput.value, 10);
+  var raw = tsUnixInput.value.trim();
+  if (!/^-?\d+$/.test(raw)) {
+    tsUtc.textContent = '—'; tsLocal.textContent = '—'; tsIso.textContent = '—'; return;
+  }
+  var v = parseInt(raw, 10);
   if (!Number.isFinite(v)) {
     tsUtc.textContent = '—'; tsLocal.textContent = '—'; tsIso.textContent = '—'; return;
   }
-  const d = new Date(v * 1000);
+  var d = new Date(v * 1000);
+  if (isNaN(d.getTime())) {
+    tsUtc.textContent = '—'; tsLocal.textContent = '—'; tsIso.textContent = '—'; return;
+  }
   tsUtc.textContent = d.toUTCString();
-  tsLocal.textContent = d.toLocaleString();
+  tsLocal.textContent = d.toLocaleString(undefined, { hour12: false });
   tsIso.textContent = d.toISOString();
 }
 
 function updateFromDate() {
-  const v = tsDateInput.value;
-  if (!v) { tsFromdate.textContent = '—'; return; }
-  const d = new Date(v);
+  if (!dtpHasValue) { tsFromdate.textContent = '—'; return; }
+  var d = new Date(dtpYear, dtpMonth, dtpDay, dtpH, dtpMi);
   if (isNaN(d.getTime())) { tsFromdate.textContent = '—'; return; }
   tsFromdate.textContent = Math.floor(d.getTime() / 1000).toString();
 }
 
 function updateNow() {
-  const now = Math.floor(Date.now() / 1000);
+  var now = Math.floor(Date.now() / 1000);
   tsNow.textContent = now.toString();
   tsNowSub.textContent = new Date().toUTCString();
 }
 
 function resetToNow() {
-  const now = Math.floor(Date.now() / 1000);
+  var now = Math.floor(Date.now() / 1000);
   tsUnixInput.value = now;
   updateFromUnix();
-  const d = new Date();
-  tsDateInput.value = localDatetimeValue(d);
-  updateFromDate();
+  var d = new Date();
+  dtpYear = d.getFullYear(); dtpMonth = d.getMonth(); dtpDay = d.getDate();
+  dtpH = d.getHours(); dtpMi = d.getMinutes();
+  dtpHasValue = true;
+  dtpHour.value = pad(dtpH); dtpMin.value = pad(dtpMi);
+  renderDtp(); fmtDtpText(); updateFromDate();
 }
 
-tsUnixInput.addEventListener('input', updateFromUnix);
-tsDateInput.addEventListener('input', updateFromDate);
-tsDateInput.addEventListener('click', function() {
-  if (this.showPicker) try { this.showPicker(); } catch(e) {}
+dtpTrigger.addEventListener('click', toggleDtp);
+let dtpInside = false;
+document.addEventListener('mousedown', function(e) { dtpInside = dtp.contains(e.target); });
+document.addEventListener('click', function() {
+  if (dtpInside) { dtpInside = false; return; }
+  closeDtp();
 });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeDtp(); });
+
+dtpGrid.addEventListener('click', function(e) {
+  var btn = e.target.closest('.dtp-day');
+  if (!btn) return;
+  var y = parseInt(btn.dataset.y, 10), m = parseInt(btn.dataset.m, 10), d = parseInt(btn.dataset.d, 10);
+  setDtpDate(y, m, d);
+  var fresh = dtpGrid.querySelector('.dtp-day[data-y="' + y + '"][data-m="' + m + '"][data-d="' + d + '"]');
+  if (fresh) fresh.focus({ preventScroll: true });
+});
+
+$('tsDtpPrev').addEventListener('click', function() {
+  dtpMonth--; if (dtpMonth < 0) { dtpMonth = 11; dtpYear--; }
+  renderDtp();
+});
+$('tsDtpNext').addEventListener('click', function() {
+  dtpMonth++; if (dtpMonth > 11) { dtpMonth = 0; dtpYear++; }
+  renderDtp();
+});
+
+$('tsDtpToday').addEventListener('click', function() {
+  var d = new Date();
+  setDtpDate(d.getFullYear(), d.getMonth(), d.getDate());
+  setDtpTime(d.getHours(), d.getMinutes());
+  dtpHour.value = pad(dtpH); dtpMin.value = pad(dtpMi);
+});
+
+$('tsDtpDone').addEventListener('click', closeDtp);
+
+function spinStep(input, delta, min, max) {
+  var v = parseInt(input.value, 10);
+  if (!Number.isFinite(v)) v = min;
+  v = v + delta;
+  if (v < min) v = max;
+  if (v > max) v = min;
+  input.value = pad(v);
+  dtpH = parseInt(dtpHour.value, 10);
+  dtpMi = parseInt(dtpMin.value, 10);
+  fmtDtpText(); updateFromDate();
+}
+
+$('tsDtpHourUp').addEventListener('click', function() { spinStep(dtpHour, 1, 0, 23); });
+$('tsDtpHourDown').addEventListener('click', function() { spinStep(dtpHour, -1, 0, 23); });
+$('tsDtpMinUp').addEventListener('click', function() { spinStep(dtpMin, 1, 0, 59); });
+$('tsDtpMinDown').addEventListener('click', function() { spinStep(dtpMin, -1, 0, 59); });
+
+dtpHour.addEventListener('input', function() {
+  dtpH = parseInt(this.value, 10);
+  if (!Number.isFinite(dtpH)) dtpH = 0;
+  dtpH = Math.max(0, Math.min(23, dtpH));
+  fmtDtpText(); updateFromDate();
+});
+dtpHour.addEventListener('blur', function() { clampSpin(this, 0, 23); dtpH = parseInt(this.value,10); fmtDtpText(); updateFromDate(); });
+dtpMin.addEventListener('input', function() {
+  dtpMi = parseInt(this.value, 10);
+  if (!Number.isFinite(dtpMi)) dtpMi = 0;
+  dtpMi = Math.max(0, Math.min(59, dtpMi));
+  fmtDtpText(); updateFromDate();
+});
+dtpMin.addEventListener('blur', function() { clampSpin(this, 0, 59); dtpMi = parseInt(this.value,10); fmtDtpText(); updateFromDate(); });
+
+tsUnixInput.addEventListener('input', updateFromUnix);
 $('tsNowBtn').addEventListener('click', resetToNow);
 $('tsCopy').addEventListener('click', async () => {
   if (!tsUnixInput.value) { toast('Nothing to copy'); return; }
@@ -3275,7 +4682,12 @@ $('tsCopy').addEventListener('click', async () => {
 });
 
 updateNow();
-setInterval(updateNow, 1000);
+let nowTimer = setInterval(updateNow, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(nowTimer); nowTimer = null; }
+  else if (!nowTimer) { updateNow(); nowTimer = setInterval(updateNow, 1000); }
+});
+renderDow();
 resetToNow();
 
 /* ============================================================
@@ -3288,11 +4700,14 @@ function openSidebar() {
   sidebar.classList.add('open');
   sidebarOverlay.classList.add('show');
   hamburger.setAttribute('aria-expanded', 'true');
+  const firstItem = sidebar.querySelector('.sidebar-home-link') || sidebar.querySelector('.cat-menu [data-tab]');
+  if (firstItem) firstItem.focus({ preventScroll: true });
 }
 function closeSidebar() {
   sidebar.classList.remove('open');
   sidebarOverlay.classList.remove('show');
   hamburger.setAttribute('aria-expanded', 'false');
+  if (sidebar.contains(document.activeElement)) hamburger.focus();
 }
 hamburger.addEventListener('click', () => {
   sidebar.classList.contains('open') ? closeSidebar() : openSidebar();
