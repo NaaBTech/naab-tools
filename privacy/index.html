@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://ip-api.com https://ipinfo.io https://ipapi.co https://dns.google https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>Privacy Policy — NaaB Tools</title>
+<meta name="description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
+<meta name="author" content="NaaB Tech">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Privacy Policy — NaaB Tools">
+<meta property="og:description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
+<meta property="og:site_name" content="NaaB Tools">
+<meta property="og:url" content="https://naabtools.ir/privacy/">
+<meta property="og:locale" content="en_US">
+<link rel="canonical" href="https://naabtools.ir/privacy/">
+<meta property="og:image" content="https://naabtools.ir/assets/og-image.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy Policy — NaaB Tools">
+<meta name="twitter:description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
+<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.svg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "Privacy Policy — NaaB Tools",
+  "description": "NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.",
+  "publisher": {
+    "@type": "Organization",
+    "name": "NaaB Tech"
+  }
+}
+</script>
+<link rel="stylesheet" href="../css/style.css">
+<script src="../js/core/init.js"></script>
+</head>
+<body data-root="../">
+<noscript>
+  <div style="padding:2rem;text-align:center;font-family:system-ui,sans-serif;">
+    <h1>JavaScript Required</h1>
+    <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
+  </div>
+</noscript>
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- ===================== TOP BAR ===================== -->
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+    </button>
+    <a href="../index.html" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
+      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <div>
+        <span class="brand-name">NaaB Tools</span>
+        <p class="sub">Fast. Private. Browser-native.</p>
+      </div>
+    </a>
+  </div>
+  <div class="tool-search" id="toolSearchWrap" role="search">
+    <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint">Ctrl+K / ⌘K</span>
+    <div class="search-results" id="searchResults" role="listbox"></div>
+  </div>
+  <div class="topbar-right">
+    <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+      NaaB Tech
+    </a>
+    <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+      <span class="dot" id="themeDot"></span>
+      <span id="themeLabel">Dark</span>
+    </button>
+  </div>
+</header>
+
+<div class="page">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="catnav" id="catnav" aria-label="Tools">
+      <div class="cat" data-cat="overview">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Overview</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../index.html" id="sidebarHome" role="menuitem" data-tab="home">Home</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="crypto">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Crypto &amp; Encoding</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../encoder/" role="menuitem" data-tab="encoder">Encoder / Decoder</a></li>
+          <li role="none"><a href="../hash/" role="menuitem" data-tab="hash">Hash Generator</a></li>
+          <li role="none"><a href="../aes/" role="menuitem" data-tab="aes">AES Encrypt / Decrypt</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="sec">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Security &amp; Pentest</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../revshell/" role="menuitem" data-tab="revshell">Reverse Shell</a></li>
+          <li role="none"><a href="../dork/" role="menuitem" data-tab="dork">Google Dork Builder</a></li>
+          <li role="none"><a href="../jwt/" role="menuitem" data-tab="jwt">JWT Debugger</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="net">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Network</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../ipdns/" role="menuitem" data-tab="ipdns">IP / DNS Lookup</a></li>
+          <li role="none"><a href="../cidr/" role="menuitem" data-tab="cidr">Subnet / CIDR</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="code">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Code &amp; Data</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../json/" role="menuitem" data-tab="json">JSON Parser</a></li>
+          <li role="none"><a href="../ts/" role="menuitem" data-tab="ts">Unix Timestamp Converter</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="gen">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Generators</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../pwgen/" role="menuitem" data-tab="pwgen">Password Generator</a></li>
+          <li role="none"><a href="../uuid/" role="menuitem" data-tab="uuid">UUID Generator</a></li>
+        </ul>
+      </div>
+    </nav>
+    <select class="tab-select" id="tabSelect" aria-label="Select tool">
+      <option value="home">Home</option>
+      <optgroup label="Crypto &amp; Encoding">
+        <option value="encoder">Encoder / Decoder</option>
+        <option value="hash">Hash Generator</option>
+        <option value="aes">AES Encrypt / Decrypt</option>
+      </optgroup>
+      <optgroup label="Security &amp; Pentest">
+        <option value="revshell">Reverse Shell</option>
+        <option value="dork">Google Dork Builder</option>
+        <option value="jwt">JWT Debugger</option>
+      </optgroup>
+      <optgroup label="Network">
+        <option value="ipdns">IP / DNS Lookup</option>
+        <option value="cidr">Subnet / CIDR</option>
+      </optgroup>
+      <optgroup label="Code &amp; Data">
+        <option value="json">JSON Parser</option>
+        <option value="ts">Unix Timestamp Converter</option>
+      </optgroup>
+      <optgroup label="Generators">
+        <option value="pwgen">Password Generator</option>
+        <option value="uuid">UUID Generator</option>
+      </optgroup>
+      <optgroup label="Legal &amp; Info">
+        <option value="privacy" selected>Privacy Policy</option>
+        <option value="terms">Terms of Use</option>
+        <option value="contact">Contact</option>
+        <option value="disclaimer">Disclaimer</option>
+      </optgroup>
+    </select>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="content" id="main-content" tabindex="-1">
+    <!-- PRIVACY POLICY -->
+    <section class="panel" id="panel-privacy" role="region" aria-label="Privacy Policy">
+      <div class="legal-page">
+        <div class="legal-header">
+          <h1>Privacy Policy</h1>
+          <p class="legal-updated">Last updated: August 14, 2026</p>
+        </div>
+        <div class="legal-content">
+          <p>At NaaB Tools, accessible from this website, your privacy is fundamental to us. This Privacy Policy explains what information we collect — and, just as importantly, what we do not.</p>
+
+          <div class="legal-note"><strong>The short version:</strong> NaaB Tools is a client-side application. All tool operations run entirely in your browser. We do not collect, store, or transmit your input data, generated results, or usage activity to any server.</div>
+
+          <h3>Information We Do Not Collect</h3>
+          <ul>
+            <li><strong>Tool inputs and outputs:</strong> All text, files, hashes, passwords, UUIDs, tokens, and other data you process with our tools never leave your device. Everything is computed locally in your browser.</li>
+            <li><strong>Accounts:</strong> We do not require accounts, logins, or registration. There is no user database.</li>
+            <li><strong>Tracking and analytics:</strong> We do not use tracking pixels, analytics scripts, fingerprinting, or advertising trackers.</li>
+            <li><strong>Cookies for tracking:</strong> We do not set tracking cookies. The only local storage we use is for your theme preference (dark or light mode), which is stored in your browser only.</li>
+          </ul>
+
+          <h3>External API Requests</h3>
+          <p>Two tools make outbound network requests to public APIs. These requests are initiated directly from your browser:</p>
+          <ul>
+            <li><strong>IP / DNS Lookup:</strong> Queries are sent to public IP geolocation services (such as ip-api.com) and DNS-over-HTTPS providers (such as dns.google) to retrieve publicly available information about IP addresses and domains you enter. The query content (the IP or domain you look up) is sent to those third-party services.</li>
+            <li><strong>"My Public IP" feature:</strong> Requests are sent to public IP detection services to determine your current public IP address.</li>
+          </ul>
+          <p>These third-party services have their own privacy policies. We encourage you to review them. We have no control over how these services handle data they receive.</p>
+
+          <h3>Local Storage</h3>
+          <p>We use your browser's local storage to remember your theme preference (dark or light). This data never leaves your device. You can clear it at any time by clearing your browser's site data.</p>
+
+          <h3>Children's Privacy</h3>
+          <p>NaaB Tools is intended for developers, security researchers, and IT professionals. We do not knowingly collect any information from children under 13. As we do not collect personal information from anyone, this section is included for completeness.</p>
+
+          <h3>Changes to This Policy</h3>
+          <p>We may update this Privacy Policy from time to time. Changes will be posted on this page with an updated revision date. We encourage you to review this page periodically.</p>
+
+          <h3>Contact Us</h3>
+          <p>If you have questions or concerns about this Privacy Policy, please visit our <a href="../contact/">Contact page</a> for ways to reach us.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">
+        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <span>NaaB Tools</span>
+      </div>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <div class="footer-powered">
+        Powered by
+        <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          NaaB Tech
+        </a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>Tools</h4>
+      <div class="footer-tools-inline">
+        <a href="../encoder/">Encoder / Decoder</a>
+        <a href="../hash/">Hash Generator</a>
+        <a href="../aes/">AES Encrypt / Decrypt</a>
+        <a href="../revshell/">Reverse Shell</a>
+        <a href="../dork/">Google Dork Builder</a>
+        <a href="../jwt/">JWT Debugger</a>
+        <a href="../ipdns/">IP / DNS Lookup</a>
+        <a href="../cidr/">Subnet / CIDR</a>
+        <a href="../json/">JSON Parser</a>
+        <a href="../ts/">Unix Timestamp Converter</a>
+        <a href="../pwgen/">Password Generator</a>
+        <a href="../uuid/">UUID Generator</a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>Resources</h4>
+      <a href="../privacy/" rel="nofollow">Privacy Policy</a>
+      <a href="../terms/" rel="nofollow">Terms of Use</a>
+      <a href="../contact/" rel="nofollow">Contact</a>
+      <a href="../disclaimer/" rel="nofollow">Disclaimer</a>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <div class="footer-social">
+        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 NaaB Tools. All rights reserved.</p>
+  </div>
+</footer>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
+
+<script type="module" src="../js/app.js"></script>
+</body>
+</html>

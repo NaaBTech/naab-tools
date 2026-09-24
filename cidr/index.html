@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://ip-api.com https://ipinfo.io https://ipapi.co https://dns.google https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>Subnet / CIDR Calculator — IPv4 Range &amp; Subnetting | NaaB Tools</title>
+<meta name="description" content="Calculate IPv4 network address, broadcast, subnet mask, wildcard mask and usable host ranges, with optional subdivision preview — all offline in your browser.">
+<meta name="author" content="NaaB Tech">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Subnet / CIDR Calculator — IPv4 Range &amp; Subnetting | NaaB Tools">
+<meta property="og:description" content="Calculate IPv4 network address, broadcast, subnet mask, wildcard mask and usable host ranges, with optional subdivision preview — all offline in your browser.">
+<meta property="og:site_name" content="NaaB Tools">
+<meta property="og:url" content="https://naabtools.ir/cidr/">
+<meta property="og:locale" content="en_US">
+<link rel="canonical" href="https://naabtools.ir/cidr/">
+<meta property="og:image" content="https://naabtools.ir/assets/og-image.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Subnet / CIDR Calculator — IPv4 Range &amp; Subnetting | NaaB Tools">
+<meta name="twitter:description" content="Calculate IPv4 network address, broadcast, subnet mask, wildcard mask and usable host ranges, with optional subdivision preview — all offline in your browser.">
+<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.svg">
+<link rel="stylesheet" href="../css/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Subnet / CIDR Calculator — IPv4 Range & Subnetting | NaaB Tools",
+  "description": "Calculate IPv4 network address, broadcast, subnet mask, wildcard mask and usable host ranges, with optional subdivision preview — all offline in your browser.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript"
+}
+</script>
+<script src="../js/core/init.js"></script>
+</head>
+<body data-root="../">
+<noscript>
+  <div style="padding:2rem;text-align:center;font-family:system-ui,sans-serif;">
+    <h1>JavaScript Required</h1>
+    <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
+  </div>
+</noscript>
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- ===================== TOP BAR ===================== -->
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+    </button>
+    <a href="../index.html" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
+      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <div>
+        <span class="brand-name">NaaB Tools</span>
+        <p class="sub">Fast. Private. Browser-native.</p>
+      </div>
+    </a>
+  </div>
+  <div class="tool-search" id="toolSearchWrap" role="search">
+    <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint">Ctrl+K / ⌘K</span>
+    <div class="search-results" id="searchResults" role="listbox"></div>
+  </div>
+  <div class="topbar-right">
+    <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+      NaaB Tech
+    </a>
+    <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+      <span class="dot" id="themeDot"></span>
+      <span id="themeLabel">Dark</span>
+    </button>
+  </div>
+</header>
+
+<div class="page">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="catnav" id="catnav" aria-label="Tools">
+      <div class="cat" data-cat="overview">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Overview</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../index.html" id="sidebarHome" role="menuitem" data-tab="home">Home</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="crypto">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Crypto &amp; Encoding</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../encoder/" role="menuitem" data-tab="encoder">Encoder / Decoder</a></li>
+          <li role="none"><a href="../hash/" role="menuitem" data-tab="hash">Hash Generator</a></li>
+          <li role="none"><a href="../aes/" role="menuitem" data-tab="aes">AES Encrypt / Decrypt</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="sec">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Security &amp; Pentest</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../revshell/" role="menuitem" data-tab="revshell">Reverse Shell</a></li>
+          <li role="none"><a href="../dork/" role="menuitem" data-tab="dork">Google Dork Builder</a></li>
+          <li role="none"><a href="../jwt/" role="menuitem" data-tab="jwt">JWT Debugger</a></li>
+        </ul>
+      </div>
+      <div class="cat has-active" data-cat="net">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Network</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../ipdns/" role="menuitem" data-tab="ipdns">IP / DNS Lookup</a></li>
+          <li role="none"><a href="../cidr/" class="active" role="menuitem" data-tab="cidr" aria-current="page">Subnet / CIDR</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="code">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Code &amp; Data</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../json/" role="menuitem" data-tab="json">JSON Parser</a></li>
+          <li role="none"><a href="../ts/" role="menuitem" data-tab="ts">Unix Timestamp Converter</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="gen">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Generators</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="../pwgen/" role="menuitem" data-tab="pwgen">Password Generator</a></li>
+          <li role="none"><a href="../uuid/" role="menuitem" data-tab="uuid">UUID Generator</a></li>
+        </ul>
+      </div>
+    </nav>
+    <select class="tab-select" id="tabSelect" aria-label="Select tool">
+      <option value="home">Home</option>
+      <optgroup label="Crypto &amp; Encoding">
+        <option value="encoder">Encoder / Decoder</option>
+        <option value="hash">Hash Generator</option>
+        <option value="aes">AES Encrypt / Decrypt</option>
+      </optgroup>
+      <optgroup label="Security &amp; Pentest">
+        <option value="revshell">Reverse Shell</option>
+        <option value="dork">Google Dork Builder</option>
+        <option value="jwt">JWT Debugger</option>
+      </optgroup>
+      <optgroup label="Network">
+        <option value="ipdns">IP / DNS Lookup</option>
+        <option value="cidr" selected>Subnet / CIDR</option>
+      </optgroup>
+      <optgroup label="Code &amp; Data">
+        <option value="json">JSON Parser</option>
+        <option value="ts">Unix Timestamp Converter</option>
+      </optgroup>
+      <optgroup label="Generators">
+        <option value="pwgen">Password Generator</option>
+        <option value="uuid">UUID Generator</option>
+      </optgroup>
+      <optgroup label="Legal &amp; Info">
+        <option value="privacy">Privacy Policy</option>
+        <option value="terms">Terms of Use</option>
+        <option value="contact">Contact</option>
+        <option value="disclaimer">Disclaimer</option>
+      </optgroup>
+    </select>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="content" id="main-content" tabindex="-1">
+    <!-- Ethical banner -->
+    <div class="ethical" id="ethicalBanner">
+      <strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;vertical-align:-3px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> Ethical Use:</strong>
+      <span>For authorized security testing and educational purposes only. Misuse of these tools is illegal and unethical.</span>
+      <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+
+    <!-- 9. SUBNET / CIDR CALCULATOR -->
+    <section class="panel" id="panel-cidr" role="region" aria-label="CIDR / Subnet Calculator">
+      <div class="card">
+        <h1>Subnet / CIDR Calculator</h1>
+        <p class="desc">Network, broadcast, masks, host range, binary mask, and RFC classification from any IPv4 CIDR block. Optionally subdivide into smaller subnets (preview of up to 256 blocks).</p>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>CIDR / IP &amp; Prefix</span>
+            <input type="text" id="cidrInput" placeholder="e.g. 10.0.0.0/16 or 192.168.1.50/24" value="192.168.1.0/24">
+          </label>
+          <label class="field">
+            <span>Split into /prefix (optional)</span>
+            <input type="text" id="cidrSplit" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 26 (splits into /26 blocks)">
+            <span class="field-hint">Leave empty to skip subdivision. Enter a larger prefix than the network (e.g. /26 for a /24) to preview up to 256 subnets.</span>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn primary" id="cidrCalc">Calculate Subnet</button>
+          <button class="btn" id="cidrClear">Reset</button>
+          <button class="btn" id="cidrCopy" style="display:none;">Copy Report</button>
+          <span id="cidrStatus" aria-live="polite"></span>
+        </div>
+
+        <div id="cidrResults"><div class="field-hint" style="padding:4px 2px;">Enter a CIDR block above and click Calculate Subnet — results appear here.</div></div>
+        <div id="cidrSubnets" style="margin-top:14px;"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">
+        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <span>NaaB Tools</span>
+      </div>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <div class="footer-powered">
+        Powered by
+        <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          NaaB Tech
+        </a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>Tools</h4>
+      <div class="footer-tools-inline">
+        <a href="../encoder/">Encoder / Decoder</a>
+        <a href="../hash/">Hash Generator</a>
+        <a href="../aes/">AES Encrypt / Decrypt</a>
+        <a href="../revshell/">Reverse Shell</a>
+        <a href="../dork/">Google Dork Builder</a>
+        <a href="../jwt/">JWT Debugger</a>
+        <a href="../ipdns/">IP / DNS Lookup</a>
+        <a href="../cidr/">Subnet / CIDR</a>
+        <a href="../json/">JSON Parser</a>
+        <a href="../ts/">Unix Timestamp Converter</a>
+        <a href="../pwgen/">Password Generator</a>
+        <a href="../uuid/">UUID Generator</a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>Resources</h4>
+      <a href="../privacy/" rel="nofollow">Privacy Policy</a>
+      <a href="../terms/" rel="nofollow">Terms of Use</a>
+      <a href="../contact/" rel="nofollow">Contact</a>
+      <a href="../disclaimer/" rel="nofollow">Disclaimer</a>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <div class="footer-social">
+        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 NaaB Tools. All rights reserved.</p>
+  </div>
+</footer>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
+
+<script type="module" src="../js/app.js"></script>
+</body>
+</html>

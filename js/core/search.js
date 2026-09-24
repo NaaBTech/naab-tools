@@ -1,0 +1,168 @@
+/**
+ * NaaB Tools — Core Search Module
+ * Provides Ctrl+K / ⌘K quick switcher combobox, filtering, and keyboard navigation.
+ */
+
+import { $, escapeHtml, getRootPath } from './utils.js';
+
+export const toolMeta = [
+  { tab: 'encoder', name: 'Encoder / Decoder', cat: 'Crypto & Encoding', keywords: 'base64 url hex html rot13 binary octal decimal encode decode' },
+  { tab: 'hash', name: 'Hash Generator', cat: 'Crypto & Encoding', keywords: 'md5 sha1 sha256 sha512 sha3 hmac hash digest' },
+  { tab: 'aes', name: 'AES Encrypt / Decrypt', cat: 'Crypto & Encoding', keywords: 'aes encrypt decrypt symmetric passphrase gcm' },
+  { tab: 'revshell', name: 'Reverse Shell', cat: 'Security & Pentest', keywords: 'reverse shell bash python php powershell netcat ruby perl' },
+  { tab: 'dork', name: 'Google Dork Builder', cat: 'Security & Pentest', keywords: 'google dork search recon intitle inurl filetype' },
+  { tab: 'jwt', name: 'JWT Debugger', cat: 'Security & Pentest', keywords: 'jwt json web token decode debug signature' },
+  { tab: 'ipdns', name: 'IP / DNS Lookup', cat: 'Network', keywords: 'ip dns lookup geolocation resolve whois' },
+  { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard' },
+  { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree' },
+  { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert' },
+  { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong' },
+  { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier' },
+];
+
+let openSearchHandler = null;
+
+export function openSearch() {
+  if (openSearchHandler) {
+    openSearchHandler();
+  }
+}
+
+export function initSearch() {
+  const searchInput = $('toolSearch');
+  const searchResults = $('searchResults');
+  if (!searchInput || !searchResults) return;
+
+  const rootPath = getRootPath();
+  let searchSelected = -1;
+  let searchMatches = [];
+
+  function renderSearchResults(q) {
+    const norm = (q || '').toLowerCase().trim();
+    searchMatches = norm ? toolMeta.filter(t =>
+      t.name.toLowerCase().includes(norm) ||
+      t.cat.toLowerCase().includes(norm) ||
+      t.keywords.includes(norm)
+    ) : toolMeta;
+    searchSelected = -1;
+    searchInput.setAttribute('aria-expanded', 'true');
+
+    if (searchMatches.length === 0) {
+      searchResults.innerHTML = '<div class="search-empty" role="presentation">No matching tools</div>';
+      searchResults.classList.add('show');
+      searchInput.removeAttribute('aria-activedescendant');
+      return;
+    }
+
+    const groups = {};
+    searchMatches.forEach(t => {
+      (groups[t.cat] = groups[t.cat] || []).push(t);
+    });
+
+    let html = '', idx = 0;
+    Object.keys(groups).forEach(cat => {
+      html += `<div class="search-group" role="presentation">${escapeHtml(cat)}</div>`;
+      groups[cat].forEach(t => {
+        const url = rootPath + t.tab + '/';
+        html += `<a href="${url}" class="search-item${idx === 0 ? ' selected' : ''}" id="search-item-${idx}" role="option" aria-selected="${idx === 0}" data-tab="${t.tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></a>`;
+        idx++;
+      });
+    });
+
+    searchResults.innerHTML = html;
+    searchSelected = 0;
+    searchInput.setAttribute('aria-activedescendant', 'search-item-0');
+    searchResults.classList.add('show');
+  }
+
+  function closeSearch() {
+    searchResults.classList.remove('show');
+    searchInput.value = '';
+    searchSelected = -1;
+    searchInput.setAttribute('aria-expanded', 'false');
+    searchInput.removeAttribute('aria-activedescendant');
+  }
+
+  function openSearchInternal() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    searchInput.focus({ preventScroll: true });
+    searchInput.select();
+    renderSearchResults(searchInput.value);
+  }
+
+  openSearchHandler = openSearchInternal;
+
+  function searchSelect(idx) {
+    const item = searchMatches[idx];
+    if (item) {
+      window.location.href = rootPath + item.tab + '/';
+      closeSearch();
+    }
+  }
+
+  function updateSearchSelection() {
+    searchResults.querySelectorAll('.search-item').forEach((el, i) => {
+      el.classList.toggle('selected', i === searchSelected);
+      el.setAttribute('aria-selected', String(i === searchSelected));
+    });
+    if (searchSelected >= 0) {
+      searchInput.setAttribute('aria-activedescendant', 'search-item-' + searchSelected);
+    }
+    const sel = searchResults.querySelector('.search-item.selected');
+    if (sel) sel.scrollIntoView({ block: 'nearest' });
+  }
+
+  searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
+  searchInput.addEventListener('focus', () => renderSearchResults(searchInput.value));
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      searchSelected = Math.min(searchSelected + 1, searchMatches.length - 1);
+      updateSearchSelection();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      searchSelected = Math.max(searchSelected - 1, 0);
+      updateSearchSelection();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      searchSelect(searchSelected);
+    } else if (e.key === 'Escape') {
+      closeSearch();
+      searchInput.blur();
+    }
+  });
+
+  const searchWrap = $('toolSearchWrap');
+  if (searchWrap) {
+    searchWrap.addEventListener('click', (e) => {
+      if (e.target !== searchInput && !e.target.closest('#searchResults')) {
+        openSearchInternal();
+      }
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const focusBtn = e.target.closest('[data-action="focus-search"]');
+    if (focusBtn) {
+      e.preventDefault();
+      openSearchInternal();
+      return;
+    }
+    if (!e.target.closest('.tool-search')) {
+      closeSearch();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
+      e.preventDefault();
+      openSearchInternal();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      const focusBtn = e.target.closest('[data-action="focus-search"]');
+      if (focusBtn && focusBtn.tagName !== 'BUTTON') {
+        e.preventDefault();
+        openSearchInternal();
+      }
+    }
+  });
+}

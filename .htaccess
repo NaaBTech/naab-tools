@@ -1,0 +1,72 @@
+# NaaB Tools — Apache / DirectAdmin Production Configuration
+
+# Custom Error Documents
+ErrorDocument 404 /404.html
+ErrorDocument 403 /404.html
+
+# Enable Rewrite Engine
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+</IfModule>
+
+# Security Headers
+<IfModule mod_headers.c>
+  # Prevent clickjacking / framing
+  Header always set X-Frame-Options "DENY"
+  
+  # Prevent MIME type sniffing
+  Header always set X-Content-Type-Options "nosniff"
+  
+  # Strict Referrer policy
+  Header always set Referrer-Policy "no-referrer"
+  
+  # Restrict browser features
+  Header always set Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=()"
+  
+  # Content Security Policy (Server-level enforcement with frame-ancestors)
+  Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://ip-api.com https://ipinfo.io https://ipapi.co https://dns.google https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
+</IfModule>
+
+# Correct MIME Types
+<IfModule mod_mime.c>
+  AddType application/javascript js mjs
+  AddType image/svg+xml svg svgz
+  AddType application/json json
+  AddType text/css css
+</IfModule>
+
+# Gzip / Brotli Compression
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/javascript application/json image/svg+xml
+</IfModule>
+
+# Browser Caching
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/svg+xml "access plus 1 month"
+  ExpiresByType text/css "access plus 1 week"
+  ExpiresByType application/javascript "access plus 1 week"
+  ExpiresByType text/html "access plus 0 seconds"
+</IfModule>
+
+# Force UTF-8 encoding for all text assets (prevents mojibake like â€")
+AddDefaultCharset UTF-8
+
+# Hide Apache version/footer on error pages
+ServerSignature Off
+
+# Enforce HTTPS (site is HTTPS-only; no includeSubDomains to avoid affecting sibling hosts)
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+
+# Never index staging/reference copies if they ever get uploaded
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#^/archive/#">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </If>
+</IfModule>
+
+# Disable Directory Browsing
+Options -Indexes

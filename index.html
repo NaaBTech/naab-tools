@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://ip-api.com https://ipinfo.io https://ipapi.co https://dns.google https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>NaaB Tools — Free Privacy-First Developer &amp; Security Tools</title>
+<meta name="description" content="Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.">
+<meta name="author" content="NaaB Tech">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NaaB Tools — Free Privacy-First Developer &amp; Security Tools">
+<meta property="og:description" content="Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.">
+<meta property="og:site_name" content="NaaB Tools">
+<meta property="og:url" content="https://naabtools.ir/">
+<meta property="og:locale" content="en_US">
+<link rel="canonical" href="https://naabtools.ir/">
+<meta property="og:image" content="https://naabtools.ir/assets/og-image.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="NaaB Tools — Free Privacy-First Developer &amp; Security Tools">
+<meta name="twitter:description" content="Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.">
+<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.svg">
+<link rel="stylesheet" href="css/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "NaaB Tools",
+  "description": "Free online developer and security tools — encoding, hashing, encryption, JWT debugging, reverse shells, IP/DNS lookup, CIDR calculator, JSON parser, timestamp converter, password and UUID generators. All client-side, fast, and privacy-friendly.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "NaaB Tech"
+  }
+}
+</script>
+<script src="js/core/init.js"></script>
+</head>
+<body class="home-active" data-root="./">
+<noscript>
+  <div style="padding:2rem;text-align:center;font-family:system-ui,sans-serif;">
+    <h1>JavaScript Required</h1>
+    <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
+  </div>
+</noscript>
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- ===================== TOP BAR (full width) ===================== -->
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+    </button>
+    <a href="index.html" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
+      <img class="logo" width="36" height="36" src="assets/logo.svg" alt="NaaB Tools logo">
+      <div>
+        <span class="brand-name">NaaB Tools</span>
+        <p class="sub">Fast. Private. Browser-native.</p>
+      </div>
+    </a>
+  </div>
+  <div class="tool-search" id="toolSearchWrap" role="search">
+    <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint">Ctrl+K / ⌘K</span>
+    <div class="search-results" id="searchResults" role="listbox"></div>
+  </div>
+  <div class="topbar-right">
+    <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+      NaaB Tech
+    </a>
+    <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+      <span class="dot" id="themeDot"></span>
+      <span id="themeLabel">Dark</span>
+    </button>
+  </div>
+</header>
+
+<div class="page">
+  <!-- ===================== SIDEBAR (tool navigation) ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="catnav" id="catnav" aria-label="Tools">
+      <div class="cat has-active" data-cat="overview">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Overview</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="index.html" class="active" id="sidebarHome" role="menuitem" data-tab="home" aria-current="page">Home</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="crypto">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Crypto &amp; Encoding</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="encoder/" role="menuitem" data-tab="encoder">Encoder / Decoder</a></li>
+          <li role="none"><a href="hash/" role="menuitem" data-tab="hash">Hash Generator</a></li>
+          <li role="none"><a href="aes/" role="menuitem" data-tab="aes">AES Encrypt / Decrypt</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="sec">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Security &amp; Pentest</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="revshell/" role="menuitem" data-tab="revshell">Reverse Shell</a></li>
+          <li role="none"><a href="dork/" role="menuitem" data-tab="dork">Google Dork Builder</a></li>
+          <li role="none"><a href="jwt/" role="menuitem" data-tab="jwt">JWT Debugger</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="net">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Network</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="ipdns/" role="menuitem" data-tab="ipdns">IP / DNS Lookup</a></li>
+          <li role="none"><a href="cidr/" role="menuitem" data-tab="cidr">Subnet / CIDR</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="code">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Code &amp; Data</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="json/" role="menuitem" data-tab="json">JSON Parser</a></li>
+          <li role="none"><a href="ts/" role="menuitem" data-tab="ts">Unix Timestamp Converter</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="gen">
+        <button class="cat-btn" type="button" tabindex="-1">
+          <span class="cat-label">Generators</span>
+        </button>
+        <ul class="cat-menu" role="menu">
+          <li role="none"><a href="pwgen/" role="menuitem" data-tab="pwgen">Password Generator</a></li>
+          <li role="none"><a href="uuid/" role="menuitem" data-tab="uuid">UUID Generator</a></li>
+        </ul>
+      </div>
+    </nav>
+    <select class="tab-select" id="tabSelect" aria-label="Select tool">
+      <option value="home" selected>Home</option>
+      <optgroup label="Crypto &amp; Encoding">
+        <option value="encoder">Encoder / Decoder</option>
+        <option value="hash">Hash Generator</option>
+        <option value="aes">AES Encrypt / Decrypt</option>
+      </optgroup>
+      <optgroup label="Security &amp; Pentest">
+        <option value="revshell">Reverse Shell</option>
+        <option value="dork">Google Dork Builder</option>
+        <option value="jwt">JWT Debugger</option>
+      </optgroup>
+      <optgroup label="Network">
+        <option value="ipdns">IP / DNS Lookup</option>
+        <option value="cidr">Subnet / CIDR</option>
+      </optgroup>
+      <optgroup label="Code &amp; Data">
+        <option value="json">JSON Parser</option>
+        <option value="ts">Unix Timestamp Converter</option>
+      </optgroup>
+      <optgroup label="Generators">
+        <option value="pwgen">Password Generator</option>
+        <option value="uuid">UUID Generator</option>
+      </optgroup>
+      <optgroup label="Legal &amp; Info">
+        <option value="privacy">Privacy Policy</option>
+        <option value="terms">Terms of Use</option>
+        <option value="contact">Contact</option>
+        <option value="disclaimer">Disclaimer</option>
+      </optgroup>
+    </select>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="content" id="main-content" tabindex="-1">
+    <section class="panel active" id="panel-home" role="region" aria-label="Home">
+      <div class="home-hero">
+        <div class="home-hero-bg"></div>
+        <div class="home-hero-grid"></div>
+        <div class="home-orb home-orb-1"></div>
+        <div class="home-orb home-orb-2"></div>
+        <div class="home-hero-content">
+          <div class="home-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            12 Tools &middot; 100% Client-Side &middot; Privacy-First
+          </div>
+          <h1 class="home-title">Your Swiss Army Knife for<br><span class="home-title-gradient">Developer &amp; Security Tools</span></h1>
+          <p class="home-subtitle">A growing collection of free online tools for encoding, hashing, encryption, JWT debugging, network analysis, and more. Everything runs in your browser &mdash; your private data never leaves your device.</p>
+          <div class="home-cta-row">
+            <a href="encoder/" class="home-cta home-cta-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              Explore Tools
+            </a>
+            <button class="home-cta home-cta-secondary" type="button" data-action="focus-search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              Search Tools
+            </button>
+          </div>
+          <div class="home-stats">
+            <div class="home-stat"><div class="home-stat-num" data-count="12" data-suffix="">0</div><div class="home-stat-label">Tools Available</div></div>
+            <div class="home-stat"><div class="home-stat-num" data-count="100" data-suffix="%">0</div><div class="home-stat-label">Client-Side</div></div>
+            <div class="home-stat"><div class="home-stat-num" data-count="0" data-suffix="">0</div><div class="home-stat-label">Data Collected</div></div>
+            <div class="home-stat"><div class="home-stat-num" data-count="5" data-suffix="">0</div><div class="home-stat-label">Categories</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="home-section reveal">
+        <h2 class="home-section-title">Tool Categories</h2>
+        <p class="home-section-sub">Choose a category to open its tools</p>
+        <div class="home-cat-grid">
+          <a href="encoder/" class="home-cat-card">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+            <h3 class="home-cat-name">Crypto &amp; Encoding <span class="home-cat-count">3</span></h3>
+            <p class="home-cat-desc">Encode/decode between Base64, URL, Hex, HTML, ROT13, Binary, and more. Generate hashes and encrypt with AES-256.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">Encoder / Decoder</span><span class="home-cat-tool">Hash Generator</span><span class="home-cat-tool">AES Encrypt / Decrypt</span></div>
+          </a>
+          <a href="revshell/" class="home-cat-card">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <h3 class="home-cat-name">Security &amp; Pentest <span class="home-cat-count">3</span></h3>
+            <p class="home-cat-desc">Generate reverse shells, build Google dorks, and debug JWT tokens with live expiry countdown.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">Reverse Shell</span><span class="home-cat-tool">Google Dork Builder</span><span class="home-cat-tool">JWT Debugger</span></div>
+          </a>
+          <a href="ipdns/" class="home-cat-card">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+            <h3 class="home-cat-name">Network <span class="home-cat-count">2</span></h3>
+            <p class="home-cat-desc">Look up IP geolocation and DNS records. Calculate subnets, CIDR ranges, and host counts.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">IP / DNS Lookup</span><span class="home-cat-tool">Subnet / CIDR</span></div>
+          </a>
+          <a href="json/" class="home-cat-card">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
+            <h3 class="home-cat-name">Code &amp; Data <span class="home-cat-count">2</span></h3>
+            <p class="home-cat-desc">Parse, format, and inspect JSON with syntax highlighting and a collapsible tree. Convert Unix timestamps.</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">JSON Parser</span><span class="home-cat-tool">Unix Timestamp Converter</span></div>
+          </a>
+          <a href="pwgen/" class="home-cat-card">
+            <div class="home-cat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .962 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.962 0z"/></svg></div>
+            <h3 class="home-cat-name">Generators <span class="home-cat-count">2</span></h3>
+            <p class="home-cat-desc">Create cryptographically secure passwords and RFC 9562 compliant UUIDs (v4 and v7).</p>
+            <div class="home-cat-tools"><span class="home-cat-tool">Password Generator</span><span class="home-cat-tool">UUID Generator</span></div>
+          </a>
+        </div>
+      </div>
+
+      <div class="home-section reveal">
+        <h2 class="home-section-title">Why NaaB Tools?</h2>
+        <p class="home-section-sub">Built for developers, security researchers, and network engineers</p>
+        <div class="home-quick-search" role="button" tabindex="0" data-action="focus-search" aria-label="Open search bar (Ctrl+K)">
+          <p class="home-quick-search-text">Looking for a specific tool? Use the search bar at the top, or press <kbd>Ctrl</kbd>+<kbd>K</kbd> to find it instantly.</p>
+        </div>
+        <div class="home-features">
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+            <h3 class="home-feature-title">100% Client-Side</h3>
+            <p class="home-feature-desc">All processing happens in your browser. No servers, no round-trips, no latency.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <h3 class="home-feature-title">Privacy-First</h3>
+            <p class="home-feature-desc">No data collected, no tracking, no accounts. Your input never leaves your device.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+            <h3 class="home-feature-title">Fast &amp; Lightweight</h3>
+            <p class="home-feature-desc">Instant results with no page reloads. Optimized for speed and efficiency.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></div>
+            <h3 class="home-feature-title">Dark &amp; Light Mode</h3>
+            <p class="home-feature-desc">Beautiful in both themes with a smooth circular reveal transition.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></div>
+            <h3 class="home-feature-title">Mobile Friendly</h3>
+            <p class="home-feature-desc">Fully responsive design that works flawlessly on any device or screen size.</p>
+          </div>
+          <div class="home-feature">
+            <div class="home-feature-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+            <h3 class="home-feature-title">Open Standards</h3>
+            <p class="home-feature-desc">Built with web standards &mdash; Web Crypto API, vanilla JS, no frameworks or dependencies.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="home-cta-final reveal">
+        <div class="home-cta-final-bg"></div>
+        <div class="home-cta-final-content">
+          <h2 class="home-cta-final-title">Ready to get started?</h2>
+          <p class="home-cta-final-sub">Pick a tool from the sidebar or search for what you need. Everything is free, private, and runs entirely in your browser.</p>
+          <button class="home-cta home-cta-primary" type="button" data-action="focus-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            Search Tools
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">
+        <img class="logo" width="36" height="36" src="assets/logo.svg" alt="NaaB Tools logo">
+        <span>NaaB Tools</span>
+      </div>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <div class="footer-powered">
+        Powered by
+        <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          NaaB Tech
+        </a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>Tools</h4>
+      <div class="footer-tools-inline">
+        <a href="encoder/">Encoder / Decoder</a>
+        <a href="hash/">Hash Generator</a>
+        <a href="aes/">AES Encrypt / Decrypt</a>
+        <a href="revshell/">Reverse Shell</a>
+        <a href="dork/">Google Dork Builder</a>
+        <a href="jwt/">JWT Debugger</a>
+        <a href="ipdns/">IP / DNS Lookup</a>
+        <a href="cidr/">Subnet / CIDR</a>
+        <a href="json/">JSON Parser</a>
+        <a href="ts/">Unix Timestamp Converter</a>
+        <a href="pwgen/">Password Generator</a>
+        <a href="uuid/">UUID Generator</a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h4>Resources</h4>
+      <a href="privacy/" rel="nofollow">Privacy Policy</a>
+      <a href="terms/" rel="nofollow">Terms of Use</a>
+      <a href="contact/" rel="nofollow">Contact</a>
+      <a href="disclaimer/" rel="nofollow">Disclaimer</a>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <div class="footer-social">
+        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 NaaB Tools. All rights reserved.</p>
+  </div>
+</footer>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

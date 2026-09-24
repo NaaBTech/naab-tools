@@ -1,0 +1,238 @@
+/**
+ * NaaB Tools — Google Dork Builder Tool Module
+ */
+
+import { $, escapeHtml, toast, copyText } from '../core/utils.js';
+
+export function initDorkTool() {
+  const dorkSearchBtn = $('dorkSearchBtn');
+  if (!dorkSearchBtn) return;
+
+  const dorkLibrary = [
+    { category: "Directory Listings", title: "Open directory index", dork: 'intitle:"index of"' },
+    { category: "Directory Listings", title: "Parent directory", dork: 'intitle:"index of" "parent directory"' },
+    { category: "Directory Listings", title: "Apache directory listing", dork: 'intitle:"index of" "server at"' },
+    { category: "Directory Listings", title: "IIS directory listing", dork: 'intitle:"index of" "iis"' },
+    { category: "Directory Listings", title: "Exposed /backup folders", dork: 'intitle:"index of" "/backup"' },
+    { category: "Directory Listings", title: "Exposed /uploads folders", dork: 'intitle:"index of" "/uploads"' },
+    { category: "Directory Listings", title: "Exposed /admin folders", dork: 'intitle:"index of" "/admin"' },
+    { category: "Directory Listings", title: "Exposed /log folders", dork: 'intitle:"index of" "/logs"' },
+    { category: "Configuration Files", title: "Environment (.env)", dork: 'filetype:env "DB_PASSWORD"' },
+    { category: "Configuration Files", title: "Laravel .env", dork: 'filetype:env "APP_ENV"' },
+    { category: "Configuration Files", title: "Django settings.py", dork: 'filetype:py intext:"SECRET_KEY"' },
+    { category: "Configuration Files", title: "wp-config.php backup", dork: 'filetype:txt inurl:wp-config' },
+    { category: "Configuration Files", title: "php.ini exposed", dork: 'filetype:ini inurl:php.ini' },
+    { category: "Configuration Files", title: "JSON config with password", dork: 'filetype:json "password"' },
+    { category: "Configuration Files", title: "YAML config with secret", dork: 'filetype:yml "password"' },
+    { category: "Configuration Files", title: "Docker compose files", dork: 'filetype:yml inurl:docker-compose' },
+    { category: "Configuration Files", title: "Web.config (IIS)", dork: 'filetype:config inurl:web.config' },
+    { category: "Configuration Files", title: ".htpasswd files", dork: 'filetype:htpasswd' },
+    { category: "Configuration Files", title: ".htaccess exposed", dork: 'filetype:htaccess' },
+    { category: "Configuration Files", title: "robots.txt with paths", dork: 'inurl:robots.txt filetype:txt' },
+    { category: "Database & Backups", title: "SQL dump", dork: 'filetype:sql "INSERT INTO"' },
+    { category: "Database & Backups", title: "MySQL connection leak", dork: 'filetype:sql "mysql_connect"' },
+    { category: "Database & Backups", title: "phpMyAdmin export", dork: 'filetype:sql "phpMyAdmin"' },
+    { category: "Database & Backups", title: "Backup .bak", dork: 'filetype:bak inurl:backup' },
+    { category: "Database & Backups", title: "Backup .zip", dork: 'filetype:zip inurl:backup' },
+    { category: "Database & Backups", title: "Backup .tar.gz", dork: 'filetype:gz inurl:backup' },
+    { category: "Database & Backups", title: "WordPress DB backup", dork: 'filetype:sql inurl:wp-content' },
+    { category: "Database & Backups", title: "Exposed .mdb (Access)", dork: 'filetype:mdb inurl:database' },
+    { category: "Login Panels", title: "Admin login", dork: 'intitle:"admin" inurl:login' },
+    { category: "Login Panels", title: "phpMyAdmin", dork: 'intitle:phpMyAdmin' },
+    { category: "Login Panels", title: "cPanel", dork: 'inurl:2082 intitle:Login' },
+    { category: "Login Panels", title: "WHM", dork: 'inurl:2086 intitle:WHM' },
+    { category: "Login Panels", title: "WordPress login", dork: 'inurl:wp-login.php' },
+    { category: "Login Panels", title: "Magento admin", dork: 'inurl:admin intitle:"Magento"' },
+    { category: "Login Panels", title: "Jenkins", dork: 'intitle:"Dashboard [Jenkins]"' },
+    { category: "Login Panels", title: "Tomcat Manager", dork: 'intitle:"Tomcat Manager Application"' },
+    { category: "Login Panels", title: "Webmin", dork: 'inurl:10000 intitle:Webmin' },
+    { category: "Login Panels", title: "Joomla administrator", dork: 'inurl:administrator intitle:Joomla' },
+    { category: "Login Panels", title: "Drupal login", dork: 'inurl:user/login intitle:"Log in"' },
+    { category: "Sensitive Info", title: "Email lists in Excel", dork: 'filetype:xls inurl:"email.xls"' },
+    { category: "Sensitive Info", title: "Password files", dork: 'filetype:txt "password"' },
+    { category: "Sensitive Info", title: "Confidential PDFs", dork: 'filetype:pdf "confidential"' },
+    { category: "Sensitive Info", title: "Internal use only", dork: 'filetype:pdf "internal use only"' },
+    { category: "Sensitive Info", title: "SSH private keys", dork: 'filetype:pem "PRIVATE KEY"' },
+    { category: "Sensitive Info", title: "VPN config (.ovpn)", dork: 'filetype:ovpn "remote"' },
+    { category: "Sensitive Info", title: "Salary / HR docs", dork: 'filetype:xls intext:"salary"' },
+    { category: "Sensitive Info", title: "API keys in text", dork: 'filetype:txt intext:"api_key"' },
+    { category: "IoT & Cameras", title: "Webcam feeds", dork: 'inurl:"viewerframe?mode=motion"' },
+    { category: "IoT & Cameras", title: "Network printers", dork: 'inurl:"hp/device/this.LCDispatcher"' },
+    { category: "IoT & Cameras", title: "CCTV panels", dork: 'inurl:"/cgi-bin/" intitle:"Network Camera"' },
+    { category: "IoT & Cameras", title: "Hikvision DVR", dork: 'intitle:"Hikvision" inurl:"login"' },
+    { category: "IoT & Cameras", title: "Router config", dork: 'intitle:"status" inurl:"/cgi-bin/"' },
+    { category: "IoT & Cameras", title: "Axis cameras", dork: 'inurl:"view/view.shtml"' },
+    { category: "Server Info", title: "Apache server-status", dork: 'intitle:"Apache Status"' },
+    { category: "Server Info", title: "phpinfo()", dork: 'intitle:"phpinfo()"' },
+    { category: "Server Info", title: "Error logs", dork: 'filetype:log intext:"error"' },
+    { category: "Server Info", title: "MySQL error", dork: 'intext:"mysql_fetch_array"' },
+    { category: "Server Info", title: "PHP errors/warnings", dork: 'intext:"Warning: include("' },
+    { category: "Server Info", title: "Stack traces", dork: 'intext:"Stack trace:"' },
+    { category: "Vulnerabilities", title: "Exposed .git folder", dork: 'intitle:"index of" ".git"' },
+    { category: "Vulnerabilities", title: "Exposed .svn folder", dork: 'intitle:"index of" ".svn"' },
+    { category: "Vulnerabilities", title: "WordPress wp-content listing", dork: 'intitle:"index of" wp-content' },
+    { category: "Vulnerabilities", title: "Jenkins script console", dork: 'inurl:"/script" intitle:Jenkins' },
+    { category: "Vulnerabilities", title: "JBoss JMX console", dork: 'inurl:"/jmx-console/"' },
+    { category: "Exposed Services", title: "Elasticsearch", dork: 'intitle:"Elasticsearch" inurl:9200' },
+    { category: "Exposed Services", title: "Kibana dashboard", dork: 'intitle:"Kibana" inurl:5601' },
+    { category: "Exposed Services", title: "Grafana", dork: 'intitle:"Grafana"' },
+    { category: "Exposed Services", title: "RabbitMQ management", dork: 'intitle:"RabbitMQ Management"' },
+    { category: "Exposed Services", title: "Mongo Express", dork: 'intitle:"Mongo Express"' },
+    { category: "Recon", title: "Sitemap.xml", dork: 'inurl:sitemap.xml filetype:xml' },
+    { category: "Recon", title: "Crossdomain.xml", dork: 'inurl:crossdomain.xml' },
+    { category: "Recon", title: "Subdomain enumeration helper", dork: 'site:*.target.com -www' },
+    { category: "Misc", title: "Open FTP servers", dork: 'intitle:"index of" "ftp"' },
+    { category: "Misc", title: "WebDAV enabled", dork: 'inurl:"/webdav/"' },
+    { category: "Misc", title: "phpSysInfo", dork: 'intitle:phpSysInfo' },
+    { category: "Misc", title: "Adminer database tool", dork: 'intitle:Adminer' },
+    { category: "Misc", title: "Test pages left open", dork: 'intitle:"Test Page for Apache"' }
+  ];
+
+  const dorkFields = ['dorkSite', 'dorkIntitle', 'dorkInurl', 'dorkIntext', 'dorkFiletype', 'dorkKeyword'];
+  let dorkFromFree = false;
+  let dorkFromFields = false;
+
+  function dorkBuild() {
+    const parts = [];
+    const s = $('dorkSite').value.trim();
+    const it = $('dorkIntitle').value.trim();
+    const iu = $('dorkInurl').value.trim();
+    const ix = $('dorkIntext').value.trim();
+    const ft = $('dorkFiletype').value.trim();
+    const kw = $('dorkKeyword').value.trim();
+
+    if (s) parts.push(`site:${s}`);
+    if (it) parts.push(`intitle:${it}`);
+    if (iu) parts.push(`inurl:${iu}`);
+    if (ix) parts.push(`intext:${ix}`);
+    if (ft) parts.push(`filetype:${ft}`);
+    if (kw) parts.push(kw);
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function dorkUpdateFromFields() {
+    if (dorkFromFree) return;
+    dorkFromFields = true;
+    const q = dorkBuild();
+    $('dorkFreeform').value = q;
+    $('dorkPreview').textContent = q || '(empty query)';
+    dorkFromFields = false;
+  }
+
+  function dorkParseFreeform(query) {
+    const ops = { site: 'dorkSite', intitle: 'dorkIntitle', inurl: 'dorkInurl', intext: 'dorkIntext', filetype: 'dorkFiletype' };
+    Object.keys(ops).forEach(k => $(ops[k]).value = '');
+    const tokenRe = /("(?:[^"]*)"|\S+)/g;
+    const remaining = [];
+    let m;
+    while ((m = tokenRe.exec(query)) !== null) {
+      const tok = m[1];
+      const colon = tok.indexOf(':');
+      if (colon > 0) {
+        const op = tok.slice(0, colon).toLowerCase();
+        const val = tok.slice(colon + 1).replace(/^"(.*)"$/, '$1');
+        if (ops[op]) {
+          $(ops[op]).value = val;
+          continue;
+        }
+      }
+      remaining.push(tok);
+    }
+    $('dorkKeyword').value = remaining.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function dorkUpdateFromFree() {
+    if (dorkFromFields) return;
+    dorkFromFree = true;
+    const q = $('dorkFreeform').value.trim();
+    dorkParseFreeform(q);
+    $('dorkPreview').textContent = q || '(empty query)';
+    dorkFromFree = false;
+  }
+
+  dorkFields.forEach(id => {
+    if ($(id)) $(id).addEventListener('input', dorkUpdateFromFields);
+  });
+  if ($('dorkFreeform')) $('dorkFreeform').addEventListener('input', dorkUpdateFromFree);
+
+  dorkSearchBtn.addEventListener('click', () => {
+    const q = $('dorkFreeform').value.trim();
+    if (!q) {
+      toast('Build a query first');
+      return;
+    }
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+  });
+
+  if ($('dorkCopyBtn')) {
+    $('dorkCopyBtn').addEventListener('click', async () => {
+      const q = $('dorkFreeform').value.trim();
+      if (!q) {
+        toast('Nothing to copy');
+        return;
+      }
+      const ok = await copyText(q);
+      toast(ok ? 'Copied!' : 'Copy failed');
+    });
+  }
+
+  if ($('dorkClearBtn')) {
+    $('dorkClearBtn').addEventListener('click', () => {
+      dorkFields.forEach(id => { if ($(id)) $(id).value = ''; });
+      $('dorkFreeform').value = '';
+      $('dorkPreview').textContent = '(empty query)';
+    });
+  }
+
+  function renderDorkLibrary(filter = '') {
+    const norm = filter.toLowerCase().trim();
+    const filtered = dorkLibrary.filter(i =>
+      i.title.toLowerCase().includes(norm) ||
+      i.dork.toLowerCase().includes(norm) ||
+      i.category.toLowerCase().includes(norm)
+    );
+    const grouped = {};
+    filtered.forEach(i => { (grouped[i.category] = grouped[i.category] || []).push(i); });
+    const c = $('dorkLibrary');
+    if (!c) return;
+    c.innerHTML = '';
+    Object.keys(grouped).forEach(cat => {
+      const h = document.createElement('div');
+      h.className = 'dork-cat';
+      h.textContent = cat;
+      c.appendChild(h);
+      grouped[cat].forEach(item => {
+        const d = document.createElement('div');
+        d.className = 'dork-item';
+        d.setAttribute('role', 'button');
+        d.setAttribute('tabindex', '0');
+        d.setAttribute('aria-label', 'Use dork: ' + item.title);
+        d.innerHTML = `<div class="dtitle">${escapeHtml(item.title)}</div><div class="dquery">${escapeHtml(item.dork)}</div>`;
+        const apply = () => {
+          $('dorkFreeform').value = item.dork;
+          dorkUpdateFromFree();
+        };
+        d.addEventListener('click', apply);
+        d.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            apply();
+          }
+        });
+        c.appendChild(d);
+      });
+    });
+    if (filtered.length === 0) {
+      const e = document.createElement('div');
+      e.className = 'muted';
+      e.style.fontSize = '12px';
+      e.textContent = 'No matching entries.';
+      c.appendChild(e);
+    }
+  }
+
+  if ($('dorkSearch')) {
+    $('dorkSearch').addEventListener('input', (e) => renderDorkLibrary(e.target.value));
+  }
+  renderDorkLibrary();
+}
