@@ -131,7 +131,7 @@ header.topbar {
 .brand .logo {
   width: 40px; height: 40px; border-radius: 10px;
   object-fit: contain; flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(25,118,255,0.35);
+  box-shadow: 0 3px 14px rgba(25,118,255,0.35);
   background: var(--bg-elev); padding: 2px;
 }
 .brand h1, .brand .brand-name { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
