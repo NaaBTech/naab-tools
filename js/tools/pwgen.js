@@ -5,7 +5,8 @@
  * Generates ONLY on explicit button click (no auto-generate on load/typing).
  */
 
-import { $, toast, copyText } from '../core/utils.js';
+import { $, toast, copyText, focusResult } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
 
 export function initPwgenTool() {
   const pwGenBtn = $('pwGenerate');
@@ -37,14 +38,25 @@ export function initPwgenTool() {
   }
 
   function secureRandomInt(max) {
+    if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+      throw new Error('Secure random generation is unavailable — use HTTPS or localhost (secure context).');
+    }
     if (max <= 0) return 0;
     if (max <= 256) {
       const range = 256 - (256 % max);
-      const arr = new Uint8Array(1);
+      // Batch random bytes (up to 256 at once) instead of one syscall per char
+      if (!secureRandomInt._buf || secureRandomInt._pos >= secureRandomInt._buf.length) {
+        secureRandomInt._buf = new Uint8Array(256);
+        crypto.getRandomValues(secureRandomInt._buf);
+        secureRandomInt._pos = 0;
+      }
       let v;
       do {
-        crypto.getRandomValues(arr);
-        v = arr[0];
+        if (secureRandomInt._pos >= secureRandomInt._buf.length) {
+          crypto.getRandomValues(secureRandomInt._buf);
+          secureRandomInt._pos = 0;
+        }
+        v = secureRandomInt._buf[secureRandomInt._pos++];
       } while (v >= range);
       return v % max;
     }
@@ -75,8 +87,31 @@ export function initPwgenTool() {
     if (pwEntropyBits) pwEntropyBits.textContent = '';
   }
 
-  function generatePassword() {
-    const len = parseInt(pwLen.value, 10) || 16;
+  // Deep-link: share SETTINGS only — the generated password never enters the URL
+  function syncPwHash(len) {
+    writeHashParams({
+      len,
+      upper: pwUpper && pwUpper.checked ? '1' : '0',
+      lower: pwLower && pwLower.checked ? '1' : '0',
+      nums: pwNums && pwNums.checked ? '1' : '0',
+      syms: pwSyms && pwSyms.checked ? '1' : '0',
+      similar: pwSim && pwSim.checked ? '1' : '0',
+    });
+  }
+
+  // skipFocus=true on deep-link auto-run so page load never steals focus
+  function generatePassword(skipFocus = false) {
+    // Defensive: HTML guarantees these nodes, but never crash if the DOM was edited
+    if (!pwOut || !pwLen) {
+      toast('Tool failed to initialize — please reload the page');
+      return;
+    }
+    try {
+    let len = parseInt(pwLen.value, 10) || 16;
+    // Clamp in JS too (DOM can be tampered to 1000000 and freeze the tab)
+    len = Math.min(Math.max(len, 4), 256);
+    if (pwLen) pwLen.value = String(len);
+    if (pwLenVal) pwLenVal.textContent = String(len);
 
     let pool = '';
     const sets = [];
@@ -98,9 +133,17 @@ export function initPwgenTool() {
     }
 
     if (!pool || sets.length === 0) {
-      pwOut.textContent = 'Select at least one character set above, then click Generate.';
+      pwOut.textContent = 'Select at least one character set above, then click Generate Password.';
       pwOut.classList.add('empty');
       resetEntropy();
+      return;
+    }
+
+    if (len < sets.length) {
+      pwOut.textContent = `Length ${len} is shorter than the ${sets.length} selected character sets — increase length to at least ${sets.length} so every set can appear.`;
+      pwOut.classList.add('empty');
+      resetEntropy();
+      toast(`Increase length to at least ${sets.length}`);
       return;
     }
 
@@ -124,10 +167,11 @@ export function initPwgenTool() {
     pwOut.textContent = result.join('');
     pwOut.classList.remove('empty');
 
-    // Shannon entropy: H = L * log2(N). Green for Strong / Very Strong.
+    // Shannon entropy (theoretical upper bound): H = L * log2(N).
+    // Per-set coverage slightly reduces real entropy — label as approximate.
     const entropy = len * Math.log2(pool.length);
     const bits = Math.round(entropy);
-    if (pwEntropyBits) pwEntropyBits.textContent = `(${bits} bits of entropy · pool of ${pool.length} chars)`;
+    if (pwEntropyBits) pwEntropyBits.textContent = `(≈${bits} bits, theoretical max · pool of ${pool.length} chars)`;
 
     let cls, label, pct;
     if (entropy < 40) { cls = 'weak'; label = 'Weak'; pct = 25; }
@@ -143,23 +187,68 @@ export function initPwgenTool() {
       pwEntropyLabel.className = 'entropy-label ' + cls;
       pwEntropyLabel.textContent = label;
     }
+
+    // Deep-link: share SETTINGS only — the generated password never enters the URL
+    syncPwHash(len);
+    if (!skipFocus) focusResult(pwOut);
+    } catch (e) {
+      const msg = (e && e.message) ? e.message : 'Generation failed — secure random is unavailable in this browser.';
+      if (pwOut) { pwOut.textContent = msg; pwOut.classList.add('empty'); }
+      resetEntropy();
+      toast(msg);
+    }
   }
 
-  pwGenBtn.addEventListener('click', generatePassword);
+  pwGenBtn.addEventListener('click', () => generatePassword());
 
   // NOTE: intentionally no listeners on length/checkbox changes and no
   // initial generatePassword() call — output appears only after clicking
-  // Generate, matching the healthy archive behavior.
+  // Generate.
 
   if ($('pwCopy')) {
     $('pwCopy').addEventListener('click', async () => {
       const v = pwOut.textContent;
       if (!v || pwOut.classList.contains('empty')) {
-        toast('Nothing to copy — click Generate first');
+        toast('Nothing to copy — click Generate Password first');
         return;
       }
       const ok = await copyText(v);
       toast(ok ? 'Password copied!' : 'Copy failed');
     });
+  }
+
+  if ($('pwLink')) {
+    $('pwLink').addEventListener('click', async () => {
+      if (pwOut.classList.contains('empty')) {
+        // Nothing valid yet — generate first (shares settings, never the password).
+        // Skip focus: the user clicked a link button, not Generate.
+        generatePassword(true);
+        if (pwOut.classList.contains('empty')) return; // generatePassword already toasted the reason
+      } else {
+        // Keep the visible password intact — only re-sync current settings
+        syncPwHash(parseInt(pwLen.value, 10) || 16);
+      }
+      await copyShareLink();
+    });
+  }
+
+  // Deep-link restore: settings only (#len=..&upper=1...), then generate fresh
+  try {
+    const hp = readHashParams();
+    if (hp.len || hp.upper || hp.lower || hp.nums || hp.syms || hp.similar) {
+      const n = parseInt(hp.len, 10);
+      if (Number.isFinite(n)) {
+        const clamped = Math.min(Math.max(n, 4), 256);
+        if (pwLen) pwLen.value = String(clamped);
+        if (pwLenVal) pwLenVal.textContent = String(clamped);
+      }
+      const flags = [['upper', pwUpper], ['lower', pwLower], ['nums', pwNums], ['syms', pwSyms], ['similar', pwSim]];
+      for (const [k, el] of flags) {
+        if (el && (hp[k] === '1' || hp[k] === '0')) el.checked = hp[k] === '1';
+      }
+      generatePassword(true);
+    }
+  } catch {
+    // Ignore malformed deep links
   }
 }

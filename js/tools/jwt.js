@@ -4,7 +4,7 @@
  * and detects algorithmic security vulnerabilities (e.g. alg:none, key confusion).
  */
 
-import { $, toast, copyText, clearChildren, makeBadge, makeMuted, b64urlDecode, b64urlToBytes } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, b64urlDecode, b64urlToBytes } from '../core/utils.js';
 
 export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
   HS256: { type: 'HMAC', hash: 'SHA-256' },
@@ -16,7 +16,13 @@ export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
 });
 
 export async function verifyJwtSignature(token, secretOrKey, alg) {
-  const parts = token.split('.');
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('Web Crypto is unavailable — use HTTPS or localhost (secure context) to verify signatures.');
+  }
+  if (typeof secretOrKey !== 'string' || !secretOrKey.trim()) {
+    throw new Error('A secret/key string is required to verify the signature.');
+  }
+  const parts = String(token || '').split('.');
   if (parts.length !== 3) {
     throw new Error('JWT must have 3 parts (header.payload.signature) to verify signature');
   }
@@ -31,9 +37,31 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   const signatureBytes = b64urlToBytes(parts[2]);
 
   if (spec.type === 'HMAC') {
-    // Prevent Algorithm Confusion: user supplies an asymmetric PEM public key for a symmetric HMAC algorithm
-    if (typeof secretOrKey === 'string' && /-----BEGIN\s+([A-Z\s]+)KEY/i.test(secretOrKey)) {
-      throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key. Symmetrical verification with a public key is a known security vulnerability.`);
+    // Prevent Algorithm Confusion: user supplies an asymmetric PEM public key for a symmetric HMAC algorithm.
+    // Also catches raw base64 SPKI/DER keys (no PEM armor) that would otherwise bypass the PEM check.
+    if (typeof secretOrKey === 'string') {
+      const trimmed = secretOrKey.trim();
+      if (/-----BEGIN\s+([A-Z\s]+)KEY/i.test(trimmed)) {
+        throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key. Symmetrical verification with a public key is a known security vulnerability.`);
+      }
+      // Heuristic (tight): only flag long base64 blobs that actually decode
+      // to ASN.1 DER (first byte 0x30 SEQUENCE). A 200-char alphanumeric
+      // password no longer trips this — only pasted SPKI/DER public keys do.
+      const b64chars = trimmed.replace(/\s+/g, '');
+      if (b64chars.length >= 300 && /^[A-Za-z0-9+/=_-]+$/.test(b64chars) && !/\s/.test(trimmed)) {
+        try {
+          const probe = b64chars.replace(/-/g, '+').replace(/_/g, '/');
+          let padded = probe.replace(/=+$/, '');
+          while (padded.length % 4) padded += '=';
+          const bin = atob(padded);
+          if (bin.length > 50 && bin.charCodeAt(0) === 0x30) {
+            throw new Error(`Algorithm Confusion Protection: The HMAC secret looks like a base64-encoded public key (${b64chars.length} chars, ASN.1 DER header). HMAC verification needs the raw shared secret, not an asymmetric public key.`);
+          }
+        } catch (e) {
+          if (e && /Algorithm Confusion Protection/.test(e.message)) throw e;
+          // Not decodable DER — treat as a normal (long) password, not a key.
+        }
+      }
     }
 
     const cryptoKey = await crypto.subtle.importKey(
@@ -46,7 +74,7 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
 
     return await crypto.subtle.verify('HMAC', cryptoKey, signatureBytes, signingInput);
   } else if (spec.type === 'RSA') {
-    const cleanKey = secretOrKey.replace(/-----[^\n]+-----/g, '').replace(/\s+/g, '');
+    const cleanKey = String(secretOrKey).replace(/-----[^\n]+-----/g, '').replace(/\s+/g, '');
     if (!cleanKey) {
       throw new Error(`RSA verification requires an RSA Public Key in PEM format (-----BEGIN PUBLIC KEY-----).`);
     }
@@ -80,23 +108,60 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   }
 }
 
+export function tsToUtc(ts) {
+  const n = typeof ts === 'number' ? ts : (typeof ts === 'string' && /^-?\d+(\.\d+)?$/.test(ts.trim()) ? Number(ts.trim()) : NaN);
+  if (!Number.isFinite(n)) return null;
+  const d = new Date(n * 1000);
+  if (isNaN(d.getTime())) return null;
+  return d.toUTCString();
+}
+
+export function tsToMs(ts) {
+  const n = typeof ts === 'number' ? ts : (typeof ts === 'string' && /^-?\d+(\.\d+)?$/.test(ts.trim()) ? Number(ts.trim()) : NaN);
+  return Number.isFinite(n) ? n * 1000 : NaN;
+}
+
+export function fmtDuration(ms) {
+  if (!Number.isFinite(ms)) return 'an unknown amount of time';
+  const abs = Math.abs(ms);
+  const s = Math.floor(abs / 1000);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m ${sec}s`;
+  return `${m}m ${sec}s`;
+}
+
 export function initJwtTool() {
   const jwtDecodeBtn = $('jwtDecodeBtn');
   if (!jwtDecodeBtn) return;
 
   let parsedHeader = null;
   let jwtTimer = null;
+  let jwtCountdownUpdate = null;
   function jwtClearTimer() {
     if (jwtTimer) {
       clearInterval(jwtTimer);
       jwtTimer = null;
     }
   }
-
-  function tsToUtc(ts) {
-    if (typeof ts !== 'number' || !Number.isFinite(ts)) return null;
-    return new Date(ts * 1000).toUTCString();
+  function jwtStartTimer(updateFn) {
+    jwtClearTimer();
+    jwtCountdownUpdate = typeof updateFn === 'function' ? updateFn : null;
+    if (jwtCountdownUpdate) jwtTimer = setInterval(jwtCountdownUpdate, 1000);
   }
+  // Pause the expiry countdown in background tabs / on page hide, resume on visible
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      jwtClearTimer();
+    } else if (jwtCountdownUpdate && !jwtTimer) {
+      jwtCountdownUpdate();
+      jwtTimer = setInterval(jwtCountdownUpdate, 1000);
+    }
+  });
+  window.addEventListener('pagehide', jwtClearTimer);
 
   function prettyJson(obj) {
     return JSON.stringify(obj, null, 2);
@@ -159,23 +224,33 @@ export function initJwtTool() {
 
     if (!token) {
       status.appendChild(makeBadge('warn', 'Enter a JWT'));
-      status.appendChild(document.createTextNode(' Paste a JWT token above and click Decode.'));
+      status.appendChild(document.createTextNode(' Paste a JWT token above and click Decode Token.'));
+      return;
+    }
+
+    // DoS guard: a multi-MB "JWT" would freeze b64-decode + JSON.parse + DOM.
+    if (token.length > 100 * 1024) {
+      status.appendChild(makeBadge('err', 'Token too large'));
+      status.appendChild(document.createTextNode(' JWT exceeds 100 KB — paste a smaller token.'));
       return;
     }
 
     const parts = token.split('.');
-    if (parts.length < 2) {
+    if (parts.length !== 2 && parts.length !== 3) {
       status.appendChild(makeBadge('err', 'Invalid JWT'));
-      status.appendChild(document.createTextNode(' Expected 3 parts separated by "."'));
+      status.appendChild(document.createTextNode(` Expected 3 parts separated by "." (got ${parts.length}) — the token is malformed.`));
       return;
     }
 
     let header = null;
     let payload = null;
+    let headerOk = false;
+    let payloadOk = false;
 
     try {
       header = JSON.parse(b64urlDecode(parts[0]));
       parsedHeader = header;
+      headerOk = true;
       $('jwtHeader').textContent = prettyJson(header);
     } catch {
       $('jwtHeader').textContent = 'Could not decode header (invalid Base64URL/JSON)';
@@ -183,12 +258,18 @@ export function initJwtTool() {
 
     try {
       payload = JSON.parse(b64urlDecode(parts[1]));
+      payloadOk = true;
       $('jwtPayload').textContent = prettyJson(payload);
     } catch {
       $('jwtPayload').textContent = 'Could not decode payload (invalid Base64URL/JSON)';
     }
 
     $('jwtSig').textContent = parts[2] || '(no signature)';
+
+    if (parts.length === 2 || (parts.length === 3 && !parts[2])) {
+      status.appendChild(makeBadge('warn', 'Missing signature'));
+      status.appendChild(document.createTextNode(' Token signature is absent (unsecured) — anyone can forge this token.'));
+    }
 
     if (header) {
       const hc = $('jwtHeaderClaims');
@@ -208,9 +289,15 @@ export function initJwtTool() {
     if (header) {
       const aw = $('jwtAlgWarning');
       clearChildren(aw);
-      const algLower = String(header.alg).toLowerCase();
+      const rawAlg = header.alg == null ? '' : String(header.alg).trim();
+      const algLower = rawAlg.toLowerCase();
 
-      if (algLower === 'none') {
+      if (!rawAlg) {
+        const warn = document.createElement('div');
+        warn.className = 'jwt-none-warn';
+        warn.textContent = 'MISSING ALG — Token header has no "alg" field. A verifier cannot know how (or whether) to check the signature.';
+        aw.appendChild(warn);
+      } else if (algLower === 'none') {
         const warn = document.createElement('div');
         warn.className = 'jwt-none-warn';
         warn.textContent = 'ALG:NONE VULNERABILITY — Token specifies algorithm "none" and requires no cryptographic signature. Never accept unsigned tokens in production.';
@@ -218,14 +305,17 @@ export function initJwtTool() {
       } else if (algLower.startsWith('hs')) {
         const warn = document.createElement('div');
         warn.className = 'badge warn';
-        warn.style.display = 'block';
-        warn.style.padding = '8px 12px';
-        warn.style.marginBottom = '6px';
         warn.textContent = 'Algorithm Confusion Risk: Token uses HMAC (symmetric). Ensure backend verifies that public keys cannot be used as HMAC secrets.';
         aw.appendChild(warn);
-      } else {
-        aw.appendChild(makeBadge('ok', 'Algorithm ' + (header.alg || 'Unknown')));
+      } else if (SUPPORTED_JWT_ALGORITHMS[rawAlg.toUpperCase().trim()]) {
+        aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
         aw.appendChild(document.createTextNode(' Standard signature algorithm specified.'));
+      } else {
+        const hint = /^(ES256|ES384|ES512|EdDSA|Ed25519|PS256|PS384|PS512)$/i.test(rawAlg)
+          ? ' Elliptic-curve / EdDSA / PSS verification is not supported by this tool (decode-only).'
+          : ' This tool can decode it, but signature verification is not supported.';
+        aw.appendChild(makeBadge('warn', 'Unknown algorithm ' + (rawAlg || 'Unknown')));
+        aw.appendChild(document.createTextNode(hint));
       }
     }
 
@@ -241,31 +331,36 @@ export function initJwtTool() {
         tc.appendChild(makeMetaRow('Audience (aud)', audVal));
       }
 
-      // Timing claims: iat
-      if (payload.iat != null && typeof payload.iat === 'number') {
+      // Timing claims: iat (accept numeric strings too)
+      if (payload.iat != null && tsToUtc(payload.iat) !== null) {
         const iatUtc = tsToUtc(payload.iat);
-        const iatDate = new Date(payload.iat * 1000);
+        const iatMs = tsToMs(payload.iat);
         const now = Date.now();
-        const badge = makeBadge(now >= iatDate.getTime() ? 'ok' : 'warn', now >= iatDate.getTime() ? 'VALID' : 'FUTURE');
+        const badge = makeBadge(now >= iatMs ? 'ok' : 'warn', now >= iatMs ? 'VALID' : 'FUTURE');
         tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(iatUtc + ' '), badge));
+      } else if (payload.iat != null) {
+        tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(String(payload.iat).slice(0, 64) + ' '), makeBadge('err', 'INVALID')));
       } else {
         tc.appendChild(makeMetaRow('Issued At (iat)', '—'));
       }
 
       // Timing claims: nbf
-      if (payload.nbf != null && typeof payload.nbf === 'number') {
+      if (payload.nbf != null && tsToUtc(payload.nbf) !== null) {
         const nbfUtc = tsToUtc(payload.nbf);
-        const nbfDate = new Date(payload.nbf * 1000);
+        const nbfMs = tsToMs(payload.nbf);
         const now = Date.now();
-        const badge = makeBadge(now >= nbfDate.getTime() ? 'ok' : 'warn', now >= nbfDate.getTime() ? 'VALID' : 'FUTURE');
+        const badge = makeBadge(now >= nbfMs ? 'ok' : 'warn', now >= nbfMs ? 'VALID' : 'FUTURE');
         tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(nbfUtc + ' '), badge));
+      } else if (payload.nbf != null) {
+        tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(String(payload.nbf).slice(0, 64) + ' '), makeBadge('err', 'INVALID')));
       } else {
         tc.appendChild(makeMetaRow('Not Before (nbf)', '—'));
       }
 
       // Expiry claim: exp
-      if (payload.exp != null && typeof payload.exp === 'number') {
-        const expDate = new Date(payload.exp * 1000);
+      if (payload.exp != null && tsToUtc(payload.exp) !== null) {
+        const expMs = tsToMs(payload.exp);
+        const expDate = new Date(expMs);
         const countdown = document.createElement('span');
         countdown.id = 'jwtCountdown';
         tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(expDate.toUTCString() + ' '), countdown));
@@ -274,27 +369,29 @@ export function initJwtTool() {
           const diff = expDate.getTime() - Date.now();
           clearChildren(countdown);
           if (diff <= 0) {
-            const mins = Math.floor(Math.abs(diff) / 60000);
-            const secs = Math.floor((Math.abs(diff) % 60000) / 1000);
             countdown.appendChild(makeBadge('err', 'EXPIRED'));
-            countdown.appendChild(document.createTextNode(' Expired ' + mins + 'm ' + secs + 's ago'));
+            countdown.appendChild(document.createTextNode(' Expired ' + fmtDuration(diff) + ' ago'));
           } else {
-            const mins = Math.floor(diff / 60000);
-            const secs = Math.floor((diff % 60000) / 1000);
             countdown.appendChild(makeBadge('ok', 'VALID'));
-            countdown.appendChild(document.createTextNode(' Expires in ' + mins + 'm ' + secs + 's'));
+            countdown.appendChild(document.createTextNode(' Expires in ' + fmtDuration(diff)));
           }
         };
         updateCountdown();
-        jwtTimer = setInterval(updateCountdown, 1000);
+        jwtStartTimer(updateCountdown);
       } else {
         const badge = makeBadge('warn', 'NO EXP');
         tc.appendChild(makeMetaRowNodes('Expiry (exp)', badge, document.createTextNode(' Token does not specify an expiration claim.')));
       }
     }
 
-    status.appendChild(makeBadge('ok', 'Decoded'));
-    status.appendChild(document.createTextNode(' Token decoded successfully. Verify signature below.'));
+    if (!headerOk && !payloadOk) {
+      status.appendChild(makeBadge('err', 'Decode failed'));
+      status.appendChild(document.createTextNode(' Neither header nor payload is valid Base64URL/JSON — check the token.'));
+    } else {
+      status.appendChild(makeBadge('ok', 'Decoded'));
+      status.appendChild(document.createTextNode(' Token decoded successfully. Verify signature below.'));
+    }
+    focusResult(status);
   });
 
   const jwtVerifyBtn = $('jwtVerifyBtn');
@@ -303,12 +400,16 @@ export function initJwtTool() {
 
   if (jwtVerifyBtn) {
     jwtVerifyBtn.addEventListener('click', async () => {
+      if (jwtVerifyBtn.disabled) return;
       const token = $('jwtInput').value.trim();
-      const secret = jwtSecretKey ? jwtSecretKey.value.trim() : '';
+      // NOTE: HMAC secrets are significant byte-for-byte — spaces matter.
+      // Use the raw value for verification; only use trim() to detect "empty".
+      const secretRaw = jwtSecretKey ? jwtSecretKey.value : '';
+      const secret = secretRaw && secretRaw.trim() ? secretRaw : '';
       clearChildren(jwtVerifyStatus);
 
       if (!token) {
-        toast('Please enter or decode a JWT token first');
+        toast('Enter a JWT token first');
         if ($('jwtInput')) $('jwtInput').focus();
         return;
       }
@@ -349,7 +450,10 @@ export function initJwtTool() {
 
       if (!SUPPORTED_JWT_ALGORITHMS[normalizedAlg]) {
         jwtVerifyStatus.appendChild(makeBadge('err', 'Unsupported Algorithm'));
-        jwtVerifyStatus.appendChild(document.createTextNode(` Algorithm "${rawAlg}" is not supported. Supported: HS256, HS384, HS512, RS256, RS384, RS512.`));
+        const extra = /^(ES256|ES384|ES512|EdDSA|Ed25519|PS256|PS384|PS512)$/i.test(String(rawAlg))
+          ? ` Algorithm "${rawAlg}" needs EC/EdDSA/PSS crypto which this offline tool does not verify (decode-only). Supported: HS256, HS384, HS512, RS256, RS384, RS512.`
+          : ` Algorithm "${rawAlg}" is not supported. Supported: HS256, HS384, HS512, RS256, RS384, RS512.`;
+        jwtVerifyStatus.appendChild(document.createTextNode(extra));
         return;
       }
 
@@ -363,12 +467,31 @@ export function initJwtTool() {
 
       jwtVerifyStatus.appendChild(makeBadge('warn', 'Verifying...'));
 
+      jwtVerifyBtn.disabled = true;
       try {
         const isValid = await verifyJwtSignature(token, secret, normalizedAlg);
         clearChildren(jwtVerifyStatus);
         if (isValid) {
+          // Signature validity is not token validity: surface exp/nbf state alongside
+          // so an expired-but-correctly-signed token is never shown as fully valid.
+          let timeNote = '';
+          try {
+            const payParts = token.split('.');
+            if (payParts.length >= 2) {
+              const pay = JSON.parse(b64urlDecode(payParts[1]));
+              const now = Date.now();
+              if (pay.exp != null) {
+                const expMs = tsToMs(pay.exp);
+                if (Number.isFinite(expMs) && now > expMs) timeNote = ' Note: token is EXPIRED (signature is correct but exp is in the past).';
+              }
+              if (!timeNote && pay.nbf != null) {
+                const nbfMs = tsToMs(pay.nbf);
+                if (Number.isFinite(nbfMs) && now < nbfMs) timeNote = ' Note: token is not yet valid (nbf is in the future).';
+              }
+            }
+          } catch { /* time note is best-effort */ }
           jwtVerifyStatus.appendChild(makeBadge('ok', 'Signature Verified'));
-          jwtVerifyStatus.appendChild(document.createTextNode(` Valid signature confirmed with ${normalizedAlg}.`));
+          jwtVerifyStatus.appendChild(document.createTextNode(` Valid signature confirmed with ${normalizedAlg}.${timeNote}`));
         } else {
           jwtVerifyStatus.appendChild(makeBadge('err', 'Invalid Signature'));
           jwtVerifyStatus.appendChild(document.createTextNode(' Signature mismatch. Secret key or payload is incorrect.'));
@@ -377,6 +500,8 @@ export function initJwtTool() {
         clearChildren(jwtVerifyStatus);
         jwtVerifyStatus.appendChild(makeBadge('err', 'Verification Failed'));
         jwtVerifyStatus.appendChild(document.createTextNode(' ' + err.message));
+      } finally {
+        jwtVerifyBtn.disabled = false;
       }
     });
   }
@@ -406,17 +531,31 @@ export function initJwtTool() {
     });
   }
 
+  // Skip placeholders and decode-error text (other tools guard the same way).
+  // Uses a prefix list instead of matching the exact English error sentence,
+  // so future wording changes cannot silently make errors copyable.
+  const JWT_NON_COPYABLE_PREFIXES = ['—', '(no signature)', 'Could not decode'];
+  const isCopyableJwt = (v) => {
+    if (!v) return false;
+    const t = String(v).trim();
+    if (!t) return false;
+    return !JWT_NON_COPYABLE_PREFIXES.some((p) => t === p || t.startsWith(p));
+  };
   if ($('jwtCopyHeader')) {
     $('jwtCopyHeader').addEventListener('click', async () => {
-      const ok = await copyText($('jwtHeader').textContent);
-      toast(ok ? 'Copied!' : 'Failed');
+      const v = $('jwtHeader').textContent;
+      if (!isCopyableJwt(v)) { toast('Nothing to copy — decode a valid token first'); return; }
+      const ok = await copyText(v);
+      toast(ok ? 'Copied!' : 'Copy failed');
     });
   }
 
   if ($('jwtCopyPayload')) {
     $('jwtCopyPayload').addEventListener('click', async () => {
-      const ok = await copyText($('jwtPayload').textContent);
-      toast(ok ? 'Copied!' : 'Failed');
+      const v = $('jwtPayload').textContent;
+      if (!isCopyableJwt(v)) { toast('Nothing to copy — decode a valid token first'); return; }
+      const ok = await copyText(v);
+      toast(ok ? 'Copied!' : 'Copy failed');
     });
   }
 }

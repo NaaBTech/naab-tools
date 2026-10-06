@@ -4,7 +4,8 @@
  * bidirectional path highlighting, precise error locations, and drag & drop.
  */
 
-import { $, escapeHtml, toast, copyText, clearChildren, makeBadge } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export function initJsonTool() {
   const jsonParseBtn = $('jsonParse');
@@ -19,11 +20,17 @@ export function initJsonTool() {
   const jsonFileInput = $('jsonFile');
 
   const JSON_MAX_DEPTH = 150;
+  // Per-view node budget (formatted view + tree view each get their own
+  // budget). A shared counter would double-count the same document and
+  // truncate legitimate mid-size docs that render fine in each view alone.
+  const JSON_MAX_NODES = 20000;
+  let jsonNodeCount = 0;
+  const resetNodeBudget = () => { jsonNodeCount = 0; };
   const pathMap = new Map();
   let lastValidJsonText = '';
 
   function escapeAttr(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function getLineColFromPosition(str, pos) {
@@ -42,6 +49,9 @@ export function initJsonTool() {
   }
 
   function formatJsonValue(value, indent, path, depth) {
+    if (++jsonNodeCount > JSON_MAX_NODES) {
+      return '<span style="color:var(--text-dim);">[truncated: too many nodes]</span>';
+    }
     if (depth > JSON_MAX_DEPTH) {
       return '<span style="color:var(--text-dim);">[max depth exceeded]</span>';
     }
@@ -56,27 +66,40 @@ export function initJsonTool() {
 
     if (Array.isArray(value)) {
       if (value.length === 0) return '<span class="json-bracket">[]</span>';
-      const items = value.map((v, i) => {
-        const comma = i < value.length - 1 ? '<span class="json-comma">,</span>' : '';
+      // Cap huge arrays — rendering 1M nodes would OOM the tab
+      const CAP = 1000;
+      const shown = value.slice(0, CAP);
+      const items = shown.map((v, i) => {
+        const comma = (i < shown.length - 1 || value.length > CAP) ? '<span class="json-comma">,</span>' : '';
         return `${padInner}${formatJsonValue(v, indent + 1, `${path}[${i}]`, depth + 1)}${comma}`;
       });
-      return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">[</span></span>\n${items.join('\n')}\n${padStr}<span class="json-bracket">]</span>`;
+      const trunc = value.length > CAP ? `\n${padInner}<span style="color:var(--text-dim);">… ${value.length - CAP} more items truncated (copy full JSON to see all)</span>` : '';
+      return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">[</span></span>\n${items.join('\n')}${trunc}\n${padStr}<span class="json-bracket">]</span>`;
     }
 
     if (t === 'object') {
       const keys = Object.keys(value);
       if (keys.length === 0) return '<span class="json-bracket">{}</span>';
-      const entries = keys.map((k, i) => {
-        const comma = i < keys.length - 1 ? '<span class="json-comma">,</span>' : '';
+      const CAP = 1000;
+      const shownKeys = keys.slice(0, CAP);
+      const entries = shownKeys.map((k, i) => {
+        const comma = (i < shownKeys.length - 1 || keys.length > CAP) ? '<span class="json-comma">,</span>' : '';
         return `${padInner}<span class="json-key">${escapeHtml(JSON.stringify(k))}</span><span class="json-colon">:</span> ${formatJsonValue(value[k], indent + 1, path + keyToPathSegment(k), depth + 1)}${comma}`;
       });
-      return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">{</span></span>\n${entries.join('\n')}\n${padStr}<span class="json-bracket">}</span>`;
+      const trunc = keys.length > CAP ? `\n${padInner}<span style="color:var(--text-dim);">… ${keys.length - CAP} more keys truncated</span>` : '';
+      return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">{</span></span>\n${entries.join('\n')}${trunc}\n${padStr}<span class="json-bracket">}</span>`;
     }
 
     return escapeHtml(String(value));
   }
 
   function renderTree(key, value, path, isRoot, depth) {
+    if (++jsonNodeCount > JSON_MAX_NODES) {
+      const stop = document.createElement('div');
+      stop.className = 'field-hint';
+      stop.textContent = '… truncated: too many nodes (tree view capped for responsiveness)';
+      return stop;
+    }
     const node = document.createElement('div');
     node.className = 'json-node';
     if (!isRoot) node.style.marginLeft = '18px';
@@ -138,7 +161,14 @@ export function initJsonTool() {
         hasChildren = true;
         toggle.textContent = '▼';
         preview.textContent = `Array(${value.length})`;
-        value.forEach((v, i) => childrenContainer.appendChild(renderTree(String(i), v, `${path}[${i}]`, false, depth + 1)));
+        const CAP = 1000;
+        value.slice(0, CAP).forEach((v, i) => childrenContainer.appendChild(renderTree(String(i), v, `${path}[${i}]`, false, depth + 1)));
+        if (value.length > CAP) {
+          const trunc = document.createElement('div');
+          trunc.className = 'field-hint';
+          trunc.textContent = `… ${value.length - CAP} more items truncated in tree view`;
+          childrenContainer.appendChild(trunc);
+        }
       }
     } else if (value !== null && typeof value === 'object') {
       const keys = Object.keys(value);
@@ -150,7 +180,14 @@ export function initJsonTool() {
         hasChildren = true;
         toggle.textContent = '▼';
         preview.textContent = `Object{${keys.length}}`;
-        keys.forEach((k) => childrenContainer.appendChild(renderTree(k, value[k], path + keyToPathSegment(k), false, depth + 1)));
+        const CAP = 1000;
+        keys.slice(0, CAP).forEach((k) => childrenContainer.appendChild(renderTree(k, value[k], path + keyToPathSegment(k), false, depth + 1)));
+        if (keys.length > CAP) {
+          const trunc = document.createElement('div');
+          trunc.className = 'field-hint';
+          trunc.textContent = `… ${keys.length - CAP} more keys truncated in tree view`;
+          childrenContainer.appendChild(trunc);
+        }
       }
     } else {
       toggle.style.visibility = 'hidden';
@@ -206,50 +243,99 @@ export function initJsonTool() {
     if (!entry) return;
     if (entry.region) {
       entry.region.classList.add('active');
-      entry.region.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      entry.region.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
     }
     if (entry.row) entry.row.classList.add('json-hl');
   }
 
-  function parseAndDisplay(raw) {
+  // skipFocus=true on deep-link auto-run so page load never steals focus
+  function parseAndDisplay(raw, skipFocus = false) {
     clearChildren(jsonStatus);
+    resetNodeBudget();
     if (!raw.trim()) {
       if (jsonOutput) jsonOutput.textContent = '';
-      jsonFormatted.innerHTML = '<div class="field-hint" style="padding:14px;">Paste JSON above and click Format / Parse — the highlighted result appears here.</div>';
+      jsonFormatted.innerHTML = '';
+      {
+        const hint = document.createElement('div');
+        hint.className = 'field-hint padded-hint';
+        hint.textContent = 'Paste JSON above and click Format / Validate — the highlighted result appears here.';
+        jsonFormatted.appendChild(hint);
+      }
       clearChildren(jsonTree);
       const h = document.createElement('div');
       h.className = 'field-hint';
-      h.style.padding = '14px';
       h.textContent = 'Tree view will appear here after successful parsing.';
       jsonTree.appendChild(h);
       lastValidJsonText = '';
       pathMap.clear();
       jsonStatus.appendChild(makeBadge('warn', 'Empty input'));
-      jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Format / Parse.'));
+      jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Format / Validate.'));
       return;
     }
+    // Guard pasted text against multi-MB payloads freezing the tab
+    // (file input is capped at 5 MB — paste gets the same budget).
+    if (raw.length > 5 * 1024 * 1024) {
+      lastValidJsonText = '';
+      pathMap.clear();
+      if (jsonOutput) jsonOutput.textContent = '';
+      clearChildren(jsonFormatted);
+      clearChildren(jsonTree);
+      jsonStatus.appendChild(makeBadge('err', 'Input too large'));
+      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5 MB — split the document or load a smaller file.'));
+      toast('JSON too large (max 5 MB)');
+      return;
+    }
+    // Strip UTF-8 BOM that FileReader may preserve; it breaks JSON.parse
+    const src = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
     let parsed;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(src);
     } catch (e) {
       const msg = e.message || String(e);
-      const match = msg.match(/position\s+(\d+)/i);
+      // V8: "... at position 12" — Firefox: "... at line 2 column 5 ..."
+      let posMatch = msg.match(/position\s+(\d+)/i);
       let errorLoc = '';
       let errorDetail = '';
-      if (match) {
-        const pos = parseInt(match[1], 10);
-        const { line, col } = getLineColFromPosition(raw, pos);
+      if (posMatch) {
+        const pos = parseInt(posMatch[1], 10);
+        const { line, col } = getLineColFromPosition(src, pos);
         errorLoc = ` [Line ${line}, Col ${col}]`;
         errorDetail = `<br><strong>Location:</strong> Line ${line}, Column ${col} (offset ${pos})`;
+      } else {
+        const ffMatch = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+        if (ffMatch) {
+          const line = parseInt(ffMatch[1], 10);
+          const col = parseInt(ffMatch[2], 10);
+          errorLoc = ` [Line ${line}, Col ${col}]`;
+          errorDetail = `<br><strong>Location:</strong> Line ${line}, Column ${col}`;
+        }
       }
       lastValidJsonText = '';
       pathMap.clear();
       if (jsonOutput) jsonOutput.textContent = 'Invalid JSON:\n' + msg;
-      jsonFormatted.innerHTML = `<div class="json-error"><strong>JSON Syntax Error:</strong> ${escapeHtml(msg)}${errorDetail}</div>`;
+      clearChildren(jsonFormatted);
+      {
+        const errBox = document.createElement('div');
+        errBox.className = 'json-error';
+        const strong = document.createElement('strong');
+        strong.textContent = 'JSON Syntax Error: ';
+        errBox.appendChild(strong);
+        errBox.appendChild(document.createTextNode(msg));
+        // errorDetail is built only from parsed integers (line/col/offset), never raw input
+        if (errorDetail) {
+          errBox.appendChild(document.createElement('br'));
+          const locStrong = document.createElement('strong');
+          locStrong.textContent = 'Location: ';
+          errBox.appendChild(locStrong);
+          const locText = errorDetail.replace(/<[^>]*>/g, '').replace(/Location:\s*/i, '');
+          errBox.appendChild(document.createTextNode(locText));
+        }
+        jsonFormatted.appendChild(errBox);
+      }
       clearChildren(jsonTree);
       const h = document.createElement('div');
       h.className = 'field-hint';
-      h.style.padding = '14px';
       h.textContent = 'Tree view is unavailable while the JSON contains syntax errors.';
       jsonTree.appendChild(h);
       jsonStatus.appendChild(makeBadge('err', 'Invalid JSON' + errorLoc));
@@ -258,9 +344,12 @@ export function initJsonTool() {
     }
 
     pathMap.clear();
+    resetNodeBudget();
     const formatted = JSON.stringify(parsed, null, 2);
     lastValidJsonText = formatted;
     if (jsonOutput) jsonOutput.textContent = formatted;
+    // Reset any minify styling — pretty view must wrap normally
+    if (jsonFormatted) jsonFormatted.style.whiteSpace = '';
     jsonFormatted.innerHTML = formatJsonValue(parsed, 0, '$root', 0);
     jsonFormatted.querySelectorAll('.json-region').forEach((el) => {
       const p = el.getAttribute('data-path');
@@ -269,11 +358,15 @@ export function initJsonTool() {
     });
 
     clearChildren(jsonTree);
+    resetNodeBudget();
     jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
 
     jsonStatus.appendChild(makeBadge('ok', 'Valid JSON'));
     const count = Array.isArray(parsed) ? parsed.length : (parsed !== null && typeof parsed === 'object' ? Object.keys(parsed).length : 1);
     jsonStatus.appendChild(document.createTextNode(Array.isArray(parsed) ? ` (${count} items)` : (parsed !== null && typeof parsed === 'object' ? ` (${count} keys)` : ' (primitive value)')));
+    // NOTE: no automatic URL sync — JSON often contains secrets (tokens, passwords).
+    // Sharing is explicit via the Copy Link button.
+    if (!skipFocus) focusResult(jsonFormatted);
   }
 
   jsonParseBtn.addEventListener('click', () => parseAndDisplay(jsonInput.value));
@@ -286,14 +379,23 @@ export function initJsonTool() {
         return;
       }
       try {
-        const minified = JSON.stringify(JSON.parse(raw));
+        const parsed = JSON.parse(raw);
+        const minified = JSON.stringify(parsed);
         lastValidJsonText = minified;
+        pathMap.clear();
+        resetNodeBudget();
         if (jsonOutput) jsonOutput.textContent = minified;
+        // Show the minified document on one line, exactly as produced
         jsonFormatted.textContent = minified;
+        jsonFormatted.style.whiteSpace = 'pre-wrap';
         clearChildren(jsonTree);
+        resetNodeBudget();
+        jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('ok', 'Minified'));
         jsonStatus.appendChild(document.createTextNode(` (${minified.length} chars)`));
+        // NOTE: no automatic URL sync — see parseAndDisplay above.
+        focusResult(jsonFormatted);
         toast('JSON minified!');
       } catch (e) {
         clearChildren(jsonStatus);
@@ -311,6 +413,7 @@ export function initJsonTool() {
       clearChildren(jsonStatus);
       lastValidJsonText = '';
       pathMap.clear();
+      clearHashParams();
       jsonInput.focus();
     });
   }
@@ -319,18 +422,32 @@ export function initJsonTool() {
     $('jsonCopy').addEventListener('click', async () => {
       const txt = lastValidJsonText || (jsonOutput ? jsonOutput.textContent : '');
       if (!txt) {
-        toast('Nothing to copy');
+        toast('Nothing to copy — format JSON first');
         return;
       }
       toast(await copyText(txt) ? 'JSON copied!' : 'Copy failed');
     });
   }
 
+  if ($('jsonLink')) {
+    $('jsonLink').addEventListener('click', async () => {
+      const raw = jsonInput.value;
+      if (!raw.trim()) { toast('Nothing to share yet'); return; }
+      if (raw.length <= 4000) writeHashParams({ json: raw });
+      else clearHashParams();
+      await copyShareLink();
+    });
+  }
+
   // View switchers (Formatted vs Tree) — main markup uses .json-view + data-jview.
   document.querySelectorAll('.json-view').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.json-view').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.json-view').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
       const view = btn.dataset.jview;
       if (view === 'formatted') {
         jsonFormatted.style.display = 'block';
@@ -381,5 +498,16 @@ export function initJsonTool() {
     };
     reader.onerror = () => toast('Failed to read file');
     reader.readAsText(file);
+  }
+
+  // Deep-link restore: #json=... (auto-parses)
+  try {
+    const hp = readHashParams();
+    if (hp.json) {
+      jsonInput.value = String(hp.json).slice(0, 4000);
+      parseAndDisplay(jsonInput.value, true);
+    }
+  } catch {
+    // Ignore malformed deep links
   }
 }

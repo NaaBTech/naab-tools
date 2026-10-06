@@ -1,25 +1,113 @@
 /**
  * NaaB Tools — AES Encrypt / Decrypt Tool Module
- * Symmetric AES-256-GCM authenticated encryption using PBKDF2 (600,000 iterations) and Web Crypto API.
+ * Symmetric AES-256-GCM authenticated encryption using PBKDF2-SHA-256 and Web Crypto API.
+ *
+ * Payload format v1 ("NAL1" magic + iteration count + salt + IV + ciphertext):
+ * new ciphertexts are always v1; legacy magic-less payloads (16 B salt, 12 B IV,
+ * 600,000 iterations) still decrypt for backward compatibility.
+ * No plaintext, passphrase or ciphertext is ever written to the URL (see deeplink.js).
  */
 
-import { $, toast, copyText, clearChildren, makeBadge, makeSpinner, bytesToB64 } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64 } from '../core/utils.js';
+
+export const AES_V1_MAGIC = 'NAL1';
+export const AES_DEFAULT_ITERATIONS = 600000;
+export const AES_MIN_ITERATIONS = 50000;
+export const AES_MAX_ITERATIONS = 2000000;
+export const AES_SALT_LEN = 16;
+export const AES_IV_LEN = 12;
+export const AES_TAG_LEN = 16;
+
+export async function deriveAesKey(passphrase, salt, iterations = AES_DEFAULT_ITERATIONS) {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('Web Crypto is unavailable — use HTTPS or localhost (secure context) for AES encryption.');
+  }
+  if (!(salt instanceof Uint8Array) && !(salt instanceof ArrayBuffer)) {
+    throw new Error('Invalid salt: must be 16 bytes');
+  }
+  const saltBytes = salt instanceof Uint8Array ? salt : new Uint8Array(salt);
+  if (saltBytes.length !== AES_SALT_LEN) {
+    throw new Error('Invalid salt: must be 16 bytes');
+  }
+  if (typeof passphrase !== 'string' || !passphrase) {
+    throw new Error('Passphrase required');
+  }
+  if (!Number.isInteger(iterations) || iterations < AES_MIN_ITERATIONS || iterations > AES_MAX_ITERATIONS) {
+    throw new Error('PBKDF2 iteration count out of range');
+  }
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+// Pure v1 serializer (testable): header + salt + iv + ciphertext
+export function buildV1Payload(salt, iv, ct, iterations = AES_DEFAULT_ITERATIONS) {
+  const s = salt instanceof Uint8Array ? salt : new Uint8Array(salt);
+  const v = iv instanceof Uint8Array ? iv : new Uint8Array(iv);
+  const c = ct instanceof Uint8Array ? ct : new Uint8Array(ct);
+  if (s.length !== AES_SALT_LEN) throw new Error('Salt must be 16 bytes');
+  if (v.length !== AES_IV_LEN) throw new Error('IV must be 12 bytes');
+  if (!Number.isInteger(iterations) || iterations < AES_MIN_ITERATIONS || iterations > AES_MAX_ITERATIONS) {
+    throw new Error('PBKDF2 iteration count out of range');
+  }
+  const header = new Uint8Array(8);
+  for (let i = 0; i < 4; i++) header[i] = AES_V1_MAGIC.charCodeAt(i);
+  new DataView(header.buffer).setUint32(4, iterations);
+  const out = new Uint8Array(header.length + s.length + v.length + c.length);
+  out.set(header, 0);
+  out.set(s, header.length);
+  out.set(v, header.length + s.length);
+  out.set(c, header.length + s.length + v.length);
+  return out;
+}
+
+// Pure payload parser (testable): detects v1 vs legacy, validates shapes
+export function parseAesPayload(combined) {
+  const bytes = combined instanceof Uint8Array ? combined : new Uint8Array(combined);
+  const isV1 = bytes.length >= 8 &&
+    bytes[0] === AES_V1_MAGIC.charCodeAt(0) &&
+    bytes[1] === AES_V1_MAGIC.charCodeAt(1) &&
+    bytes[2] === AES_V1_MAGIC.charCodeAt(2) &&
+    bytes[3] === AES_V1_MAGIC.charCodeAt(3);
+  if (isV1) {
+    const iterations = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4);
+    if (!Number.isInteger(iterations) || iterations < AES_MIN_ITERATIONS || iterations > AES_MAX_ITERATIONS) {
+      throw new Error('Ciphertext payload has an unsupported PBKDF2 iteration count — it may be corrupted or from an incompatible version.');
+    }
+    const minLen = 8 + AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN;
+    if (bytes.length < minLen) {
+      throw new Error('Ciphertext payload is too short: v1 format requires a header, 16-byte salt, 12-byte IV, and 16-byte authentication tag.');
+    }
+    return {
+      version: 'v1',
+      iterations,
+      salt: bytes.slice(8, 8 + AES_SALT_LEN),
+      iv: bytes.slice(8 + AES_SALT_LEN, 8 + AES_SALT_LEN + AES_IV_LEN),
+      ct: bytes.slice(8 + AES_SALT_LEN + AES_IV_LEN),
+    };
+  }
+  const minLen = AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN;
+  if (bytes.length < minLen) {
+    throw new Error('Ciphertext payload is too short: serialized format requires at least 44 bytes (16-byte salt, 12-byte IV, and 16-byte authentication tag).');
+  }
+  return {
+    version: 'legacy',
+    iterations: AES_DEFAULT_ITERATIONS,
+    salt: bytes.slice(0, AES_SALT_LEN),
+    iv: bytes.slice(AES_SALT_LEN, AES_SALT_LEN + AES_IV_LEN),
+    ct: bytes.slice(AES_SALT_LEN + AES_IV_LEN),
+  };
+}
 
 export function initAesTool() {
   const aesGoBtn = $('aesGo');
   if (!aesGoBtn) return;
-
-  async function deriveAesKey(passphrase, salt) {
-    const enc = new TextEncoder();
-    const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
-      baseKey,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    );
-  }
 
   function bufToB64(buf) {
     return bytesToB64(buf);
@@ -30,7 +118,11 @@ export function initAesTool() {
     if (!clean) throw new Error('Ciphertext cannot be empty');
     // Normalize Base64URL (- and _) to standard Base64 (+ and /)
     clean = clean.replace(/-/g, '+').replace(/_/g, '/');
-    // Add missing padding if needed
+    // Reject length % 4 === 1 explicitly (can never be valid Base64),
+    // otherwise normalize missing padding like the shared b64decode helper.
+    const noPad = clean.replace(/=+$/, '');
+    if (noPad.length % 4 === 1) throw new Error('Invalid Base64 format');
+    clean = noPad;
     while (clean.length % 4) clean += '=';
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format');
     try {
@@ -43,15 +135,16 @@ export function initAesTool() {
     }
   }
 
-  function renderAesMeta(saltBytes, ivBytes) {
+  function renderAesMeta(saltBytes, ivBytes, formatLabel) {
     const meta = $('aesMeta');
     if (!meta) return;
     clearChildren(meta);
     const pairs = [
-      ['Salt (16 B, Base64)', bufToB64(saltBytes.buffer || saltBytes)],
-      ['IV / Nonce (12 B, Base64)', bufToB64(ivBytes.buffer || ivBytes)]
+      ['Format', formatLabel, false],
+      ['Salt (16 B, Base64)', bufToB64(saltBytes), true],
+      ['IV / Nonce (12 B, Base64)', bufToB64(ivBytes), true]
     ];
-    for (const [label, val] of pairs) {
+    for (const [label, val, copyable] of pairs) {
       const row = document.createElement('div');
       row.className = 'meta-row';
       const lab = document.createElement('span');
@@ -60,16 +153,18 @@ export function initAesTool() {
       const valSpan = document.createElement('span');
       valSpan.className = 'meta-val';
       valSpan.textContent = val;
-      const cp = document.createElement('button');
-      cp.type = 'button';
-      cp.className = 'btn';
-      cp.textContent = 'Copy';
-      cp.addEventListener('click', async () => {
-        toast(await copyText(val) ? label.split(' (')[0] + ' copied!' : 'Copy failed');
-      });
       row.appendChild(lab);
       row.appendChild(valSpan);
-      row.appendChild(cp);
+      if (copyable) {
+        const cp = document.createElement('button');
+        cp.type = 'button';
+        cp.className = 'btn';
+        cp.textContent = 'Copy';
+        cp.addEventListener('click', async () => {
+          toast(await copyText(val) ? label.split(' (')[0] + ' copied!' : 'Copy failed');
+        });
+        row.appendChild(cp);
+      }
       meta.appendChild(row);
     }
   }
@@ -80,26 +175,51 @@ export function initAesTool() {
   }
 
   aesGoBtn.addEventListener('click', async () => {
-    const mode = $('aesMode').value;
-    const pass = $('aesPass').value;
-    const input = $('aesInput').value;
+    const modeEl = $('aesMode');
+    const passEl = $('aesPass');
+    const inputEl = $('aesInput');
     const out = $('aesOutput');
     const status = $('aesStatus');
+    // Defensive: IDs are verified in HTML, but never crash on a missing node
+    if (!modeEl || !passEl || !inputEl || !out || !status) {
+      toast('Tool failed to initialize — please reload the page');
+      return;
+    }
+    const mode = modeEl.value;
+    const pass = passEl.value;
+    const input = inputEl.value;
 
     clearChildren(status);
     clearAesMeta();
     if (!pass) {
       status.appendChild(makeBadge('err', 'Passphrase required'));
-      status.appendChild(document.createTextNode(' Enter a passphrase above, then click Run.'));
+      status.appendChild(document.createTextNode(' Enter a passphrase above, then click Execute Operation.'));
       return;
+    }
+    if (pass.length < 8 && mode === 'encrypt') {
+      status.appendChild(makeBadge('warn', 'Weak passphrase'));
+      status.appendChild(document.createTextNode(' Passphrase is shorter than 8 characters — use a longer, high-entropy passphrase for real protection. Continuing anyway…'));
     }
     if (!input) {
       status.appendChild(makeBadge('warn', 'Input required'));
       status.appendChild(document.createTextNode(
         mode === 'encrypt'
-          ? ' Enter text to encrypt above, then click Run.'
-          : ' Paste ciphertext to decrypt above, then click Run.'
+          ? ' Enter text to encrypt above, then click Execute Operation.'
+          : ' Paste ciphertext to decrypt above, then click Execute Operation.'
       ));
+      return;
+    }
+    // Guard the tab against multi-MB pastes + 600k PBKDF2 freezing the UI.
+    // Measure UTF-8 bytes (not UTF-16 chars): emoji input is ~4x larger in bytes.
+    const inputBytesLen = new TextEncoder().encode(input).length;
+    if (inputBytesLen > 1024 * 1024) {
+      status.appendChild(makeBadge('err', 'Input too large'));
+      status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again. Controls below stay enabled so you can edit and retry.'));
+      return;
+    }
+    if (pass.length > 1024) {
+      status.appendChild(makeBadge('err', 'Passphrase too long'));
+      status.appendChild(document.createTextNode(' Passphrase is limited to 1024 characters.'));
       return;
     }
 
@@ -110,42 +230,46 @@ export function initAesTool() {
 
     try {
       if (mode === 'encrypt') {
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const key = await deriveAesKey(pass, salt);
+        const salt = crypto.getRandomValues(new Uint8Array(AES_SALT_LEN));
+        const iv = crypto.getRandomValues(new Uint8Array(AES_IV_LEN));
+        const key = await deriveAesKey(pass, salt, AES_DEFAULT_ITERATIONS);
         const ct = await crypto.subtle.encrypt(
-          { name: 'AES-GCM', iv },
+          { name: 'AES-GCM', iv, tagLength: AES_TAG_LEN * 8 },
           key,
           new TextEncoder().encode(input)
         );
-        const combined = new Uint8Array(salt.length + iv.length + ct.byteLength);
-        combined.set(salt, 0);
-        combined.set(iv, salt.length);
-        combined.set(new Uint8Array(ct), salt.length + iv.length);
-        out.textContent = bufToB64(combined.buffer);
+        const combined = buildV1Payload(salt, iv, new Uint8Array(ct), AES_DEFAULT_ITERATIONS);
+        out.textContent = bufToB64(combined);
         clearChildren(status);
-        status.appendChild(makeBadge('ok', 'Encrypted · AES-256-GCM'));
-        status.appendChild(document.createTextNode(' Salt + IV are embedded in the output and shown below.'));
-        renderAesMeta(salt, iv);
+        status.appendChild(makeBadge('ok', 'Encrypted · AES-256-GCM · v1'));
+        status.appendChild(document.createTextNode(' Versioned payload (salt + IV + iteration count embedded) shown below.'));
+        renderAesMeta(salt, iv, `NAL1 · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
+        focusResult(out);
       } else {
-        const combined = b64ToBuf(input);
-        if (combined.length < 44) {
-          throw new Error('Ciphertext payload is too short: serialized format requires at least 44 bytes (16-byte salt, 12-byte IV, and 16-byte authentication tag).');
+        const parsed = parseAesPayload(b64ToBuf(input));
+        if (parsed.iterations > 1000000) {
+          clearChildren(status);
+          status.appendChild(makeBadge('warn', 'High iteration count'));
+          status.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may freeze the tab for several seconds…`));
         }
-        const salt = combined.slice(0, 16);
-        const iv = combined.slice(16, 28);
-        const ct = combined.slice(28);
-        const key = await deriveAesKey(pass, salt);
+        const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
         let pt;
         try {
-          pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+          pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
         } catch (decryptErr) {
           throw new Error('Decryption failed: Incorrect passphrase or corrupted ciphertext (authentication tag mismatch).');
         }
-        out.textContent = new TextDecoder().decode(pt);
+        // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
+        try {
+          out.textContent = new TextDecoder('utf-8', { fatal: true }).decode(pt);
+        } catch {
+          throw new Error('Decryption produced non-UTF-8 bytes — this tool only supports UTF-8 text payloads.');
+        }
         clearChildren(status);
         status.appendChild(makeBadge('ok', 'Decrypted successfully'));
-        status.appendChild(document.createTextNode(' Auth tag verified; passphrase and data are intact.'));
+        status.appendChild(document.createTextNode(` Auth tag verified; format ${parsed.version} · PBKDF2 ${parsed.iterations.toLocaleString('en-US')}×.`));
+        renderAesMeta(parsed.salt, parsed.iv, parsed.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${parsed.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
+        focusResult(out);
       }
     } catch (e) {
       out.textContent = '';
@@ -157,6 +281,19 @@ export function initAesTool() {
       aesGoBtn.disabled = false;
     }
   });
+
+  // Switching modes invalidates any previous output — clear it (keeping the
+  // input, so encrypt → switch → Run is still one smooth flow) so a stale
+  // ciphertext can never be mistaken for, or copied as, the other mode's result
+  if ($('aesMode')) {
+    $('aesMode').addEventListener('change', () => {
+      const o = $('aesOutput');
+      const st = $('aesStatus');
+      if (o) { o.textContent = 'Output will appear here.'; o.classList.add('empty'); }
+      if (st) clearChildren(st);
+      clearAesMeta();
+    });
+  }
 
   if ($('aesClear')) {
     $('aesClear').addEventListener('click', () => {
@@ -173,7 +310,7 @@ export function initAesTool() {
     $('aesCopy').addEventListener('click', async () => {
       const t = $('aesOutput').textContent;
       if (!t || t === 'Output will appear here.' || $('aesOutput').classList.contains('empty')) {
-        toast('Nothing to copy');
+        toast('Nothing to copy — encrypt or decrypt first');
         return;
       }
       toast(await copyText(t) ? 'Copied!' : 'Copy failed');

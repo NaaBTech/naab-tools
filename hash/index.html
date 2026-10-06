@@ -3,74 +3,160 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://ip-api.com https://ipinfo.io https://ipapi.co https://dns.google https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-<title>Hash Generator — MD5, SHA-1, SHA-256, SHA-512, SHA-3 &amp; HMAC | NaaB Tools</title>
-<meta name="description" content="Generate MD5, SHA-1, SHA-256, SHA-512, and HMAC digests from text or files directly in your browser with hash comparison support.">
+<link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/manifest.webmanifest">
+<title>Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools</title>
+<meta name="description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC digests from text or files directly in your browser with hash comparison support.">
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Hash Generator — MD5, SHA-1, SHA-256, SHA-512, SHA-3 &amp; HMAC | NaaB Tools">
-<meta property="og:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, and HMAC digests from text or files directly in your browser with hash comparison support.">
+<meta property="og:title" content="Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools">
+<meta property="og:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC digests from text or files directly in your browser with hash comparison support.">
 <meta property="og:site_name" content="NaaB Tools">
 <meta property="og:url" content="https://naabtools.ir/hash/">
 <meta property="og:locale" content="en_US">
 <link rel="canonical" href="https://naabtools.ir/hash/">
-<meta property="og:image" content="https://naabtools.ir/assets/og-image.svg">
+<meta property="og:image" content="https://naabtools.ir/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Hash Generator — MD5, SHA-1, SHA-256, SHA-512, SHA-3 &amp; HMAC | NaaB Tools">
-<meta name="twitter:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, and HMAC digests from text or files directly in your browser with hash comparison support.">
-<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.svg">
+<meta name="twitter:site" content="@naabtech">
+<meta name="twitter:title" content="Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools">
+<meta name="twitter:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC digests from text or files directly in your browser with hash comparison support.">
+<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
+<meta name="twitter:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <link rel="stylesheet" href="../css/style.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Hash Generator — MD5, SHA-1, SHA-256, SHA-512, SHA-3 & HMAC | NaaB Tools",
-  "description": "Generate MD5, SHA-1, SHA-256, SHA-512, and HMAC digests from text or files with hash comparison support.",
+  "name": "Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools",
+  "url": "https://naabtools.ir/hash/",
+  "image": "https://naabtools.ir/assets/og-image.png",
+  "description": "Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC digests from text or files with hash comparison support.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
-  "browserRequirements": "Requires JavaScript"
+  "browserRequirements": "Requires JavaScript",
+  "@id": "https://naabtools.ir/hash/#app",
+  "author": {
+    "@type": "Organization",
+    "name": "NaaB Tech",
+    "url": "https://naabtech.ir"
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How do I hash text or a file?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Type text and click Generate Hashes, or drag and drop a file up to 100 MB — one digest per algorithm appears below."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "When do I need HMAC mode?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Enter a key to get keyed digests that prove integrity and authenticity together. SHA-3 is unavailable in HMAC mode."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why is SHA-3 unavailable with an HMAC key?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "HMAC mode currently covers MD5 and the SHA-2 family only, so the SHA-3 cells report unsupported when a key is entered."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I compare two hashes?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Paste both into the Compare section — comparison is constant-time and case-insensitive."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why does text hashing differ from file hashing?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Text input is UTF-8 encoded before hashing, while files are hashed as raw bytes — identical bytes always give identical digests."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is MD5 safe to use?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Only for compatibility and integrity checks — MD5 and SHA-1 are broken, so use SHA-256 or stronger for anything security-sensitive."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why can SHA-3 be skipped for very large files?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Pure-JavaScript SHA-3 normally runs in a background worker; only when workers are unavailable does the fallback skip files over 10 MB to avoid freezing the tab."
+      }
+    }
+  ]
 }
 </script>
 <script src="../js/core/init.js"></script>
 </head>
 <body data-root="../">
 <noscript>
-  <div style="padding:2rem;text-align:center;font-family:system-ui,sans-serif;">
-    <h1>JavaScript Required</h1>
+  <div class="noscript-box">
+    <p class="noscript-title">JavaScript Required</p>
     <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
   </div>
 </noscript>
+
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
 <!-- ===================== TOP BAR ===================== -->
 <header class="topbar">
   <div class="topbar-left">
     <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
-    <a href="../index.html" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
+    <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
       <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
       <div>
         <span class="brand-name">NaaB Tools</span>
-        <p class="sub">Fast. Private. Browser-native.</p>
+        <span class="sub">Fast. Private. Browser-native.</span>
       </div>
     </a>
   </div>
   <div class="tool-search" id="toolSearchWrap" role="search">
-    <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
-    <span class="search-hint">Ctrl+K / ⌘K</span>
+    <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
   <div class="topbar-right">
     <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
       NaaB Tech
     </a>
     <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
@@ -85,108 +171,65 @@
   <aside class="sidebar" id="sidebar">
     <nav class="catnav" id="catnav" aria-label="Tools">
       <div class="cat" data-cat="overview">
-        <button class="cat-btn" type="button" tabindex="-1">
-          <span class="cat-label">Overview</span>
-        </button>
-        <ul class="cat-menu" role="menu">
-          <li role="none"><a href="../index.html" id="sidebarHome" role="menuitem" data-tab="home">Home</a></li>
+        <h2 class="cat-btn"><span class="cat-label">Overview</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../" id="sidebarHome" data-tab="home"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>Home</a></li>
         </ul>
       </div>
       <div class="cat has-active" data-cat="crypto">
-        <button class="cat-btn" type="button" tabindex="-1">
-          <span class="cat-label">Crypto &amp; Encoding</span>
-        </button>
-        <ul class="cat-menu" role="menu">
-          <li role="none"><a href="../encoder/" role="menuitem" data-tab="encoder">Encoder / Decoder</a></li>
-          <li role="none"><a href="../hash/" class="active" role="menuitem" data-tab="hash" aria-current="page">Hash Generator</a></li>
-          <li role="none"><a href="../aes/" role="menuitem" data-tab="aes">AES Encrypt / Decrypt</a></li>
+        <h2 class="cat-btn"><span class="cat-label">Crypto &amp; Encoding</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../encoder/" data-tab="encoder"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>Encoder / Decoder</a></li>
+          <li><a href="../hash/" class="active" data-tab="hash" aria-current="page"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span>Hash Generator</a></li>
+          <li><a href="../aes/" data-tab="aes"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>AES Encrypt / Decrypt</a></li>
         </ul>
       </div>
       <div class="cat" data-cat="sec">
-        <button class="cat-btn" type="button" tabindex="-1">
-          <span class="cat-label">Security &amp; Pentest</span>
-        </button>
-        <ul class="cat-menu" role="menu">
-          <li role="none"><a href="../revshell/" role="menuitem" data-tab="revshell">Reverse Shell</a></li>
-          <li role="none"><a href="../dork/" role="menuitem" data-tab="dork">Google Dork Builder</a></li>
-          <li role="none"><a href="../jwt/" role="menuitem" data-tab="jwt">JWT Debugger</a></li>
+        <h2 class="cat-btn"><span class="cat-label">Security &amp; Pentest</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../revshell/" data-tab="revshell"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>Reverse Shell</a></li>
+          <li><a href="../dork/" data-tab="dork"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>Google Dork Builder</a></li>
+          <li><a href="../jwt/" data-tab="jwt"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg></span>JWT Debugger</a></li>
         </ul>
       </div>
       <div class="cat" data-cat="net">
-        <button class="cat-btn" type="button" tabindex="-1">
-          <span class="cat-label">Network</span>
-        </button>
-        <ul class="cat-menu" role="menu">
-          <li role="none"><a href="../ipdns/" role="menuitem" data-tab="ipdns">IP / DNS Lookup</a></li>
-          <li role="none"><a href="../cidr/" role="menuitem" data-tab="cidr">Subnet / CIDR</a></li>
+        <h2 class="cat-btn"><span class="cat-label">Network</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../ipdns/" data-tab="ipdns"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>IP / DNS Lookup</a></li>
+          <li><a href="../cidr/" data-tab="cidr"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>Subnet / CIDR</a></li>
         </ul>
       </div>
       <div class="cat" data-cat="code">
-        <button class="cat-btn" type="button" tabindex="-1">
-          <span class="cat-label">Code &amp; Data</span>
-        </button>
-        <ul class="cat-menu" role="menu">
-          <li role="none"><a href="../json/" role="menuitem" data-tab="json">JSON Parser</a></li>
-          <li role="none"><a href="../ts/" role="menuitem" data-tab="ts">Unix Timestamp Converter</a></li>
+        <h2 class="cat-btn"><span class="cat-label">Code &amp; Data</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../json/" data-tab="json"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7c0-1.7 1.3-3 3-3 1.3 0 2 .8 2 2.3V10c0 1 .7 2 2 2-1.3 0-2 1-2 2v3.7c0 1.5-.7 2.3-2 2.3-1.7 0-3-1.3-3-3"/><path d="M20 7c0-1.7-1.3-3-3-3-1.3 0-2 .8-2 2.3V10c0 1-.7 2-2 2 1.3 0 2 1 2 2v3.7c0 1.5.7 2.3 2 2.3 1.7 0 3-1.3 3-3"/></svg></span>JSON Parser</a></li>
+          <li><a href="../ts/" data-tab="ts"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>Unix Timestamp Converter</a></li>
         </ul>
       </div>
       <div class="cat" data-cat="gen">
-        <button class="cat-btn" type="button" tabindex="-1">
-          <span class="cat-label">Generators</span>
-        </button>
-        <ul class="cat-menu" role="menu">
-          <li role="none"><a href="../pwgen/" role="menuitem" data-tab="pwgen">Password Generator</a></li>
-          <li role="none"><a href="../uuid/" role="menuitem" data-tab="uuid">UUID Generator</a></li>
+        <h2 class="cat-btn"><span class="cat-label">Generators</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../pwgen/" data-tab="pwgen"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4M6 8l-4 4 4 4"/><circle cx="12" cy="12" r="3"/></svg></span>Password Generator</a></li>
+          <li><a href="../uuid/" data-tab="uuid"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="M12 12v4"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg></span>UUID Generator</a></li>
         </ul>
       </div>
     </nav>
-    <select class="tab-select" id="tabSelect" aria-label="Select tool">
-      <option value="home">Home</option>
-      <optgroup label="Crypto &amp; Encoding">
-        <option value="encoder">Encoder / Decoder</option>
-        <option value="hash" selected>Hash Generator</option>
-        <option value="aes">AES Encrypt / Decrypt</option>
-      </optgroup>
-      <optgroup label="Security &amp; Pentest">
-        <option value="revshell">Reverse Shell</option>
-        <option value="dork">Google Dork Builder</option>
-        <option value="jwt">JWT Debugger</option>
-      </optgroup>
-      <optgroup label="Network">
-        <option value="ipdns">IP / DNS Lookup</option>
-        <option value="cidr">Subnet / CIDR</option>
-      </optgroup>
-      <optgroup label="Code &amp; Data">
-        <option value="json">JSON Parser</option>
-        <option value="ts">Unix Timestamp Converter</option>
-      </optgroup>
-      <optgroup label="Generators">
-        <option value="pwgen">Password Generator</option>
-        <option value="uuid">UUID Generator</option>
-      </optgroup>
-      <optgroup label="Legal &amp; Info">
-        <option value="privacy">Privacy Policy</option>
-        <option value="terms">Terms of Use</option>
-        <option value="contact">Contact</option>
-        <option value="disclaimer">Disclaimer</option>
-      </optgroup>
-    </select>
   </aside>
 
   <!-- ===================== MAIN CONTENT ===================== -->
   <main class="content" id="main-content" tabindex="-1">
-    <!-- Ethical banner -->
-    <div class="ethical" id="ethicalBanner">
-      <strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;vertical-align:-3px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> Ethical Use:</strong>
-      <span>For authorized security testing and educational purposes only. Misuse of these tools is illegal and unethical.</span>
-      <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-    </div>
 
     <!-- 2. HASH GENERATOR -->
-    <section class="panel" id="panel-hash" role="region" aria-label="Hash Generator">
+    <section class="panel with-faq" id="panel-hash" role="region" aria-label="Hash Generator">
+      <!-- Ethical banner -->
+      <div class="ethical" id="ethicalBanner">
+        <strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> Ethical Use:</strong>
+        <span>For authorized security testing and educational purposes only. Misuse of these tools is illegal and unethical.</span>
+        <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      </div>
       <div class="card">
         <h1>Hash Generator</h1>
-        <p class="desc">Generate MD5, SHA-1, SHA-256, SHA-512 and SHA-3 digests — plus HMAC mode with your own key. MD5 runs on a built-in implementation; the rest use the Web Crypto API.</p>
+        <p class="desc">Generate MD5, SHA-1, SHA-256, SHA-512 and SHA-3 digests — plus HMAC mode with your own key. MD5 and SHA-3 run on built-in pure-JavaScript implementations; SHA-1, SHA-256 and SHA-512 use the Web Crypto API.</p>
 
         <label class="field">
           <span>Input text</span>
@@ -197,28 +240,31 @@
           <input type="text" id="hmacKey" placeholder="Leave empty for plain hashes">
         </label>
 
-        <label class="field">
+        <div class="field">
           <span>Or hash a file (drag &amp; drop / browse)</span>
-          <div id="hashDropZone" class="dropzone" role="button" tabindex="0" aria-label="Drop a file here or click to browse for hashing">
+          <div id="hashDropZone" class="dropzone" role="button" tabindex="0" aria-label="Drop a file here or press Enter to browse for hashing">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <div class="dz-title">Drop a file here or click to browse</div>
-            <div class="field-hint">Max 100 MB — hashed locally, never uploaded.</div>
-            <input type="file" id="hashFileInput" class="file-input-hidden dz-file-input">
+            <div class="field-hint">Max 100 MB — hashed locally, never uploaded. Heavy digests run in a background worker; without worker support, pure-JS SHA-3 is skipped for files over 10 MB.</div>
+            <input type="file" id="hashFileInput" class="file-input-hidden dz-file-input" aria-label="Choose a file to hash" tabindex="-1">
           </div>
-        </label>
+        </div>
 
         <div class="btn-row">
-          <button class="btn primary" id="hashGenBtn">Generate Hashes</button>
-          <button class="btn" id="hashClear">Clear</button>
+          <button type="button" class="btn primary" id="hashGenBtn">Generate Hashes</button>
+          <button type="button" class="btn" id="hashClear">Clear</button>
         </div>
 
         <div id="hashResults" aria-live="polite">
-          <div class="hash-row"><span class="label">MD5</span><span class="val muted" id="h-md5">—</span><button class="btn copy" data-copy="h-md5">Copy</button></div>
-          <div class="hash-row"><span class="label">SHA-1</span><span class="val muted" id="h-sha1">—</span><button class="btn copy" data-copy="h-sha1">Copy</button></div>
-          <div class="hash-row"><span class="label">SHA-256</span><span class="val muted" id="h-sha256">—</span><button class="btn copy" data-copy="h-sha256">Copy</button></div>
-          <div class="hash-row"><span class="label">SHA-512</span><span class="val muted" id="h-sha512">—</span><button class="btn copy" data-copy="h-sha512">Copy</button></div>
-          <div class="hash-row"><span class="label">SHA3-256</span><span class="val muted" id="h-sha3_256">—</span><button class="btn copy" data-copy="h-sha3_256">Copy</button></div>
-          <div class="hash-row"><span class="label">SHA3-512</span><span class="val muted" id="h-sha3_512">—</span><button class="btn copy" data-copy="h-sha3_512">Copy</button></div>
+          <div class="hash-row"><span class="label">MD5</span><span class="val muted" id="h-md5">—</span><button type="button" class="btn copy" data-copy="h-md5">Copy</button></div>
+          <div class="hash-row"><span class="label">SHA-1</span><span class="val muted" id="h-sha1">—</span><button type="button" class="btn copy" data-copy="h-sha1">Copy</button></div>
+          <div class="hash-row"><span class="label">SHA-256</span><span class="val muted" id="h-sha256">—</span><button type="button" class="btn copy" data-copy="h-sha256">Copy</button></div>
+          <div class="hash-row"><span class="label">SHA-512</span><span class="val muted" id="h-sha512">—</span><button type="button" class="btn copy" data-copy="h-sha512">Copy</button></div>
+          <div class="hash-row"><span class="label">SHA3-256</span><span class="val muted" id="h-sha3_256">—</span><button type="button" class="btn copy" data-copy="h-sha3_256">Copy</button></div>
+          <div class="hash-row"><span class="label">SHA3-512</span><span class="val muted" id="h-sha3_512">—</span><button type="button" class="btn copy" data-copy="h-sha3_512">Copy</button></div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="hashLink">Copy Link</button>
         </div>
       </div>
 
@@ -229,8 +275,41 @@
           <label class="field"><span>Hash A</span><input type="text" id="cmpA" placeholder="hash A"></label>
           <label class="field"><span>Hash B</span><input type="text" id="cmpB" placeholder="hash B"></label>
         </div>
-        <button class="btn primary" id="cmpBtn">Compare Hashes</button>
-        <div id="cmpResult" style="margin-top:10px; font-weight:600;" aria-live="polite"></div>
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="cmpBtn">Compare Hashes</button>
+        </div>
+        <div id="cmpResult" aria-live="polite"></div>
+      </div>
+      <div class="card faq-card">
+        <h2>Frequently Asked Questions</h2>
+        <details class="faq">
+          <summary>How do I hash text or a file?</summary>
+          <p>Type text and click Generate Hashes, or drag and drop a file up to 100 MB — one digest per algorithm appears below.</p>
+        </details>
+        <details class="faq">
+          <summary>When do I need HMAC mode?</summary>
+          <p>Enter a key to get keyed digests that prove integrity and authenticity together. SHA-3 is unavailable in HMAC mode.</p>
+        </details>
+        <details class="faq">
+          <summary>Why is SHA-3 unavailable with an HMAC key?</summary>
+          <p>HMAC mode currently covers MD5 and the SHA-2 family only, so the SHA-3 cells report unsupported when a key is entered.</p>
+        </details>
+        <details class="faq">
+          <summary>How do I compare two hashes?</summary>
+          <p>Paste both into the Compare section — comparison is constant-time and case-insensitive.</p>
+        </details>
+        <details class="faq">
+          <summary>Why does text hashing differ from file hashing?</summary>
+          <p>Text input is UTF-8 encoded before hashing, while files are hashed as raw bytes — identical bytes always give identical digests.</p>
+        </details>
+        <details class="faq">
+          <summary>Is MD5 safe to use?</summary>
+          <p>Only for compatibility and integrity checks — MD5 and SHA-1 are broken, so use SHA-256 or stronger for anything security-sensitive.</p>
+        </details>
+        <details class="faq">
+          <summary>Why can SHA-3 be skipped for very large files?</summary>
+          <p>Pure-JavaScript SHA-3 normally runs in a background worker; only when workers are unavailable does the fallback skip files over 10 MB to avoid freezing the tab.</p>
+        </details>
       </div>
     </section>
   </main>
@@ -248,13 +327,13 @@
       <div class="footer-powered">
         Powered by
         <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
           NaaB Tech
         </a>
       </div>
     </div>
     <div class="footer-col">
-      <h4>Tools</h4>
+      <h2>Tools</h2>
       <div class="footer-tools-inline">
         <a href="../encoder/">Encoder / Decoder</a>
         <a href="../hash/">Hash Generator</a>
@@ -271,19 +350,19 @@
       </div>
     </div>
     <div class="footer-col">
-      <h4>Resources</h4>
-      <a href="../privacy/" rel="nofollow">Privacy Policy</a>
-      <a href="../terms/" rel="nofollow">Terms of Use</a>
-      <a href="../contact/" rel="nofollow">Contact</a>
-      <a href="../disclaimer/" rel="nofollow">Disclaimer</a>
+      <h2>Resources</h2>
+      <a href="../privacy/">Privacy Policy</a>
+      <a href="../terms/">Terms of Use</a>
+      <a href="../contact/">Contact</a>
+      <a href="../disclaimer/">Disclaimer</a>
     </div>
     <div class="footer-col">
-      <h4>Connect</h4>
+      <h2>Connect</h2>
       <div class="footer-social">
-        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
-        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
-        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
-        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
       </div>
     </div>
   </div>

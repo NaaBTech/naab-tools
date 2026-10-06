@@ -4,7 +4,8 @@
  * Generates ONLY on explicit button click (no auto-generate on load/change).
  */
 
-import { $, toast, copyText } from '../core/utils.js';
+import { $, toast, copyText, focusResult } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
 
 export function initUuidTool() {
   const uuidGenBtn = $('uuidGenerate');
@@ -16,7 +17,10 @@ export function initUuidTool() {
   }
 
   function generateV4() {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+      throw new Error('Secure random generation is unavailable in this browser');
+    }
+    if (typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID();
     }
     const b = new Uint8Array(16);
@@ -26,11 +30,60 @@ export function initUuidTool() {
     return formatUuidBytes(b);
   }
 
+  // Monotonicity within the same millisecond (RFC 9562 §6.2 Method 2):
+  // increment the 74-bit rand_b on same-ms bursts so rapid batches stay ordered.
+  let lastTs = 0;
+  let lastRand = null;
+
   function generateV7() {
+    if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+      throw new Error('Secure random generation is unavailable in this browser');
+    }
     // 48-bit big-endian Unix timestamp (ms) + version/variant + 74 random bits.
-    const ts = Date.now();
+    const TS_MAX = 0xFFFFFFFFFFFF; // 2^48 - 1
+    let ts = Date.now();
+    if (ts > TS_MAX) ts = TS_MAX;
+    // Clock-regression guard (RFC 9562 §6.2 monotonicity): never go backwards —
+    // if the system clock stepped back, reuse lastTs so ordering is preserved.
+    if (ts < lastTs) ts = lastTs;
+    if (ts > TS_MAX) ts = TS_MAX;
     const rand = new Uint8Array(10);
     crypto.getRandomValues(rand);
+    if (ts === lastTs && lastRand) {
+      // Increment in effective 74-bit space (version/variant bits excluded):
+      // incrementing the raw bytes could wrap a masked nibble (e.g. rand[0]
+      // 0x0F -> 0x10, whose top nibble is discarded on output) and break
+      // ordering. Mask first, then increment, so output order is guaranteed.
+      const eff = Uint8Array.from(lastRand);
+      eff[0] &= 0x0f;
+      eff[2] &= 0x3f;
+      // Increment previous random section by 1 (big-endian) instead of fresh random
+      let carry = 1;
+      for (let i = 9; i >= 0 && carry; i--) {
+        const s = eff[i] + carry;
+        eff[i] = s & 0xff;
+        carry = s > 0xff ? 1 : 0;
+      }
+      if (carry) {
+        // 74-bit counter overflow (needs 2^74 IDs in 1ms — unreachable in practice):
+        // bump the timestamp instead of re-randomizing so monotonicity is preserved.
+        ts = lastTs + 1;
+        if (ts > TS_MAX) {
+          // 48-bit timestamp exhausted — re-randomize to stay valid rather than overflow
+          ts = TS_MAX;
+          crypto.getRandomValues(rand);
+          // Break monotonic chain on true exhaustion (practically unreachable)
+          lastTs = 0;
+          lastRand = null;
+        } else {
+          crypto.getRandomValues(rand);
+        }
+      } else {
+        rand.set(eff);
+      }
+    }
+    lastTs = ts;
+    lastRand = Uint8Array.from(rand);
     const b = new Uint8Array(16);
     const dv = new DataView(b.buffer);
     dv.setUint16(0, Math.floor(ts / 0x100000000));
@@ -42,36 +95,91 @@ export function initUuidTool() {
     return formatUuidBytes(b);
   }
 
-  function generateUUIDs() {
-    const ver = $('uuidVer').value;
-    const count = parseInt($('uuidCount').value, 10) || 1;
+  // Note: monotonicity (same-ms ordering + clock-regression guard) holds
+  // within a single page session only — lastTs/lastRand live in RAM and
+  // reset on reload. Cross-reload ordering is not guaranteed.
+  // skipFocus=true on deep-link auto-run so page load never steals focus
+  function generateUUIDs(skipFocus = false) {
+    const verEl = $('uuidVer');
+    const countEl = $('uuidCount');
+    const out = $('uuidOutput');
+    if (!verEl || !countEl || !out) {
+      toast('Tool failed to initialize — please reload the page');
+      return;
+    }
+    const rawVer = verEl.value;
+    const ver = rawVer === 'v7' ? 'v7' : (rawVer === 'v4' ? 'v4' : null);
+    if (!ver) {
+      toast('Unknown UUID version selected');
+      return;
+    }
+    const count = parseInt(countEl.value, 10) || 1;
     const clamped = Math.min(Math.max(count, 1), 100);
     const results = [];
 
-    for (let i = 0; i < clamped; i++) {
-      results.push(ver === 'v7' ? generateV7() : generateV4());
+    try {
+      for (let i = 0; i < clamped; i++) {
+        results.push(ver === 'v7' ? generateV7() : generateV4());
+      }
+    } catch (e) {
+      toast(e && e.message ? e.message : 'Generation failed');
+      return;
     }
 
-    const out = $('uuidOutput');
     out.textContent = results.join('\n');
     out.classList.remove('empty');
+    // Deep-link: share SETTINGS only — random outputs are never in the URL
+    writeHashParams({ ver, count: clamped });
+    if (!skipFocus) focusResult(out);
     toast(`${clamped} UUID${clamped > 1 ? 's' : ''} (${ver.toUpperCase()}) generated`);
   }
 
-  uuidGenBtn.addEventListener('click', generateUUIDs);
+  uuidGenBtn.addEventListener('click', () => generateUUIDs());
 
   // NOTE: intentionally no change-listener on version/count and no initial
-  // generateUUIDs() call — output appears only after clicking Generate.
+  // generateUUIDs() call — output appears only after clicking Generate,
+  // except when opened via a shared deep link (#ver=..&count=..).
 
   if ($('uuidCopy')) {
     $('uuidCopy').addEventListener('click', async () => {
       const v = $('uuidOutput').textContent;
       if (!v || $('uuidOutput').classList.contains('empty')) {
-        toast('Nothing to copy — click Generate first');
+        toast('Nothing to copy — click Generate UUIDs first');
         return;
       }
       const ok = await copyText(v);
       toast(ok ? 'UUIDs copied!' : 'Copy failed');
     });
+  }
+
+  if ($('uuidLink')) {
+    $('uuidLink').addEventListener('click', async () => {
+      // Clamp like generateUUIDs so the shared link is always valid
+      const n = parseInt($('uuidCount').value, 10);
+      const clamped = Number.isFinite(n) ? String(Math.min(Math.max(n, 1), 100)) : '1';
+      writeHashParams({ ver: $('uuidVer').value, count: clamped });
+      await copyShareLink();
+    });
+  }
+
+  // Deep-link restore: settings only, then generate fresh.
+  // Generates ONLY when at least one param was actually applied —
+  // unknown values leave the form untouched and generate nothing.
+  try {
+    const hp = readHashParams();
+    let applied = 0;
+    if (hp.ver === 'v7' || hp.ver === 'v4') {
+      $('uuidVer').value = hp.ver;
+      $('uuidVer').dispatchEvent(new Event('change', { bubbles: true }));
+      applied++;
+    }
+    const n = parseInt(hp.count, 10);
+    if (Number.isFinite(n)) {
+      $('uuidCount').value = String(Math.min(Math.max(n, 1), 100));
+      applied++;
+    }
+    if (applied > 0) generateUUIDs(true);
+  } catch {
+    // Ignore malformed deep links
   }
 }

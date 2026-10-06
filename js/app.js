@@ -1,46 +1,96 @@
 /**
  * NaaB Tools — Main Application Coordinator (ES Module)
  * Orchestrates theme, search, navigation, and tool initializations across pages.
+ *
+ * Tools load LAZILY: each page only downloads/parses the one tool module it
+ * actually needs (detected via a sentinel element id). Core systems always load.
  */
 
 import { initTheme } from './core/theme.js';
 import { initSearch } from './core/search.js';
 import { initNavigation } from './core/navigation.js';
+import { toast } from './core/utils.js';
 
-import { initEncoderTool } from './tools/encoder.js';
-import { initHashTool } from './tools/hash.js';
-import { initAesTool } from './tools/aes.js';
-import { initRevshellTool } from './tools/revshell.js';
-import { initDorkTool } from './tools/dork.js';
-import { initJwtTool } from './tools/jwt.js';
-import { initIpdnsTool } from './tools/ipdns.js';
-import { initCidrTool } from './tools/cidr.js';
-import { initJsonTool } from './tools/json.js';
-import { initTsTool } from './tools/ts.js';
-import { initPwgenTool } from './tools/pwgen.js';
-import { initUuidTool } from './tools/uuid.js';
-import { initContactTool } from './tools/contact.js';
+// [sentinel element id, module path (relative to this file), exported init fn]
+const TOOL_ROUTES = [
+  ['encInput', './tools/encoder.js', 'initEncoderTool'],
+  ['hashGenBtn', './tools/hash.js', 'initHashTool'],
+  ['aesGo', './tools/aes.js', 'initAesTool'],
+  ['rsGen', './tools/revshell.js', 'initRevshellTool'],
+  ['dorkSearchBtn', './tools/dork.js', 'initDorkTool'],
+  ['jwtDecodeBtn', './tools/jwt.js', 'initJwtTool'],
+  ['lookupBtn', './tools/ipdns.js', 'initIpdnsTool'],
+  ['cidrCalc', './tools/cidr.js', 'initCidrTool'],
+  ['jsonParse', './tools/json.js', 'initJsonTool'],
+  ['tsNowBtn', './tools/ts.js', 'initTsTool'],
+  ['pwGenerate', './tools/pwgen.js', 'initPwgenTool'],
+  ['uuidGenerate', './tools/uuid.js', 'initUuidTool'],
+  ['contactForm', './tools/contact.js', 'initContactTool'],
+];
+
+function safeInit(fn, name) {
+  try {
+    fn();
+  } catch (err) {
+    console.error(`[NaaB] ${name} init failed:`, err);
+  }
+}
+
+function showToolLoadError(toolName) {
+  try {
+    const map = {
+      encInput: 'encOutput', hashGenBtn: 'hashResults', aesGo: 'aesStatus',
+      rsGen: 'rsOutput', dorkSearchBtn: 'dorkPreview', jwtDecodeBtn: 'jwtStatus',
+      lookupBtn: 'lookupStatus', cidrCalc: 'cidrStatus', jsonParse: 'jsonStatus',
+      tsNowBtn: 'tsUtc', pwGenerate: 'pwOutput', uuidGenerate: 'uuidOutput',
+      contactForm: 'contactStatus',
+    };
+    const targetId = map[toolName];
+    const el = targetId && document.getElementById(targetId);
+    if (el) {
+      el.textContent = 'Failed to load this tool (network error). Please reload the page.';
+      el.classList.add('empty');
+    } else {
+      toast('Tool failed to load — please reload the page.');
+    }
+  } catch { /* best-effort */ }
+}
+
+async function initTools() {
+  const jobs = [];
+  for (const [sentinel, path, fnName] of TOOL_ROUTES) {
+    if (!document.getElementById(sentinel)) continue;
+    jobs.push(
+      import(path).then(
+        (mod) => {
+          if (typeof mod[fnName] !== 'function') {
+            console.error(`[NaaB] ${fnName} missing in ${path}`);
+            showToolLoadError(sentinel);
+            return;
+          }
+          safeInit(mod[fnName], fnName);
+        },
+        (err) => {
+          console.error(`[NaaB] failed to load ${path}:`, err);
+          showToolLoadError(sentinel);
+        }
+      )
+    );
+  }
+  await Promise.allSettled(jobs);
+}
 
 function bootstrap() {
-  // Initialize Core Systems
-  initTheme();
-  initSearch();
-  initNavigation();
+  if (window.__naab_bootstrapped) return;
+  window.__naab_bootstrapped = true;
 
-  // Initialize Tools (each tool self-guards against missing DOM elements)
-  initEncoderTool();
-  initHashTool();
-  initAesTool();
-  initRevshellTool();
-  initDorkTool();
-  initJwtTool();
-  initIpdnsTool();
-  initCidrTool();
-  initJsonTool();
-  initTsTool();
-  initPwgenTool();
-  initUuidTool();
-  initContactTool();
+  // Initialize Core Systems (each guarded so one failure cannot break the rest)
+  safeInit(initTheme, 'theme');
+  safeInit(initSearch, 'search');
+  safeInit(initNavigation, 'navigation');
+
+  // Initialize only the tool(s) present on this page (async, non-blocking)
+  initTools().catch((err) => console.error('[NaaB] tool init failed:', err));
 }
 
 if (document.readyState === 'loading') {

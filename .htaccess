@@ -1,13 +1,25 @@
 # NaaB Tools — Apache / DirectAdmin Production Configuration
+# NOTE: this file assumes the site is served from the domain root (/).
+# For a subfolder install (e.g. example.com/tools/):
+#   ErrorDocument /tools/404.html
+#   RewriteBase /tools/
 
 # Custom Error Documents
 ErrorDocument 404 /404.html
-ErrorDocument 403 /404.html
 
 # Enable Rewrite Engine
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+  # Canonicalize /xxx/index.html -> /xxx/ (avoid duplicate content)
+  RewriteCond %{THE_REQUEST} /index\.html[\s?] [NC]
+  RewriteRule ^(.*)index\.html$ /$1 [R=301,L]
+  # Enforce trailing slash for directories (portable: relative target keeps
+  # subfolder installs like example.com/tools/ working)
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^(.*[^/])$ $1/ [R=301,L]
+  # Well-known URI (RFC 9116): /security.txt -> /.well-known/security.txt (internal rewrite, no extra round-trip)
+  RewriteRule ^security\.txt$ .well-known/security.txt [L]
 </IfModule>
 
 # Security Headers
@@ -21,33 +33,73 @@ ErrorDocument 403 /404.html
   # Strict Referrer policy
   Header always set Referrer-Policy "no-referrer"
   
-  # Restrict browser features
-  Header always set Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=()"
+  # Restrict browser features (removed deprecated interest-cohort; use browsing-topics)
+  Header always set Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=(), fullscreen=(), browsing-topics=()"
+
+  # Block Adobe/Flash cross-domain policy abuse
+  Header always set X-Permitted-Cross-Domain-Policies "none"
+
+  # Isolate browsing context (defense-in-depth for a static site with no
+  # popups/embeds; safe because tools never use window.opener or SharedArrayBuffer)
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Origin-Agent-Cluster "?1"
+
+  # Hide server tech fingerprints (PHP/app headers; Apache version itself
+  # is minimized via ServerTokens Prod / ServerSignature Off below)
+  Header always unset X-Powered-By
   
   # Content Security Policy (Server-level enforcement with frame-ancestors)
-  Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://ip-api.com https://ipinfo.io https://ipapi.co https://dns.google https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
+  # worker-src explicit for the hash Web Worker; connect-src covers DoH/IP APIs.
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://dns.quad9.net https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
 </IfModule>
 
-# Correct MIME Types
+# Correct MIME Types (modern text/javascript per RFC 9239)
 <IfModule mod_mime.c>
-  AddType application/javascript js mjs
+  AddType text/javascript js mjs
   AddType image/svg+xml svg svgz
   AddType application/json json
+  AddType application/manifest+json webmanifest
   AddType text/css css
+  <Files "security.txt">
+    ForceType text/plain
+    AddCharset UTF-8 .txt
+  </Files>
 </IfModule>
 
-# Gzip / Brotli Compression
+# Gzip Compression (mod_deflate; enable mod_brotli separately if available)
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/javascript application/json image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json application/manifest+json application/xml image/svg+xml
+</IfModule>
+<IfModule mod_brotli.c>
+  AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/xml text/css text/javascript application/javascript application/json application/manifest+json application/xml image/svg+xml
 </IfModule>
 
-# Browser Caching
+# Browser Caching — short TTL for versioned entry points so deploys propagate fast.
+# Bust with ?v= query strings on css/js when shipping breaking changes.
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType image/svg+xml "access plus 1 month"
-  ExpiresByType text/css "access plus 1 week"
-  ExpiresByType application/javascript "access plus 1 week"
+  ExpiresByType image/png "access plus 1 month"
+  ExpiresByType text/css "access plus 1 day"
+  ExpiresByType text/javascript "access plus 1 day"
+  ExpiresByType application/javascript "access plus 1 day"
+  ExpiresByType application/manifest+json "access plus 1 week"
+  ExpiresByType application/json "access plus 1 week"
+  ExpiresByType application/xml "access plus 1 week"
+  ExpiresByType text/xml "access plus 1 week"
   ExpiresByType text/html "access plus 0 seconds"
+</IfModule>
+<IfModule mod_headers.c>
+  # Modern Cache-Control complements Expires (HTTP/1.0)
+  <FilesMatch "\.(css|js|mjs)$">
+    Header always set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+  <FilesMatch "\.(png|svg|svgz)$">
+    Header always set Cache-Control "public, max-age=2592000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.(html)$">
+    Header always set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
 </IfModule>
 
 # Force UTF-8 encoding for all text assets (prevents mojibake like â€")
@@ -55,18 +107,37 @@ AddDefaultCharset UTF-8
 
 # Hide Apache version/footer on error pages
 ServerSignature Off
+ServerTokens Prod
 
-# Enforce HTTPS (site is HTTPS-only; no includeSubDomains to avoid affecting sibling hosts)
+# HSTS only (no redirect here — terminate TLS at the host/CDN).
+# No includeSubDomains by design to avoid affecting sibling hosts.
+# Optional apex canonicalization (uncomment on DirectAdmin without CDN):
+# <IfModule mod_rewrite.c>
+#   RewriteCond %{HTTPS} off [OR]
+#   RewriteCond %{HTTP_HOST} ^www\. [NC]
+#   RewriteRule ^ https://naabtools.ir%{REQUEST_URI} [R=301,L,NE]
+# </IfModule>
 <IfModule mod_headers.c>
   Header always set Strict-Transport-Security "max-age=31536000"
 </IfModule>
 
-# Never index staging/reference copies if they ever get uploaded
+# Keep the error page out of search indexes if ever requested directly
 <IfModule mod_headers.c>
-  <If "%{REQUEST_URI} =~ m#^/archive/#">
-    Header set X-Robots-Tag "noindex, nofollow"
+  <If "%{REQUEST_URI} =~ m#(^|/)404\.html$#">
+    Header always set X-Robots-Tag "noindex, follow"
   </If>
 </IfModule>
 
 # Disable Directory Browsing
 Options -Indexes
+
+# Block dotfile probing (.git, .htaccess) while keeping .well-known public (RFC 9116)
+<FilesMatch "^\.ht">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 /\.git
+# Block common secret/backup files that should never deploy, without
+# affecting legitimate tool routes
+RedirectMatch 404 /\.env(\.|$)
+RedirectMatch 404 /\.DS_Store$
+RedirectMatch 404 /(\.bak|~|\.swp)$

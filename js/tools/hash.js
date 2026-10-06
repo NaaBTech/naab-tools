@@ -3,7 +3,8 @@
  * Supports MD5, SHA-1, SHA-256, SHA-512, HMAC, and NIST-compliant pure-JS SHA-3 (SHA3-256 / SHA3-512) fallback.
  */
 
-import { $, toast, copyText, clearChildren, makeBadge, makeMuted, strToUtf8BinStr } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, strToUtf8BinStr } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 // ---- MD5 Implementation ----
 function md5SafeAdd(x, y) {
@@ -46,6 +47,7 @@ function md5Core(x, len) {
 }
 function md5Rstr2binl(input) {
   const output = [];
+  if (input.length === 0) return output;
   output[(input.length >> 2) - 1] = undefined;
   for (let i = 0; i < output.length; i += 1) output[i] = 0;
   const length8 = input.length * 8;
@@ -66,19 +68,28 @@ function md5Rstr2hex(input) {
   }
   return output;
 }
-function md5(str) {
+export function md5(str) {
   const utf8 = strToUtf8BinStr(str);
   return md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(utf8), utf8.length * 8)));
 }
-function hmacMd5(key, data) {
+export function md5RawBytes(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 65536) {
+    const end = Math.min(i + 65536, bytes.length);
+    for (let j = i; j < end; j++) bin += String.fromCharCode(bytes[j]);
+  }
+  return md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(bin), bytes.length * 8)));
+}
+export function hmacMd5(key, data) {
   const keyUtf8 = strToUtf8BinStr(key);
   const dataUtf8 = strToUtf8BinStr(data);
   let bkey = md5Rstr2binl(keyUtf8);
   if (bkey.length > 16) bkey = md5Core(bkey, keyUtf8.length * 8);
   const ipad = [], opad = [];
   for (let i = 0; i < 16; i++) {
-    ipad[i] = bkey[i] ^ 0x36363636;
-    opad[i] = bkey[i] ^ 0x5c5c5c5c;
+    const k = bkey[i] || 0;
+    ipad[i] = k ^ 0x36363636;
+    opad[i] = k ^ 0x5c5c5c5c;
   }
   const inner = md5Core(ipad.concat(md5Rstr2binl(dataUtf8)), 512 + dataUtf8.length * 8);
   const outer = md5Core(opad.concat(inner), 512 + 128);
@@ -87,6 +98,9 @@ function hmacMd5(key, data) {
 
 // ---- NIST-Compliant Pure-JS SHA-3 (FIPS 202 Keccak-f[1600]) ----
 export function sha3_pure(bits, dataBytes) {
+  if (bits !== 256 && bits !== 512) {
+    throw new Error('Unsupported SHA-3 output size (only 256 and 512 are supported)');
+  }
   const rate = (1600 - bits * 2) / 8;
   const state = new BigUint64Array(25);
 
@@ -189,13 +203,21 @@ export function initHashTool() {
   const hashGenBtn = $('hashGenBtn');
   if (!hashGenBtn) return;
 
+  function requireSubtle() {
+    if (typeof crypto === 'undefined' || !crypto.subtle) {
+      throw new Error('Web Crypto is unavailable — use HTTPS or localhost (secure context) to compute SHA-1/SHA-256/SHA-512/HMAC.');
+    }
+  }
+
   async function sha(algo, data) {
+    requireSubtle();
     const buf = new TextEncoder().encode(data);
     const hash = await crypto.subtle.digest(algo, buf);
     return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
   async function hmac(algo, key, data) {
+    requireSubtle();
     const enc = new TextEncoder();
     const keyObj = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: algo }, false, ['sign']);
     const sig = await crypto.subtle.sign('HMAC', keyObj, enc.encode(data));
@@ -212,58 +234,83 @@ export function initHashTool() {
   };
   const shaAlgos = { 'h-sha1': 'SHA-1', 'h-sha256': 'SHA-256', 'h-sha512': 'SHA-512' };
 
-  async function generateHashes() {
-    const input = $('hashInput').value;
-    if (!input) {
-      toast('Enter text to hash, then click Generate');
+  // skipFocus=true on deep-link auto-run so page load never steals focus
+  async function generateHashes(skipFocus = false) {
+    const hashInputEl = $('hashInput');
+    const hmacKeyEl = $('hmacKey');
+    const hashResultsEl = $('hashResults');
+    if (!hashInputEl || !hmacKeyEl || !hashResultsEl) {
+      toast('Tool failed to initialize — please reload the page');
       return;
     }
+    const input = hashInputEl.value;
+    if (!input) {
+      toast('Enter text to hash, then click Generate Hashes');
+      return;
+    }
+    // Guard live text hashing against multi-MB pastes freezing the tab on pure-JS SHA-3
+    const inputBytes = new TextEncoder().encode(input);
+    const skipSha3 = inputBytes.length > 1024 * 1024;
     hashGenBtn.disabled = true;
-    const key = $('hmacKey').value;
+    const key = hmacKeyEl.value;
     const isHmac = key.length > 0;
 
     for (const id in hashIds) {
-      $(id).textContent = 'computing...';
-      $(id).classList.add('muted');
+      const el = $(id);
+      if (el) { el.textContent = 'computing...'; el.classList.add('muted'); }
     }
 
     try {
+      const setHash = (id, text, muted) => {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = text;
+        el.classList.toggle('muted', !!muted);
+      };
       if (isHmac) {
-        $('h-md5').textContent = hmacMd5(key, input);
-        $('h-md5').classList.remove('muted');
+        setHash('h-md5', hmacMd5(key, input), false);
         for (const id in shaAlgos) {
           const v = await hmac(shaAlgos[id], key, input);
-          $(id).textContent = v;
-          $(id).classList.remove('muted');
+          setHash(id, v, false);
         }
-        $('h-sha3_256').textContent = 'Unsupported in HMAC mode';
-        $('h-sha3_256').classList.add('muted');
-        $('h-sha3_512').textContent = 'Unsupported in HMAC mode';
-        $('h-sha3_512').classList.add('muted');
+        // HMAC-SHA3 is intentionally not implemented (no standard test vectors
+        // in this tool) — decode still works, verification stays SHA-2/MD5 only.
+        setHash('h-sha3_256', 'Unsupported in HMAC mode (HMAC-SHA3 not implemented)', true);
+        setHash('h-sha3_512', 'Unsupported in HMAC mode (HMAC-SHA3 not implemented)', true);
       } else {
-        $('h-md5').textContent = md5(input);
-        $('h-md5').classList.remove('muted');
+        setHash('h-md5', md5(input), false);
         for (const id in shaAlgos) {
           const v = await sha(shaAlgos[id], input);
-          $(id).textContent = v;
-          $(id).classList.remove('muted');
+          setHash(id, v, false);
         }
-        // SHA-3 with pure-JS fallback
-        const bytes = new TextEncoder().encode(input);
-        $('h-sha3_256').textContent = sha3_pure(256, bytes);
-        $('h-sha3_256').classList.remove('muted');
-        $('h-sha3_512').textContent = sha3_pure(512, bytes);
-        $('h-sha3_512').classList.remove('muted');
+        // SHA-3 with pure-JS fallback (skipped for huge inputs to avoid freezing the tab)
+        if (skipSha3) {
+          setHash('h-sha3_256', 'Skipped for inputs > 1 MB (pure-JS SHA-3 would freeze the tab)', true);
+          setHash('h-sha3_512', 'Skipped for inputs > 1 MB (pure-JS SHA-3 would freeze the tab)', true);
+        } else {
+          const bytes = inputBytes;
+          setHash('h-sha3_256', sha3_pure(256, bytes), false);
+          setHash('h-sha3_512', sha3_pure(512, bytes), false);
+        }
       }
+      // NOTE: no automatic URL sync here — input text may itself be a secret
+      // (e.g. hashing a password). Sharing is explicit via the Copy Link button.
+      if (!skipFocus) focusResult(hashResultsEl);
       toast('Hashes generated');
     } catch (e) {
+      // Never leave stale "computing..." rows behind (e.g. WebCrypto
+      // unavailable outside a secure context) — reset to placeholders.
+      for (const id in hashIds) {
+        const el = $(id);
+        if (el) { el.textContent = '—'; el.classList.add('muted'); }
+      }
       toast('Hash error: ' + e.message);
     } finally {
       hashGenBtn.disabled = false;
     }
   }
 
-  hashGenBtn.addEventListener('click', generateHashes);
+  hashGenBtn.addEventListener('click', () => generateHashes());
 
   if ($('hashClear')) {
     $('hashClear').addEventListener('click', () => {
@@ -273,6 +320,18 @@ export function initHashTool() {
       });
       $('hashInput').value = '';
       $('hmacKey').value = '';
+      clearHashParams();
+    });
+  }
+
+  if ($('hashLink')) {
+    $('hashLink').addEventListener('click', async () => {
+      const v = $('hashInput').value;
+      const key = $('hmacKey').value;
+      if (!v) { toast('Nothing to share yet'); return; }
+      if (v.length <= 2000 && !key) writeHashParams({ input: v });
+      else clearHashParams(); // never share HMAC keys or mega-inputs via URL
+      await copyShareLink();
     });
   }
 
@@ -280,44 +339,111 @@ export function initHashTool() {
   const hashDropZone = $('hashDropZone');
   const hashFileInput = $('hashFileInput');
 
+  // Heavy pure-JS digests (MD5 + SHA-3) run in a Web Worker so the tab stays
+  // responsive. The buffer is transferred (zero-copy). Resolves to hex strings.
+  function hashInWorker(buffer, timeoutMs = 120000) {
+    return new Promise((resolve, reject) => {
+      let worker = null;
+      let settled = false;
+      let timer = null;
+      try {
+        worker = new Worker(new URL('../workers/hash-worker.js', import.meta.url), { type: 'module' });
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const cleanup = () => {
+        if (timer) { clearTimeout(timer); timer = null; }
+        try { worker.terminate(); } catch { /* ignore */ }
+      };
+      const done = (fn, arg) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn(arg);
+      };
+      timer = setTimeout(() => done(reject, new Error('hash worker timed out — file may be too large for pure-JS SHA-3')), timeoutMs);
+      worker.onerror = (e) => { done(reject, new Error((e && e.message) || 'hash worker failed')); };
+      worker.onmessage = (e) => {
+        const d = (e && e.data) || {};
+        if (d.ok) done(resolve, d);
+        else done(reject, new Error(d.error || 'hash worker failed'));
+      };
+      try {
+        worker.postMessage({ id: 1, buffer }, [buffer]);
+      } catch (err) {
+        done(reject, err);
+      }
+    });
+  }
+
   async function hashFile(file) {
     if (file.size > 100 * 1024 * 1024) {
       toast('File too large (max 100 MB)');
       return;
     }
-    $('hashInput').value = '';
-    $('hmacKey').value = '';
+    if (hashGenBtn) hashGenBtn.disabled = true;
+    const hi = $('hashInput');
+    const hk = $('hmacKey');
+    if (hi) hi.value = '';
+    if (hk) hk.value = '';
+    clearHashParams();
     for (const id in hashIds) {
-      $(id).textContent = 'computing...';
-      $(id).classList.add('muted');
+      const el = $(id);
+      if (el) { el.textContent = 'computing...'; el.classList.add('muted'); }
     }
     try {
       const buf = await file.arrayBuffer();
+      requireSubtle();
       for (const id in shaAlgos) {
         const h = await crypto.subtle.digest(shaAlgos[id], buf);
-        $(id).textContent = Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
-        $(id).classList.remove('muted');
+        const el = $(id);
+        if (el) {
+          el.textContent = Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+          el.classList.remove('muted');
+        }
       }
-      const bytes = new Uint8Array(buf);
-      $('h-sha3_256').textContent = sha3_pure(256, bytes);
-      $('h-sha3_256').classList.remove('muted');
-      $('h-sha3_512').textContent = sha3_pure(512, bytes);
-      $('h-sha3_512').classList.remove('muted');
-
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 65536) {
-        const end = Math.min(i + 65536, bytes.length);
-        for (let j = i; j < end; j++) bin += String.fromCharCode(bytes[j]);
+      // Transfer the buffer to the worker (zero-copy, no pre-copy).
+      // On worker failure the buffer is detached, so re-read the file
+      // for the main-thread fallback instead of holding 2x memory upfront.
+      const setBg = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+      const setDone = (id, t) => { const el = $(id); if (el) { el.textContent = t; el.classList.remove('muted'); } };
+      try {
+        setBg('h-md5', 'computing in background...');
+        setBg('h-sha3_256', 'computing in background...');
+        setBg('h-sha3_512', 'computing in background...');
+        // Pure-JS SHA-3 runs at a few MB/s — scale the worker timeout with file size
+        // but cap it so a hung worker can never block for hours.
+        const mb = buf.byteLength / (1024 * 1024);
+        const scaledTimeout = Math.min(600000, 120000 + mb * 15000);
+        const res = await hashInWorker(buf, scaledTimeout);
+        setDone('h-md5', res.md5);
+        setDone('h-sha3_256', res.sha3_256);
+        setDone('h-sha3_512', res.sha3_512);
+      } catch {
+        // Worker unavailable — fall back to the main thread. Pure-JS SHA-3
+        // runs at a few MB/s, so it is skipped for large files to avoid
+        // freezing the tab for tens of seconds.
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (bytes.length > 10 * 1024 * 1024) {
+          setBg('h-sha3_256', 'Skipped for files > 10 MB (pure-JS SHA-3 would freeze the tab)');
+          setBg('h-sha3_512', 'Skipped for files > 10 MB (pure-JS SHA-3 would freeze the tab)');
+        } else {
+          setDone('h-sha3_256', sha3_pure(256, bytes));
+          setDone('h-sha3_512', sha3_pure(512, bytes));
+        }
+        setDone('h-md5', md5RawBytes(bytes));
       }
-      $('h-md5').textContent = md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(bin), bytes.length * 8)));
-      $('h-md5').classList.remove('muted');
+      focusResult($('hashResults'));
       toast('File hashed: ' + file.name);
     } catch (e) {
       toast('File hash error: ' + e.message);
       for (const id in hashIds) {
-        $(id).textContent = '—';
-        $(id).classList.add('muted');
+        const el = $(id);
+        if (el) { el.textContent = '—'; el.classList.add('muted'); }
       }
+    } finally {
+      if (hashGenBtn) hashGenBtn.disabled = false;
     }
   }
 
@@ -344,12 +470,12 @@ export function initHashTool() {
     });
   }
 
-  // Copy buttons
+  // Copy buttons (ignore placeholder + in-progress states)
   document.querySelectorAll('.hash-row .copy').forEach(b => {
     b.addEventListener('click', async () => {
       const val = $(b.dataset.copy).textContent;
-      if (!val || val === '—') {
-        toast('Nothing to copy');
+      if (!val || val === '—' || /^computing/i.test(val) || /unsupported/i.test(val) || /skipped/i.test(val)) {
+        toast('Nothing to copy yet — click Generate Hashes first');
         return;
       }
       const ok = await copyText(val);
@@ -357,7 +483,7 @@ export function initHashTool() {
     });
   });
 
-  // Compare hashes
+  // Compare hashes (constant-time to avoid early-exit timing signal)
   if ($('cmpBtn')) {
     $('cmpBtn').addEventListener('click', () => {
       const a = $('cmpA').value.trim().toLowerCase();
@@ -368,7 +494,12 @@ export function initHashTool() {
         r.appendChild(makeMuted('Enter both hashes to compare.'));
         return;
       }
-      if (a === b) {
+      let diff = a.length ^ b.length;
+      const n = Math.max(a.length, b.length);
+      for (let i = 0; i < n; i++) {
+        diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+      }
+      if (diff === 0) {
         r.appendChild(makeBadge('ok', 'MATCH'));
         r.appendChild(document.createTextNode(' The two hashes are identical.'));
       } else {
@@ -376,5 +507,16 @@ export function initHashTool() {
         r.appendChild(document.createTextNode(' The hashes differ.'));
       }
     });
+  }
+
+  // Deep-link restore: #input=... (plain text only, auto-generates)
+  try {
+    const hp = readHashParams();
+    if (hp.input) {
+      $('hashInput').value = String(hp.input).slice(0, 2000);
+      generateHashes(true);
+    }
+  } catch {
+    // Ignore malformed deep links
   }
 }

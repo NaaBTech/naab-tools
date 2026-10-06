@@ -1,8 +1,147 @@
 /**
  * NaaB Tools — Encoder / Decoder Tool Module
+ * Pure codecs live at module scope (exported for tests); DOM wiring stays inside init.
  */
 
-import { $, escapeHtml, toast, copyText, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
+
+export function encHtmlUnescape(s) {
+  const namedEntities = {
+    '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'",
+    '&amp;': '&', '&nbsp;': ' ', '&copy;': '©', '&reg;': '®', '&trade;': '™',
+    '&euro;': '€', '&pound;': '£', '&yen;': '¥', '&cent;': '¢',
+    '&ndash;': '–', '&mdash;': '—', '&hellip;': '…', '&laquo;': '«', '&raquo;': '»',
+    '&middot;': '·', '&bull;': '•', '&ldquo;': '“', '&rdquo;': '”',
+    '&lsquo;': '‘', '&rsquo;': '’', '&sect;': '§', '&deg;': '°',
+    '&plusmn;': '±', '&times;': '×', '&divide;': '÷', '&alpha;': 'α',
+    '&beta;': 'β',
+  };
+
+  return s.replace(/&(#[Xx][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
+    if (namedEntities[match]) return namedEntities[match];
+    const isValidCodePoint = (code) =>
+      Number.isInteger(code) && code > 0 && code <= 0x10FFFF &&
+      !(code >= 0xD800 && code <= 0xDFFF);
+    if (entity.startsWith('#x') || entity.startsWith('#X')) {
+      const code = parseInt(entity.slice(2), 16);
+      if (!isNaN(code) && isValidCodePoint(code)) {
+        try { return String.fromCodePoint(code); } catch { return match; }
+      }
+    } else if (entity.startsWith('#')) {
+      const code = parseInt(entity.slice(1), 10);
+      if (!isNaN(code) && isValidCodePoint(code)) {
+        try { return String.fromCodePoint(code); } catch { return match; }
+      }
+    }
+    return match;
+  });
+}
+
+export function hexEncode(s) {
+  const bytes = new TextEncoder().encode(s);
+  const CHUNK_SIZE = 8192;
+  let res = '';
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, bytes.length);
+    let chunk = '';
+    for (let j = i; j < end; j++) {
+      chunk += bytes[j].toString(16).padStart(2, '0');
+    }
+    res += chunk;
+  }
+  return res;
+}
+
+export function hexDecode(s) {
+  const clean = s.replace(/\s+/g, '');
+  if (!clean) return '';
+  if (clean.length % 2 !== 0) throw new Error('Hex string has odd length');
+  if (!/^[0-9a-fA-F]*$/.test(clean)) throw new Error('Invalid hex characters');
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < clean.length; i += 2) {
+    bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16);
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+export function rot13(s) {
+  return s.replace(/[a-zA-Z]/g, c => {
+    const base = c <= 'Z' ? 65 : 97;
+    return String.fromCharCode((c.charCodeAt(0) - base + 13) % 26 + base);
+  });
+}
+
+export function baseNEncode(s, radix) {
+  const bytes = new TextEncoder().encode(s);
+  const padLen = radix === 2 ? 8 : (radix === 8 ? 3 : 0);
+  return Array.from(bytes).map(b => {
+    const val = b.toString(radix);
+    return padLen ? val.padStart(padLen, '0') : val;
+  }).join(' ');
+}
+
+export function baseNDecode(s, radix) {
+  const raw = s.trim();
+  if (!raw) return '';
+
+  let tokens = [];
+  if (/\s+/.test(raw)) {
+    tokens = raw.split(/\s+/).filter(Boolean);
+  } else if (radix === 2 && raw.length % 8 === 0 && /^[01]+$/.test(raw)) {
+    // Contiguous binary (e.g. "01000001...") — only defined for base-2.
+    tokens = raw.match(/.{8}/g) || [];
+  } else if (radix === 8 && /^[0-7]+$/.test(raw) && raw.length % 3 === 0) {
+    // Contiguous octal triplets (e.g. "101102") — each byte is exactly 3 oct digits.
+    tokens = raw.match(/.{3}/g) || [];
+  } else {
+    // Octal/decimal REQUIRE whitespace separation (a bare "72101" is ambiguous).
+    if (radix !== 2) throw new Error(`Base-${radix} input must be space-separated bytes (e.g. "72 101")`);
+    // Bare binary must be whole bytes — a truncated "101" is rejected, not silently decoded as 5
+    if (/^[01]+$/.test(raw) && raw.length % 8 !== 0) {
+      throw new Error('Binary input length must be a multiple of 8 bits (e.g. "01000001") or space-separated bytes');
+    }
+    tokens = [raw];
+  }
+
+  const validRegex = radix === 2 ? /^[01]+$/ : (radix === 8 ? /^[0-7]+$/ : /^\d+$/);
+  const bytes = new Uint8Array(tokens.length);
+  // For space-separated input, enforce sensible grouping per radix:
+  // binary bytes must be whole 8-bit groups ("01000001"), octal/decimal
+  // bytes may be 1-3 digits ("7 10 377" / "72 101"). This rejects truncated
+  // bare "101" without rejecting valid short tokens like octal "7".
+  if (/\s+/.test(raw)) {
+    if (radix === 2) {
+      for (const tok of tokens) {
+        if (tok.length !== 8) {
+          throw new Error(`Base-2 space-separated bytes must each be 8 bits (got "${tok}")`);
+        }
+      }
+    } else if (radix === 8 || radix === 10) {
+      for (const tok of tokens) {
+        if (tok.length < 1 || tok.length > 3) {
+          throw new Error(`Base-${radix} space-separated bytes must each be 1-3 digits (got "${tok}")`);
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!validRegex.test(tok)) {
+      throw new Error(`Invalid base-${radix} token: "${tok}"`);
+    }
+    const val = parseInt(tok, radix);
+    if (val > 255) {
+      throw new Error(`Byte value out of range (0-255): "${tok}"`);
+    }
+    bytes[i] = val;
+  }
+
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+export const ENC_FORMATS = ['b64', 'b64url', 'url', 'hex', 'html', 'rot13', 'bin', 'oct', 'dec'];
 
 export function initEncoderTool() {
   const encInput = $('encInput');
@@ -13,104 +152,6 @@ export function initEncoderTool() {
   let encLiveMode = false;
   let encLastOp = null;
   let encLastDir = 'enc';
-
-  function encHtmlUnescape(s) {
-    const namedEntities = {
-      '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'",
-      '&amp;': '&', '&nbsp;': ' ', '&copy;': '©', '&reg;': '®', '&trade;': '™',
-      '&euro;': '€', '&pound;': '£', '&yen;': '¥', '&cent;': '¢'
-    };
-
-    return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
-      if (namedEntities[match]) return namedEntities[match];
-      if (entity.startsWith('#x') || entity.startsWith('#X')) {
-        const code = parseInt(entity.slice(2), 16);
-        if (!isNaN(code) && code <= 0x10FFFF) {
-          try { return String.fromCodePoint(code); } catch { return match; }
-        }
-      } else if (entity.startsWith('#')) {
-        const code = parseInt(entity.slice(1), 10);
-        if (!isNaN(code) && code <= 0x10FFFF) {
-          try { return String.fromCodePoint(code); } catch { return match; }
-        }
-      }
-      return match;
-    });
-  }
-
-  function hexEncode(s) {
-    const bytes = new TextEncoder().encode(s);
-    const CHUNK_SIZE = 8192;
-    let res = '';
-    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-      const end = Math.min(i + CHUNK_SIZE, bytes.length);
-      let chunk = '';
-      for (let j = i; j < end; j++) {
-        chunk += bytes[j].toString(16).padStart(2, '0');
-      }
-      res += chunk;
-    }
-    return res;
-  }
-
-  function hexDecode(s) {
-    const clean = s.replace(/\s+/g, '');
-    if (!clean) return '';
-    if (clean.length % 2 !== 0) throw new Error('Hex string has odd length');
-    if (!/^[0-9a-fA-F]*$/.test(clean)) throw new Error('Invalid hex characters');
-    const bytes = new Uint8Array(clean.length / 2);
-    for (let i = 0; i < clean.length; i += 2) {
-      bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16);
-    }
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  }
-
-  function rot13(s) {
-    return s.replace(/[a-zA-Z]/g, c => {
-      const base = c <= 'Z' ? 65 : 97;
-      return String.fromCharCode((c.charCodeAt(0) - base + 13) % 26 + base);
-    });
-  }
-
-  function baseNEncode(s, radix) {
-    const bytes = new TextEncoder().encode(s);
-    const padLen = radix === 2 ? 8 : (radix === 8 ? 3 : 0);
-    return Array.from(bytes).map(b => {
-      const val = b.toString(radix);
-      return padLen ? val.padStart(padLen, '0') : val;
-    }).join(' ');
-  }
-
-  function baseNDecode(s, radix) {
-    let raw = s.trim();
-    if (!raw) return '';
-
-    let tokens = [];
-    if (/\s+/.test(raw)) {
-      tokens = raw.split(/\s+/).filter(Boolean);
-    } else if (radix === 2 && raw.length % 8 === 0 && /^[01]+$/.test(raw)) {
-      tokens = raw.match(/.{8}/g) || [];
-    } else {
-      tokens = [raw];
-    }
-
-    const validRegex = radix === 2 ? /^[01]+$/ : (radix === 8 ? /^[0-7]+$/ : /^\d+$/);
-    const bytes = new Uint8Array(tokens.length);
-
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i];
-      if (!validRegex.test(tok)) {
-        throw new Error(`Invalid base-${radix} token: "${tok}"`);
-      }
-      const val = parseInt(tok, radix);
-      if (val > 255) {
-        throw new Error(`Byte value out of range (0-255): "${tok}"`);
-      }
-      bytes[i] = val;
-    }
-
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  }
 
   const encOps = {
     b64enc: s => b64encode(s),
@@ -139,6 +180,14 @@ export function initEncoderTool() {
       encOutput.classList.add('empty');
       return;
     }
+    // Guard live-mode against multi-MB pastes freezing the UI.
+    // Measure UTF-8 bytes, not UTF-16 chars (emoji is ~4x larger in bytes).
+    const byteLen = new TextEncoder().encode(input).length;
+    if (byteLen > 1024 * 1024) {
+      encOutput.textContent = 'Error: Input too large for live processing (max 1 MB UTF-8). Split the input and try again.';
+      encOutput.classList.add('empty');
+      return;
+    }
     try {
       const out = encOps[op](input);
       encOutput.textContent = out;
@@ -146,7 +195,7 @@ export function initEncoderTool() {
       encLastOp = op;
     } catch (e) {
       encOutput.textContent = 'Error: ' + e.message;
-      encOutput.classList.remove('empty');
+      encOutput.classList.add('empty');
     }
   }
 
@@ -156,31 +205,93 @@ export function initEncoderTool() {
     return fmt + dir;
   }
 
-  if ($('encEncode')) $('encEncode').addEventListener('click', () => { encLastDir = 'enc'; runEnc(encOp('enc')); });
-  if ($('encDecode')) $('encDecode').addEventListener('click', () => { encLastDir = 'dec'; runEnc(encOp('dec')); });
+  // Sync shareable state to the URL (skipped for huge inputs to avoid mega-URLs)
+  function syncEncHash() {
+    const v = encInput.value;
+    if (!v || v.length > 2000) return;
+    writeHashParams({ input: v, format: encFormatSel.value, dir: encLastDir });
+  }
+
+  // skipFocus=true on deep-link auto-run so page load never steals focus
+  function runExplicit(dir, skipFocus = false) {
+    encLastDir = dir;
+    runEnc(encOp(dir));
+    if (!encOutput.classList.contains('empty')) {
+      // NOTE: no automatic URL sync — input text may itself be sensitive.
+      // Sharing is explicit via the Copy Link button.
+      if (!skipFocus) focusResult(encOutput);
+    }
+  }
+
+  if ($('encEncode')) $('encEncode').addEventListener('click', () => runExplicit('enc'));
+  if ($('encDecode')) $('encDecode').addEventListener('click', () => runExplicit('dec'));
   if ($('encLive')) $('encLive').addEventListener('change', (e) => {
     encLiveMode = e.target.checked;
     if (encLiveMode && encLastOp) runEnc(encOp(encLastDir));
   });
 
-  encInput.addEventListener('input', () => { if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
+  // Debounced live re-apply (150ms) — typing a large paste no longer freezes per keystroke
+  let encLiveTimer = null;
+  const scheduleLive = () => {
+    if (!encLiveMode || !encLastOp) return;
+    clearTimeout(encLiveTimer);
+    encLiveTimer = setTimeout(() => runEnc(encOp(encLastDir)), 150);
+  };
+  encInput.addEventListener('input', scheduleLive);
   encFormatSel.addEventListener('change', () => { if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
 
   if ($('encSwap')) {
     $('encSwap').addEventListener('click', () => {
+      const outText = encOutput.textContent;
+      const isEmpty = encOutput.classList.contains('empty');
+      // Nothing valid to swap — swapping unstamped input into the output
+      // would fake a result, so bail out untouched instead
+      if (isEmpty) {
+        toast('Nothing to swap — convert text first');
+        return;
+      }
       const tmp = encInput.value;
-      encInput.value = encOutput.classList.contains('empty') ? '' : encOutput.textContent;
+      encInput.value = outText;
+      // Never push an "Error: ..." string back into the input
       encOutput.textContent = tmp || 'Output will appear here.';
       encOutput.classList.toggle('empty', !tmp);
       encLastDir = (encLastDir === 'enc') ? 'dec' : 'enc';
+      if (encLiveMode && encLastOp) scheduleLive();
     });
   }
 
   if ($('encCopy')) {
     $('encCopy').addEventListener('click', async () => {
-      if (encOutput.classList.contains('empty')) { toast('Nothing to copy'); return; }
-      const ok = await copyText(encOutput.textContent);
+      const v = encOutput.textContent;
+      // The 'empty' class is the single source of truth: valid output may
+      // legitimately start with "Error:" (e.g. encoding that literal text).
+      if (encOutput.classList.contains('empty') || !v) { toast('Nothing to copy — convert text first'); return; }
+      const ok = await copyText(v);
       toast(ok ? 'Copied!' : 'Copy failed');
     });
+  }
+
+  if ($('encLink')) {
+    $('encLink').addEventListener('click', async () => {
+      if (!encInput.value.trim()) { toast('Nothing to share yet'); return; }
+      syncEncHash();
+      await copyShareLink();
+    });
+  }
+
+  // Deep-link restore: #input=...&format=...&dir=...
+  try {
+    const hp = readHashParams();
+    if (hp.input || hp.format) {
+      if (hp.format && ENC_FORMATS.includes(hp.format)) {
+        encFormatSel.value = hp.format;
+        encFormatSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (hp.input) encInput.value = String(hp.input).slice(0, 2000);
+      if (hp.dir === 'dec' || hp.dir === 'enc') encLastDir = hp.dir;
+      if (encInput.value) runExplicit(encLastDir, true);
+    }
+  } catch {
+    // Ignore malformed deep links
   }
 }

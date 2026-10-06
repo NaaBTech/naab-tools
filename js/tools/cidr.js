@@ -3,23 +3,34 @@
  * IPv4 network math, RFC classification, and optional subdivision preview.
  */
 
-import { $, toast, copyText, clearChildren, makeBadge, renderTableSafe } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, renderTableSafe } from '../core/utils.js';
+import { writeHashParams, restoreInto, copyShareLink, clearHashParams } from '../core/deeplink.js';
+
+export function ip2num(ip) {
+  if (typeof ip !== 'string') throw new Error('Invalid IPv4 address');
+  const parts = ip.trim().split('.');
+  if (parts.length !== 4 || !parts.every((p) => /^\d+$/.test(p) && +p >= 0 && +p <= 255 && !(p.length > 1 && p.startsWith('0')))) {
+    throw new Error('Invalid IPv4 address');
+  }
+  return parts.reduce((acc, oct) => ((acc << 8) | parseInt(oct, 10)) >>> 0, 0);
+}
+
+export function num2ip(num) {
+  if (!Number.isFinite(num) || num < 0 || num > 0xFFFFFFFF || !Number.isInteger(num)) {
+    throw new Error('Number out of IPv4 range (0 – 4294967295)');
+  }
+  const n = num >>> 0;
+  return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+
+export function cidrMask(p) {
+  if (!Number.isInteger(p) || p < 0 || p > 32) throw new Error('Invalid prefix length (0-32)');
+  return p === 0 ? 0 : (~0 << (32 - p)) >>> 0;
+}
 
 export function initCidrTool() {
   const cidrCalcBtn = $('cidrCalc');
   if (!cidrCalcBtn) return;
-
-  function ip2num(ip) {
-    return ip.split('.').reduce((acc, oct) => ((acc << 8) | parseInt(oct, 10)) >>> 0, 0);
-  }
-
-  function num2ip(num) {
-    return [(num >>> 24) & 255, (num >>> 16) & 255, (num >>> 8) & 255, num & 255].join('.');
-  }
-
-  function cidrMask(p) {
-    return p === 0 ? 0 : (~0 << (32 - p)) >>> 0;
-  }
 
   function renderCidrTable(rows) {
     const el = $('cidrResults');
@@ -38,7 +49,7 @@ export function initCidrTool() {
     const showCount = Math.min(count, maxShow);
 
     const desc = document.createElement('div');
-    desc.className = 'field-hint';
+    desc.className = 'results-meta';
     desc.textContent = `${count.toLocaleString('en-US')} subnets of /${targetPrefix} · ${blockSize.toLocaleString('en-US')} addresses each${count > maxShow ? ` — showing first ${maxShow}` : ''}:`;
     out.appendChild(desc);
 
@@ -82,18 +93,28 @@ export function initCidrTool() {
     out.appendChild(table);
   }
 
-  function calculate() {
+  // skipFocus=true on deep-link auto-run so page load never steals focus
+  function calculate(skipFocus = false) {
     const raw = $('cidrInput').value.trim();
-    const [ipStr, pStr] = raw.split('/');
     const status = $('cidrStatus');
     clearChildren(status);
 
-    if (!ipStr || pStr === undefined || pStr === '') {
+    // Strict: exactly one '/', numeric prefix only (rejects "24foo", "1/2/3", spaces)
+    const slashCount = (raw.match(/\//g) || []).length;
+    const [ipStrRaw, pStrRaw] = raw.split('/');
+    const ipStr = (ipStrRaw || '').trim();
+    const pStr = (pStrRaw || '').trim();
+    if (!ipStr || pStrRaw === undefined || pStr === '' || slashCount !== 1) {
       status.appendChild(makeBadge('warn', 'Use CIDR notation'));
       status.appendChild(document.createTextNode(' e.g. 192.168.1.0/24'));
       return;
     }
 
+    if (!/^\d+$/.test(pStr)) {
+      status.appendChild(makeBadge('err', 'Invalid CIDR'));
+      status.appendChild(document.createTextNode(' Prefix must be a number 0-32 (e.g. /24, not /24foo).'));
+      return;
+    }
     const p = parseInt(pStr, 10);
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ipStr) ||
         !ipStr.split('.').every((n) => +n >= 0 && +n <= 255 && !/^0\d/.test(n)) ||
@@ -115,7 +136,7 @@ export function initCidrTool() {
 
     let ipClass = 'Unknown';
     const firstOctet = (net >>> 24) & 255;
-    if (firstOctet >= 1 && firstOctet <= 126) ipClass = 'Class A';
+    if (firstOctet >= 0 && firstOctet <= 126) ipClass = 'Class A';
     else if (firstOctet === 127) ipClass = 'Loopback';
     else if (firstOctet >= 128 && firstOctet <= 191) ipClass = 'Class B';
     else if (firstOctet >= 192 && firstOctet <= 223) ipClass = 'Class C';
@@ -123,11 +144,14 @@ export function initCidrTool() {
     else if (firstOctet >= 240 && firstOctet <= 255) ipClass = 'Class E (Experimental)';
 
     let ipType = 'Public Internet';
-    const a = firstOctet;
-    const b = (net >>> 16) & 255;
-    const c = (net >>> 8) & 255;
+    // Classify by the user-supplied address (not the masked network) so
+    // e.g. 200.0.0.1/0 is not mislabeled "This network" just because net is 0.0.0.0.
+    const a = (ipNum >>> 24) & 255;
+    const b = (ipNum >>> 16) & 255;
+    const c = (ipNum >>> 8) & 255;
 
-    if (a === 10) ipType = 'Private (RFC 1918 - 10.0.0.0/8)';
+    if (a === 0) ipType = 'This network (RFC 1122 - 0.0.0.0/8)';
+    else if (a === 10) ipType = 'Private (RFC 1918 - 10.0.0.0/8)';
     else if (a === 172 && b >= 16 && b <= 31) ipType = 'Private (RFC 1918 - 172.16.0.0/12)';
     else if (a === 192 && b === 168) ipType = 'Private (RFC 1918 - 192.168.0.0/16)';
     else if (a === 127) ipType = 'Loopback (RFC 1122 - 127.0.0.0/8)';
@@ -136,6 +160,8 @@ export function initCidrTool() {
     else if (a === 192 && b === 0 && c === 2) ipType = 'Documentation TEST-NET-1 (RFC 5737)';
     else if (a === 198 && b === 51 && c === 100) ipType = 'Documentation TEST-NET-2 (RFC 5737)';
     else if (a === 203 && b === 0 && c === 113) ipType = 'Documentation TEST-NET-3 (RFC 5737)';
+    else if (a === 192 && b === 0 && c === 0) ipType = 'IETF Protocol Assignments (RFC 5736 - 192.0.0.0/24)';
+    else if (a === 198 && b >= 18 && b <= 19) ipType = 'Benchmarking (RFC 2544 - 198.18.0.0/15)';
     else if (a >= 224 && a <= 239) ipType = 'Multicast (RFC 5771 - 224.0.0.0/4)';
     else if (a >= 240) ipType = 'Reserved / Future Use (RFC 1112)';
 
@@ -146,7 +172,7 @@ export function initCidrTool() {
       ['Broadcast Address', p >= 31 ? '— (point-to-point / host route)' : num2ip(bcast)],
       ['Subnet Mask', num2ip(mask)],
       ['Wildcard Mask', num2ip(wildcard)],
-      ['Usable Host Range', usableHosts > 0 ? `${num2ip(firstHost)} — ${num2ip(lastHost)}` : '—'],
+      ['Usable Host Range', usableHosts > 0 ? (p === 32 ? num2ip(firstHost) : `${num2ip(firstHost)} — ${num2ip(lastHost)}`) : '—'],
       ['Total Addresses', totalHosts.toLocaleString('en-US')],
       ['Usable Hosts', usableHosts.toLocaleString('en-US')],
       ['IP Class / Type', `${ipClass} · ${ipType}`],
@@ -154,41 +180,62 @@ export function initCidrTool() {
     ];
 
     renderCidrTable(rows);
-    if ($('cidrCopy')) $('cidrCopy').style.display = '';
+    if ($('cidrCopy')) $('cidrCopy').style.display = 'inline-flex';
+    if ($('cidrLink')) $('cidrLink').style.display = 'inline-flex';
     status.appendChild(makeBadge('ok', 'Calculated'));
     status.appendChild(document.createTextNode(` ${num2ip(net)}/${p} · ${usableHosts.toLocaleString('en-US')} usable hosts`));
+    if (!skipFocus) focusResult($('cidrResults'));
 
     // Optional subdivision preview (e.g. "26" or "/26").
     const splitRaw = ($('cidrSplit') && $('cidrSplit').value.trim()) || '';
+
+    // Deep-link: #cidr=192.168.1.0/24&split=26 — validate split FIRST so an
+    // invalid split never leaves a stale hash in the URL (reload would replay the error).
     const subOut = $('cidrSubnets');
     if (subOut) clearChildren(subOut);
+    let splitValid = '';
     if (splitRaw) {
+      // Strict like the main input: digits (and one optional leading "/")
+      // only — parseInt would silently accept "26foo" or "26.5" as 26.
+      if (!/^\/?\d+$/.test(splitRaw)) {
+        writeHashParams({ cidr: raw, split: '' });
+        const bdg = makeBadge('err', 'Invalid split prefix');
+        subOut.appendChild(bdg);
+        subOut.appendChild(document.createTextNode(' Use digits only, e.g. 26 or /26.'));
+        return;
+      }
       const targetP = parseInt(splitRaw.replace(/^\//, ''), 10);
       if (!Number.isFinite(targetP) || targetP < p || targetP > 32) {
+        writeHashParams({ cidr: raw, split: '' });
         const bdg = makeBadge('err', 'Invalid split prefix');
         subOut.appendChild(bdg);
         subOut.appendChild(document.createTextNode(` Split prefix must be between /${p} and /32.`));
         return;
       }
       if (targetP === p) {
+        writeHashParams({ cidr: raw, split: splitRaw });
         const m = document.createElement('div');
         m.className = 'field-hint';
         m.textContent = 'Split prefix equals the network prefix — the network is already a single subnet.';
         subOut.appendChild(m);
         return;
       }
+      splitValid = splitRaw;
+    }
+    writeHashParams({ cidr: raw, split: splitValid });
+    if (splitValid) {
+      const targetP = parseInt(splitValid.replace(/^\//, ''), 10);
       renderSubdivisions(net, p, targetP);
     }
   }
 
-  cidrCalcBtn.addEventListener('click', calculate);
+  cidrCalcBtn.addEventListener('click', () => calculate());
 
   function showCidrHint() {
     const el = $('cidrResults');
     clearChildren(el);
     const hint = document.createElement('div');
     hint.className = 'field-hint';
-    hint.style.padding = '4px 2px';
     hint.textContent = 'Enter a CIDR block above and click Calculate Subnet — results appear here.';
     el.appendChild(hint);
   }
@@ -201,18 +248,34 @@ export function initCidrTool() {
       clearChildren($('cidrSubnets'));
       clearChildren($('cidrStatus'));
       if ($('cidrCopy')) $('cidrCopy').style.display = 'none';
+      if ($('cidrLink')) $('cidrLink').style.display = 'none';
+      clearHashParams();
       $('cidrInput').focus();
     });
   }
 
   if ($('cidrCopy')) {
     $('cidrCopy').addEventListener('click', async () => {
+      // Only copy real results — the hint/placeholder text is not a report
+      if (!$('cidrResults').querySelector('table')) {
+        toast('Nothing to copy — click Calculate first');
+        return;
+      }
       const text = (($('cidrResults').innerText || '') + '\n' + (($('cidrSubnets') && $('cidrSubnets').innerText) || '')).trim();
       if (!text) {
         toast('Nothing to copy — click Calculate first');
         return;
       }
       toast(await copyText(text) ? 'CIDR report copied!' : 'Copy failed');
+    });
+  }
+
+  if ($('cidrLink')) {
+    $('cidrLink').addEventListener('click', async () => {
+      const raw = $('cidrInput').value.trim();
+      if (!raw) { toast('Nothing to share yet'); return; }
+      writeHashParams({ cidr: raw, split: ($('cidrSplit') && $('cidrSplit').value.trim()) || '' });
+      await copyShareLink();
     });
   }
 
@@ -231,6 +294,14 @@ export function initCidrTool() {
     });
   }
 
-  // NOTE: intentionally no auto-calculate on load — results appear only
-  // after the user clicks Calculate (consistent with pwgen/uuid/revshell).
+  // NOTE: no auto-calculate on load — results appear only after the user
+  // clicks Calculate, except when opened via a shared deep link (#cidr=...).
+  try {
+    const { applied } = restoreInto({ cidr: 'cidrInput', split: 'cidrSplit' });
+    if (applied > 0) calculate(true);
+    else showCidrHint();
+  } catch {
+    // Ignore malformed deep links
+    showCidrHint();
+  }
 }

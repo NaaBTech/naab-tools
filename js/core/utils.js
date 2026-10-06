@@ -50,14 +50,32 @@ export function escapeHtml(s) {
   }[c]));
 }
 
-// Toast notification
+// Toast notification (single element, restart-safe)
+// Mirrors the message into #srStatus so screen readers announce it even
+// when the visual toast is hidden (visibility:hidden removes it from a11y tree).
 export function toast(msg) {
   const t = $('toast');
+  const sr = $('srStatus');
+  if (sr) {
+    try { sr.textContent = ''; } catch { /* ignore */ }
+    // Force reflow so repeated identical messages re-announce
+    void (sr && sr.offsetWidth);
+    try { sr.textContent = msg; } catch { /* ignore */ }
+  }
   if (!t) return;
   t.textContent = msg;
+  t.classList.remove('show');
+  try { t.setAttribute('aria-hidden', 'true'); } catch { /* ignore */ }
+  // Force reflow so rapid successive toasts restart the animation
+  void t.offsetWidth;
   t.classList.add('show');
+  try { t.removeAttribute('aria-hidden'); } catch { /* ignore */ }
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 3000);
+  const duration = String(msg || '').length > 60 ? 4000 : 3000;
+  toast._t = setTimeout(() => {
+    t.classList.remove('show');
+    try { t.setAttribute('aria-hidden', 'true'); } catch { /* ignore */ }
+  }, duration);
 }
 
 // Robust async clipboard copy with fallback
@@ -74,20 +92,25 @@ export async function copyText(text) {
   ta.value = text;
   ta.style.position = 'fixed';
   ta.style.left = '-9999px';
-  ta.style.top = '0';
+  ta.style.top = '-9999px';
+  ta.style.opacity = '0';
   ta.setAttribute('aria-hidden', 'true');
-  ta.setAttribute('readonly', '');
+  // NOTE: no readonly — iOS Safari refuses to select readonly textareas.
+  // contentEditable fallback keeps the selection working on old iOS.
+  ta.removeAttribute('readonly');
   document.body.appendChild(ta);
   let ok = false;
   try {
+    ta.focus({ preventScroll: true });
     ta.select();
+    try { ta.setSelectionRange(0, ta.value.length); } catch { /* older browsers */ }
     ok = document.execCommand('copy');
   } catch {
     ok = false;
   } finally {
     if (ta.parentNode) document.body.removeChild(ta);
   }
-  return ok;
+  return !!ok;
 }
 
 // DOM clearing helper
@@ -140,7 +163,7 @@ export function renderTableSafe(rows) {
       const td2 = document.createElement('td');
       td2.style.fontSize = '12px';
       td2.style.color = 'var(--text-dim)';
-      td2.style.width = '5%';
+      td2.style.width = '7%';
       td2.textContent = r[2] > 0 ? r[2] + ' rec' : '—';
       tr.appendChild(td2);
     }
@@ -152,6 +175,7 @@ export function renderTableSafe(rows) {
 
 // Base64 and string conversion helpers with UTF-8 and chunked large-buffer support
 export function b64encode(str) {
+  if (typeof str !== 'string') throw new Error('Cannot Base64-encode a non-string value');
   const bytes = new TextEncoder().encode(str);
   const CHUNK_SIZE = 8192;
   let bin = '';
@@ -163,7 +187,11 @@ export function b64encode(str) {
 }
 
 export function bytesToB64(bufOrBytes) {
-  const bytes = bufOrBytes instanceof Uint8Array ? bufOrBytes : new Uint8Array(bufOrBytes);
+  let bytes;
+  if (bufOrBytes instanceof Uint8Array) bytes = bufOrBytes;
+  else if (bufOrBytes instanceof ArrayBuffer) bytes = new Uint8Array(bufOrBytes);
+  else if (Array.isArray(bufOrBytes)) bytes = Uint8Array.from(bufOrBytes);
+  else throw new Error('bytesToB64 expects Uint8Array, ArrayBuffer or number array');
   const CHUNK_SIZE = 8192;
   let bin = '';
   for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
@@ -174,11 +202,18 @@ export function bytesToB64(bufOrBytes) {
 }
 
 export function b64decode(str) {
+  if (typeof str !== 'string') throw new Error('Invalid Base64 format or malformed padding');
   const clean = str.replace(/\s+/g, '');
   if (!clean) return '';
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format or malformed padding');
+  // Normalize missing padding (accept "YWI" like Base64URL does) but reject
+  // length % 4 === 1 which can never be valid Base64.
+  const noPad = clean.replace(/=+$/, '');
+  if (noPad.length % 4 === 1) throw new Error('Invalid Base64 format or malformed padding');
+  let padded = noPad;
+  while (padded.length % 4) padded += '=';
   try {
-    const bin = atob(clean);
+    const bin = atob(padded);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -203,19 +238,41 @@ export function b64urlEncode(str) {
 }
 
 export function b64urlDecode(str) {
+  if (typeof str !== 'string') throw new Error('Invalid Base64URL');
   let s = str.trim().replace(/-/g, '+').replace(/_/g, '/');
   while (s.length % 4) s += '=';
   return b64decode(s);
 }
 
 export function b64urlToBytes(str) {
-  let s = str.trim().replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('Invalid Base64URL');
-  const bin = atob(s);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
+  if (typeof str !== 'string') throw new Error('Invalid Base64URL');
+  try {
+    let s = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('Invalid Base64URL');
+    // atob throws on length % 4 === 1 — surface as a clean error instead of uncaught SyntaxError
+    const bin = atob(s);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  } catch (err) {
+    if (err && /Invalid Base64URL/.test(err.message)) throw err;
+    throw new Error('Invalid Base64URL');
+  }
+}
+
+// Move keyboard focus to a result region after an explicit Run action.
+// preventScroll avoids layout jumps; existing aria-live regions still announce
+// the result for screen readers, while sighted keyboard users land where the
+// next Tab continues (e.g. onto the Copy button).
+export function focusResult(el) {
+  if (!el) return;
+  try {
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    el.focus({ preventScroll: true });
+  } catch {
+    // Focus is best-effort
+  }
 }
 
 export * from './validators.js';

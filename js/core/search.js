@@ -29,6 +29,9 @@ export function openSearch() {
 }
 
 export function initSearch() {
+  if (window.__naab_search_inited) return;
+  window.__naab_search_inited = true;
+
   const searchInput = $('toolSearch');
   const searchResults = $('searchResults');
   if (!searchInput || !searchResults) return;
@@ -48,7 +51,7 @@ export function initSearch() {
     searchInput.setAttribute('aria-expanded', 'true');
 
     if (searchMatches.length === 0) {
-      searchResults.innerHTML = '<div class="search-empty" role="presentation">No matching tools</div>';
+      searchResults.innerHTML = '<div class="search-empty" role="status">No matching tools</div>';
       searchResults.classList.add('show');
       searchInput.removeAttribute('aria-activedescendant');
       return;
@@ -63,36 +66,35 @@ export function initSearch() {
     Object.keys(groups).forEach(cat => {
       html += `<div class="search-group" role="presentation">${escapeHtml(cat)}</div>`;
       groups[cat].forEach(t => {
-        const url = rootPath + t.tab + '/';
-        html += `<a href="${url}" class="search-item${idx === 0 ? ' selected' : ''}" id="search-item-${idx}" role="option" aria-selected="${idx === 0}" data-tab="${t.tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></a>`;
+        const url = escapeHtml(rootPath + t.tab + '/');
+        const tab = escapeHtml(t.tab);
+        html += `<a href="${url}" class="search-item" id="search-item-${idx}" role="option" aria-selected="false" data-tab="${tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></a>`;
         idx++;
       });
     });
 
     searchResults.innerHTML = html;
-    searchSelected = 0;
-    searchInput.setAttribute('aria-activedescendant', 'search-item-0');
+    searchInput.removeAttribute('aria-activedescendant');
     searchResults.classList.add('show');
   }
 
-  function closeSearch() {
+  function closeSearch(clearQuery = false) {
     searchResults.classList.remove('show');
-    searchInput.value = '';
+    if (clearQuery) searchInput.value = '';
     searchSelected = -1;
     searchInput.setAttribute('aria-expanded', 'false');
     searchInput.removeAttribute('aria-activedescendant');
   }
 
   function openSearchInternal() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
     searchInput.focus({ preventScroll: true });
-    searchInput.select();
     renderSearchResults(searchInput.value);
   }
 
   openSearchHandler = openSearchInternal;
 
   function searchSelect(idx) {
+    if (!searchResults.classList.contains('show')) return;
     const item = searchMatches[idx];
     if (item) {
       window.location.href = rootPath + item.tab + '/';
@@ -107,28 +109,49 @@ export function initSearch() {
     });
     if (searchSelected >= 0) {
       searchInput.setAttribute('aria-activedescendant', 'search-item-' + searchSelected);
+    } else {
+      searchInput.removeAttribute('aria-activedescendant');
     }
     const sel = searchResults.querySelector('.search-item.selected');
-    if (sel) sel.scrollIntoView({ block: 'nearest' });
+    if (sel) {
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      sel.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
   }
 
   searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
   searchInput.addEventListener('focus', () => renderSearchResults(searchInput.value));
   searchInput.addEventListener('keydown', (e) => {
+    const isOpen = searchResults.classList.contains('show');
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      searchSelected = Math.min(searchSelected + 1, searchMatches.length - 1);
+      if (!isOpen) { renderSearchResults(searchInput.value); return; }
+      if (searchMatches.length === 0) return;
+      searchSelected = searchSelected < 0 ? 0 : (searchSelected + 1) % searchMatches.length;
       updateSearchSelection();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      searchSelected = Math.max(searchSelected - 1, 0);
+      if (!isOpen) { renderSearchResults(searchInput.value); return; }
+      if (searchMatches.length === 0) return;
+      searchSelected = searchSelected <= 0 ? searchMatches.length - 1 : searchSelected - 1;
       updateSearchSelection();
+    } else if (e.key === 'Home') {
+      if (isOpen && searchMatches.length) { e.preventDefault(); searchSelected = 0; updateSearchSelection(); }
+    } else if (e.key === 'End') {
+      if (isOpen && searchMatches.length) { e.preventDefault(); searchSelected = searchMatches.length - 1; updateSearchSelection(); }
     } else if (e.key === 'Enter') {
+      if (!isOpen) return;
       e.preventDefault();
-      searchSelect(searchSelected);
+      // If nothing highlighted, pick the first result — Enter should always do something useful
+      if (searchSelected < 0 && searchMatches.length > 0) searchSelected = 0;
+      if (searchSelected >= 0) searchSelect(searchSelected);
     } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      // Two-step Escape: first closes the list, second clears the query
+      if (isOpen) closeSearch(false);
+      else { closeSearch(true); searchInput.blur(); }
+    } else if (e.key === 'Tab') {
       closeSearch();
-      searchInput.blur();
     }
   });
 
@@ -149,7 +172,7 @@ export function initSearch() {
       return;
     }
     if (!e.target.closest('.tool-search')) {
-      closeSearch();
+      closeSearch(false);
     }
   });
 
@@ -157,6 +180,13 @@ export function initSearch() {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
       e.preventDefault();
       openSearchInternal();
+    } else if (e.key === 'Escape') {
+      // Close the list even when focus is on a result link, not just the input
+      if (searchResults.classList.contains('show')) {
+        const activeInList = searchResults.contains(document.activeElement);
+        closeSearch(false);
+        if (activeInList) searchInput.focus({ preventScroll: true });
+      }
     } else if (e.key === 'Enter' || e.key === ' ') {
       const focusBtn = e.target.closest('[data-action="focus-search"]');
       if (focusBtn && focusBtn.tagName !== 'BUTTON') {

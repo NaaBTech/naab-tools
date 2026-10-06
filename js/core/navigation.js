@@ -3,10 +3,20 @@
  * Sidebar drawer, custom dropdown enhancer (.csel), stepper, back-to-top, and ethical banner.
  */
 
-import { $, storageGet, storageSet, escapeHtml, getRootPath } from './utils.js';
+import { $, storageGet, storageSet, escapeHtml } from './utils.js';
+
+function prefersReducedMotion() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch {
+    return false;
+  }
+}
 
 export function enhanceSelect(sel) {
   if (!sel || sel.dataset.enhanced) return;
+  // A disabled native select must stay non-interactive after enhancement
+  if (sel.disabled) { sel.dataset.enhanced = 'disabled'; return; }
   sel.dataset.enhanced = '1';
   sel.style.display = 'none';
 
@@ -23,6 +33,11 @@ export function enhanceSelect(sel) {
   if (wrapLabel) {
     const lbl = wrapLabel.querySelector('span');
     if (lbl && lbl.textContent.trim()) wrap.setAttribute('aria-label', lbl.textContent.trim());
+  }
+  // Fallback label so the control is never unnamed (e.g. selects without a wrapping label).
+  if (!wrap.hasAttribute('aria-label') && !wrap.hasAttribute('aria-labelledby')) {
+    const fallback = sel.getAttribute('aria-label') || sel.getAttribute('name') || sel.id || 'Options';
+    wrap.setAttribute('aria-label', fallback);
   }
   wrap.tabIndex = 0;
   sel.parentNode.insertBefore(wrap, sel);
@@ -111,6 +126,7 @@ export function enhanceSelect(sel) {
   function close() {
     wrap.classList.remove('open');
     wrap.setAttribute('aria-expanded', 'false');
+    wrap.removeAttribute('aria-activedescendant');
     focusIdx = -1;
   }
 
@@ -145,15 +161,42 @@ export function enhanceSelect(sel) {
         e.preventDefault();
         focusIdx = Math.max(focusIdx - 1, 0);
         updateFocus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        focusIdx = 0;
+        updateFocus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        focusIdx = optEls.length - 1;
+        updateFocus();
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         if (focusIdx >= 0) selectValue(optEls[focusIdx].dataset.value);
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         close();
+        wrap.focus();
+      } else if (e.key === 'Tab') {
+        close();
+      } else if (e.key && e.key.length === 1) {
+        // Type-ahead: jump to the next option starting with the typed letter.
+        const ch = e.key.toLowerCase();
+        const start = focusIdx >= 0 ? focusIdx + 1 : 0;
+        let found = -1;
+        for (let i = 0; i < optEls.length; i++) {
+          const idx = (start + i) % optEls.length;
+          const txt = (optEls[idx].textContent || '').trim().toLowerCase();
+          if (txt.startsWith(ch)) { found = idx; break; }
+        }
+        if (found >= 0) {
+          e.preventDefault();
+          focusIdx = found;
+          updateFocus();
+        }
       }
     } else {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         open();
       }
@@ -171,7 +214,8 @@ export function enhanceSelect(sel) {
 
 const SVG_OPEN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
-// Sidebar tool icons — single source of truth for every page.
+// Sidebar tool icons — shipped statically in every page's HTML (no first-paint
+// flicker), so this only acts as a fallback for dynamically added links.
 export const TOOL_ICONS = {
   home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
   encoder: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
@@ -203,7 +247,9 @@ export function addSidebarIcons(scope) {
 }
 
 export function initNavigation() {
-  const rootPath = getRootPath();
+  if (window.__naab_nav_inited) return;
+  window.__naab_nav_inited = true;
+
   const sidebar = $('sidebar');
   const hamburger = $('hamburger');
   const sidebarOverlay = $('sidebarOverlay');
@@ -212,40 +258,98 @@ export function initNavigation() {
 
   function openSidebar() {
     if (!sidebar || !sidebarOverlay || !hamburger) return;
+    if (sidebar.classList.contains('open')) return;
     sidebar.classList.add('open');
     sidebarOverlay.classList.add('show');
     hamburger.setAttribute('aria-expanded', 'true');
-    const firstItem = sidebar.querySelector('.sidebar-home-link') || sidebar.querySelector('.cat-menu a');
-    if (firstItem) firstItem.focus({ preventScroll: true });
+    try { document.body.classList.add('drawer-open'); } catch { /* ignore */ }
+    try { sidebar.removeAttribute('inert'); } catch { /* ignore */ }
+    try {
+      if (document.body.dataset.prevOverflow === undefined) {
+        document.body.dataset.prevOverflow = document.body.style.overflow || '';
+      }
+    } catch { /* ignore */ }
+    document.body.style.overflow = 'hidden';
+    // Only steal focus for keyboard users (mouse click would otherwise jump unexpectedly)
+    try {
+      if (document.activeElement === hamburger) {
+        const firstItem = sidebar.querySelector('.cat-menu a');
+        if (firstItem) firstItem.focus({ preventScroll: true });
+      }
+    } catch { /* focus is best-effort */ }
   }
 
-  function closeSidebar() {
+  function closeSidebar(returnFocus = true) {
     if (!sidebar || !sidebarOverlay || !hamburger) return;
+    if (!sidebar.classList.contains('open')) return;
     sidebar.classList.remove('open');
     sidebarOverlay.classList.remove('show');
     hamburger.setAttribute('aria-expanded', 'false');
-    if (sidebar.contains(document.activeElement)) hamburger.focus();
+    try { document.body.classList.remove('drawer-open'); } catch { /* ignore */ }
+    try {
+      const prev = document.body.dataset.prevOverflow;
+      document.body.style.overflow = prev || '';
+      delete document.body.dataset.prevOverflow;
+    } catch {
+      document.body.style.overflow = '';
+    }
+    if (returnFocus && sidebar.contains(document.activeElement)) {
+      try { hamburger.focus({ preventScroll: true }); } catch { hamburger.focus(); }
+    }
   }
 
-  if (hamburger) {
+  // Hidden drawer must not be keyboard-focusable on mobile.
+  function syncSidebarInert() {
+    try {
+      if (!sidebar) return;
+      const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+      if (isMobile && !sidebar.classList.contains('open')) sidebar.setAttribute('inert', '');
+      else sidebar.removeAttribute('inert');
+    } catch { /* inert unsupported — CSS visibility still hides it */ }
+  }
+
+  if (hamburger && sidebar) {
     hamburger.addEventListener('click', () => {
       sidebar.classList.contains('open') ? closeSidebar() : openSidebar();
+      syncSidebarInert();
     });
   }
-  if (sidebarOverlay) sidebarOverlay.addEventListener('click', closeSidebar);
+  if (sidebarOverlay) sidebarOverlay.addEventListener('click', () => { closeSidebar(true); syncSidebarInert(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeSidebar();
+    if (e.key === 'Escape' && sidebar && sidebar.classList.contains('open')) { closeSidebar(); syncSidebarInert(); return; }
+    // Focus trap: keep Tab inside the open mobile drawer
+    if (e.key === 'Tab' && sidebar && sidebar.classList.contains('open')) {
+      try {
+        const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+        if (!isMobile) return;
+        const focusables = sidebar.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        const items = Array.from(focusables).filter((el) => el.getClientRects().length > 0 || el === document.activeElement);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      } catch { /* trap is best-effort */ }
+    }
   });
-
-  // Mobile tab select dropdown
-  const tabSelect = $('tabSelect');
-  if (tabSelect) {
-    tabSelect.addEventListener('change', (e) => {
-      const val = e.target.value;
-      if (val === 'home') window.location.href = rootPath + 'index.html';
-      else window.location.href = rootPath + val + '/';
-    });
-  }
+  // Auto-close drawer when resizing up to desktop layout
+  try {
+    const mq = window.matchMedia('(min-width: 901px)');
+    const autoClose = () => { if (mq.matches) { closeSidebar(false); syncSidebarInert(); } };
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', autoClose);
+    else if (typeof mq.addListener === 'function') mq.addListener(autoClose);
+    window.addEventListener('resize', () => { if (window.innerWidth > 900) { closeSidebar(false); syncSidebarInert(); } }, { passive: true });
+    const mqMobile = window.matchMedia('(max-width: 900px)');
+    const syncOnChange = () => syncSidebarInert();
+    if (typeof mqMobile.addEventListener === 'function') mqMobile.addEventListener('change', syncOnChange);
+    else if (typeof mqMobile.addListener === 'function') mqMobile.addListener(syncOnChange);
+  } catch { /* matchMedia unavailable */ }
+  syncSidebarInert();
 
   // Ethical banner dismiss logic with backward-compatible key migration
   const isBannerDismissed = () => {
@@ -268,49 +372,71 @@ export function initNavigation() {
   }
   if ($('ethicalClose')) {
     $('ethicalClose').addEventListener('click', () => {
-      if ($('ethicalBanner')) $('ethicalBanner').classList.add('dismissed');
-      document.documentElement.classList.add('banner-dismissed');
-      storageSet('naab_ethical_dismissed', '1');
+      const banner = $('ethicalBanner');
+      const done = () => {
+        if (banner) banner.classList.add('dismissed');
+        document.documentElement.classList.add('banner-dismissed');
+        storageSet('naab_ethical_dismissed', '1');
+      };
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!banner || reduceMotion) { done(); return; }
+      // Fade out (see .ethical.closing in CSS), then hide for good
+      banner.classList.add('closing');
+      setTimeout(done, 200);
     });
   }
 
   // Custom Select Enhancement
-  document.querySelectorAll('select:not(.tab-select)').forEach(enhanceSelect);
+  try {
+    document.querySelectorAll('select').forEach(enhanceSelect);
+  } catch (err) {
+    console.error('[NaaB] select enhancement failed:', err);
+  }
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.csel')) {
       document.querySelectorAll('.csel.open').forEach(c => {
         c.classList.remove('open');
         c.setAttribute('aria-expanded', 'false');
+        c.removeAttribute('aria-activedescendant');
       });
     }
   });
 
   // Number Stepper Enhancement
   document.querySelectorAll('.num-stepper').forEach(stepper => {
-    const input = stepper.querySelector('input[type=number]');
-    if (!input) return;
-    const min = parseInt(input.min, 10) || 0;
-    const max = parseInt(input.max, 10) || 999999;
-    const sync = () => {
-      stepper.querySelectorAll('.num-step-btn').forEach(btn => {
-        const dir = parseInt(btn.dataset.step, 10);
-        const v = parseInt(input.value, 10) || 0;
-        btn.disabled = (dir < 0 && v <= min) || (dir > 0 && v >= max);
-      });
-    };
+    try {
+      const input = stepper.querySelector('input[type=number]');
+      if (!input) return;
+      const parsedMin = parseFloat(input.min);
+      const parsedMax = parseFloat(input.max);
+      const min = Number.isFinite(parsedMin) ? parsedMin : 0;
+      // An explicit max="0" is a real bound — only a missing/invalid max
+      // falls back to the open-ended default.
+      const max = Number.isFinite(parsedMax) ? parsedMax : 999999;
+      const sync = () => {
+        stepper.querySelectorAll('.num-step-btn').forEach(btn => {
+          const dir = parseInt(btn.dataset.step, 10);
+          const step = Number.isFinite(dir) ? dir : 0;
+          const v = parseInt(input.value, 10);
+          const cur = Number.isFinite(v) ? v : min;
+          btn.disabled = (step < 0 && cur <= min) || (step > 0 && cur >= max);
+        });
+      };
     stepper.querySelectorAll('.num-step-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const dir = parseInt(btn.dataset.step, 10);
-        const v = parseInt(input.value, 10) || 0;
-        input.value = Math.min(Math.max(v + dir, min), max);
+        if (!Number.isFinite(dir) || dir === 0) return;
+        const v = parseInt(input.value, 10);
+        const cur = Number.isFinite(v) ? v : min;
+        input.value = Math.min(Math.max(cur + dir, min), max);
         input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
         sync();
       });
     });
     input.addEventListener('input', () => {
-      const v = parseInt(input.value, 10);
-      if (Number.isFinite(v) && v > max) input.value = max;
-      if (Number.isFinite(v) && v < min) input.value = min;
+      // Do not clamp while typing — clamping mid-keystroke breaks values
+      // like "100" when max is 50. Clamp happens on blur/change instead.
       sync();
     });
     input.addEventListener('blur', () => {
@@ -322,25 +448,44 @@ export function initNavigation() {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        input.value = Math.min((parseInt(input.value, 10) || 0) + 1, max);
+        const v = parseInt(input.value, 10);
+        const cur = Number.isFinite(v) ? v : min;
+        input.value = Math.min(cur + 1, max);
         input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        sync();
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        input.value = Math.max((parseInt(input.value, 10) || 0) - 1, min);
+        const v = parseInt(input.value, 10);
+        const cur = Number.isFinite(v) ? v : min;
+        input.value = Math.max(cur - 1, min);
         input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        sync();
       }
     });
     sync();
+    } catch (err) {
+      console.error('[NaaB] stepper init failed:', err);
+    }
   });
 
-  // Back to top floating button
-  const backToTopBtn = document.createElement('button');
+  // Back to top floating button (guard against double-init).
+  // NOTE: this guard skips ONLY the button creation — everything below
+  // (scroll listener, counters, reveal, FAQ) must still initialize.
+  let backToTopBtn = document.querySelector('.back-to-top');
+  if (!backToTopBtn) {
+  backToTopBtn = document.createElement('button');
   backToTopBtn.className = 'back-to-top';
   backToTopBtn.setAttribute('aria-label', 'Back to top');
   backToTopBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
   document.body.appendChild(backToTopBtn);
-  backToTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  } // end if (!backToTopBtn) — wiring below applies to new or pre-existing buttons
+  if (!backToTopBtn.dataset.clickBound) {
+    backToTopBtn.dataset.clickBound = '1';
+    backToTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }));
+  }
 
   let scrollTicking = false;
   window.addEventListener('scroll', () => {
@@ -355,31 +500,73 @@ export function initNavigation() {
 
   // Homepage specific behaviors
   if (document.body.classList.contains('home-active')) {
-    let countersStarted = false;
-    let counterRafIds = [];
     const DURATION = 1400;
 
-    document.querySelectorAll('.home-stat-num').forEach(el => {
-      const target = parseInt(el.dataset.count, 10);
+    const animateCounter = (el) => {
+      const raw = parseInt(el.dataset.count, 10);
+      const target = Number.isFinite(raw) && raw >= 0 ? raw : 0;
       const suffix = el.dataset.suffix || '';
-      if (target === 0) { el.textContent = '0' + suffix; return; }
+      if (target === 0 || prefersReducedMotion()) { el.textContent = target + suffix; return; }
       const start = performance.now();
       const tick = (now) => {
         const t = Math.min((now - start) / DURATION, 1);
         const eased = 1 - Math.pow(1 - t, 3);
         el.textContent = Math.round(target * eased) + suffix;
-        if (t < 1) counterRafIds.push(requestAnimationFrame(tick));
+        if (t < 1) requestAnimationFrame(tick);
       };
-      counterRafIds.push(requestAnimationFrame(tick));
-    });
+      requestAnimationFrame(tick);
+    };
+
+    const counters = document.querySelectorAll('.home-stat-num');
+    if ('IntersectionObserver' in window) {
+      const cntObserver = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            animateCounter(e.target);
+            cntObserver.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.3 });
+      counters.forEach(el => cntObserver.observe(el));
+    } else {
+      counters.forEach(animateCounter);
+    }
 
     if ('IntersectionObserver' in window) {
       const revealObserver = new IntersectionObserver((entries) => {
-        entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            revealObserver.unobserve(e.target);
+          }
+        });
       }, { threshold: 0.1 });
       document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
     } else {
       document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
     }
+  }
+
+  // FAQ accordion: opening one question closes the others in the same card.
+  // Done on 'click' BEFORE the browser toggles the <details>, so collapsing
+  // the old entry and expanding the new one merge into a single paint
+  // (listening to 'toggle' instead would act after the expand — two
+  // layouts, visible blink). Progressive enhancement — without JS every
+  // entry still opens independently.
+  try {
+    document.querySelectorAll('.faq-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        const t = e.target;
+        const summary = t && t.closest ? t.closest('summary') : null;
+        const current = summary && summary.closest ? summary.closest('details.faq') : null;
+        if (!current || !card.contains(current)) return;
+        if (current.open) return; // user is closing the open one: nothing else to do
+        card.querySelectorAll('details.faq[open]').forEach((d) => {
+          d.open = false;
+        });
+      });
+    });
+  } catch (err) {
+    console.error('[NaaB] FAQ accordion failed:', err);
   }
 }

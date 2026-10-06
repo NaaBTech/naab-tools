@@ -6,6 +6,7 @@
  */
 
 import { $, toast, copyText } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export function initTsTool() {
   const tsNowEl = $('tsNow');
@@ -30,7 +31,9 @@ export function initTsTool() {
     if (m < 60) return `${pre}${m} minute${m !== 1 ? 's' : ''}${suf}`;
     if (h < 24) return `${pre}${h} hour${h !== 1 ? 's' : ''}${suf}`;
     if (d < 30) return `${pre}${d} day${d !== 1 ? 's' : ''}${suf}`;
-    if (mo < 12) return `${pre}${mo} month${mo !== 1 ? 's' : ''}${suf}`;
+    // Day 360-364 yields mo=12 — compare days (not months) so we never
+    // print "0 years"; 12 months is shown instead.
+    if (d < 365) return `${pre}${mo} month${mo !== 1 ? 's' : ''}${suf}`;
     return `${pre}${y} year${y !== 1 ? 's' : ''}${suf}`;
   }
 
@@ -51,6 +54,10 @@ export function initTsTool() {
       nowTimer = setInterval(updateNow, 1000);
     }
   });
+  // Clear the ticker when the page enters bfcache / unloads (mirrors jwt.js).
+  window.addEventListener('pagehide', () => {
+    if (nowTimer) { clearInterval(nowTimer); nowTimer = null; }
+  });
 
   // ---------- Timestamp -> date ----------
   function convertTs(sec) {
@@ -63,8 +70,10 @@ export function initTsTool() {
       return;
     }
     $('tsUtc').textContent = d.toUTCString();
-    // Forced 24-hour local format for consistency across locales.
-    $('tsLocal').textContent = d.toLocaleString(undefined, { hour12: false });
+    // 24-hour local format + explicit IANA zone so "local" is never ambiguous.
+    let zone = '';
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { zone = ''; }
+    $('tsLocal').textContent = d.toLocaleString(undefined, { hour12: false }) + (zone ? ` (${zone})` : '');
     $('tsIso').textContent = d.toISOString();
     if ($('tsRelative')) $('tsRelative').textContent = formatRelativeTime(d);
   }
@@ -77,6 +86,7 @@ export function initTsTool() {
       $('tsLocal').textContent = '—';
       $('tsIso').textContent = '—';
       if ($('tsRelative')) $('tsRelative').textContent = '—';
+      clearHashParams();
       return;
     }
     if (!/^-?\d+$/.test(v)) {
@@ -84,19 +94,59 @@ export function initTsTool() {
       $('tsLocal').textContent = '—';
       $('tsIso').textContent = '—';
       if ($('tsRelative')) $('tsRelative').textContent = '—';
+      clearHashParams();
       return;
     }
-    let n = parseInt(v, 10);
-    if (!Number.isFinite(n)) {
-      $('tsUtc').textContent = '—';
+    // Beyond Date-range precision is lost — refuse instead of showing a wrong date.
+    // All scaling stays on BigInt (never float), so µs/ns values are exact.
+    try {
+      const big = BigInt(v);
+      const abs = big < 0n ? -big : big;
+      // s (10d) -> ms (13d) -> µs (16d) -> ns (19d): reduce to seconds with BigInt math.
+      let n;
+      if (abs > 9999999999n) {
+        if (abs > 1000000000000000000000n) {
+          $('tsUtc').textContent = 'Value too large (exceeds safe integer precision)';
+          $('tsLocal').textContent = '—';
+          $('tsIso').textContent = '—';
+          if ($('tsRelative')) $('tsRelative').textContent = '—';
+          return;
+        }
+        // BigInt division truncates toward zero — floor for negatives so
+        // e.g. -1500ms -> -2s (not -1s, which would lose half a second).
+        const floorDiv = (a, b) => {
+          const q = a / b;
+          const r = a % b;
+          return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
+        };
+        let secBig = floorDiv(big, 1000n);
+        // µs / ns need further divisions — all on BigInt to avoid float error
+        if (abs > 9999999999999n) secBig = floorDiv(secBig, 1000n);
+        if (abs > 9999999999999999n) secBig = floorDiv(secBig, 1000n);
+        // JS Dates only span ±8.64e12 seconds (±275k years) — beyond that
+        // new Date() wraps, so refuse instead of showing a wrapped date.
+        if (secBig > 8640000000000n || secBig < -8640000000000n) {
+          $('tsUtc').textContent = 'Value too large (outside the representable date range)';
+          $('tsLocal').textContent = '—';
+          $('tsIso').textContent = '—';
+          if ($('tsRelative')) $('tsRelative').textContent = '—';
+          return;
+        }
+        n = Number(secBig);
+      } else {
+        n = Number(big);
+      }
+      if (!Number.isFinite(n)) throw new Error('nan');
+      convertTs(n);
+      // Live deep-link: the URL always reflects the current valid value
+      if (v.length <= 25) writeHashParams({ ts: v });
+    } catch {
+      $('tsUtc').textContent = 'Invalid timestamp';
       $('tsLocal').textContent = '—';
       $('tsIso').textContent = '—';
       if ($('tsRelative')) $('tsRelative').textContent = '—';
-      return;
+      clearHashParams();
     }
-    // Auto-detect milliseconds vs seconds (10 vs 13 digits).
-    if (Math.abs(n) > 9999999999) n = Math.floor(n / 1000);
-    convertTs(n);
   }
   if (tsUnixInput) tsUnixInput.addEventListener('input', updateFromUnix);
 
@@ -163,6 +213,8 @@ export function initTsTool() {
 
   function renderTitle() {
     dtpTitle.textContent = `${MONTHS[viewMonth]} ${viewYear}`;
+    // Announce month changes to screen readers (grid itself has no live region).
+    try { dtpTitle.setAttribute('aria-live', 'polite'); } catch { /* ignore */ }
   }
 
   function renderDtp() { renderTitle(); renderGrid(); }
@@ -187,6 +239,15 @@ export function initTsTool() {
   }
 
   function setDtpTime(h, mi) {
+    // Typing a time before picking a date must not create a year-0/1899
+    // artifact: default the date part to today on first time input.
+    if (!dtpHasValue) {
+      const d = new Date();
+      selYear = d.getFullYear(); selMonth = d.getMonth(); selDay = d.getDate();
+      viewYear = selYear; viewMonth = selMonth;
+      dtpHasValue = true;
+      renderDtp();
+    }
     selHour = h; selMin = mi; dtpHasValue = true;
     fmtDtpText(); updateFromDate();
   }
@@ -205,8 +266,16 @@ export function initTsTool() {
     if (v < min) v = max;
     if (v > max) v = min;
     input.value = pad(v);
-    selHour = parseInt(dtpHour.value, 10) || 0;
-    selMin = parseInt(dtpMin.value, 10) || 0;
+    // Only update the spun unit from its own input — never reset the other
+    // unit from a possibly-empty field (e.g. stepping minutes must not zero hours).
+    if (input === dtpHour) selHour = v;
+    else if (input === dtpMin) selMin = v;
+    else {
+      selHour = parseInt(dtpHour.value, 10);
+      if (!Number.isFinite(selHour)) selHour = 0;
+      selMin = parseInt(dtpMin.value, 10);
+      if (!Number.isFinite(selMin)) selMin = 0;
+    }
     fmtDtpText(); updateFromDate();
   }
 
@@ -233,9 +302,17 @@ export function initTsTool() {
   }
 
   // Keyboard navigation inside the calendar grid (date-picker pattern).
+  // Arrow/Home/End/Page keys move FOCUS only — the value changes solely on
+  // Enter/Space/click, so browsing the calendar never rewrites the timestamp.
   function dtpFocusDate(y, m, d) {
-    setDtpDate(y, m, d);
-    const btn = dtpGrid.querySelector(`.dtp-day[data-y="${y}"][data-m="${m}"][data-d="${d}"]`);
+    const last = new Date(y, m + 1, 0).getDate();
+    const dd = Math.min(Math.max(d, 1), last);
+    if (y !== viewYear || m !== viewMonth) {
+      viewYear = y;
+      viewMonth = m;
+      renderDtp();
+    }
+    const btn = dtpGrid.querySelector(`.dtp-day[data-y="${y}"][data-m="${m}"][data-d="${dd}"]`);
     if (btn && btn.focus) btn.focus();
   }
 
@@ -255,9 +332,21 @@ export function initTsTool() {
       if (dtpInside) { dtpInside = false; return; }
       closeDtp();
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDtp(); });
+    // Only steal Escape when the picker is open and focused inside it.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dtp.classList.contains('open') && dtp.contains(document.activeElement)) {
+        e.stopPropagation();
+        closeDtp();
+      }
+    });
 
     // Delegated day selection (survives innerHTML re-renders).
+    // A second click on the SAME day within 500 ms confirms immediately
+    // (same as Done). Timing is tracked manually because native dblclick
+    // is unreliable here: every click re-renders the grid, replacing the
+    // button node mid-gesture so the browser never fires dblclick.
+    let lastDayClickKey = '';
+    let lastDayClickAt = 0;
     dtpGrid.addEventListener('click', (e) => {
       const btn = e.target && e.target.closest ? e.target.closest('.dtp-day') : null;
       if (!btn || !btn.dataset) return;
@@ -266,6 +355,18 @@ export function initTsTool() {
       const d = parseInt(btn.dataset.d, 10);
       if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return;
       setDtpDate(y, m, d);
+      const key = y + '-' + m + '-' + d;
+      const now = Date.now();
+      if (key === lastDayClickKey && now - lastDayClickAt < 500) {
+        lastDayClickKey = '';
+        clampSpin(dtpHour, 0, 23);
+        clampSpin(dtpMin, 0, 59);
+        setDtpTime(parseInt(dtpHour.value, 10), parseInt(dtpMin.value, 10));
+        closeDtp();
+        return;
+      }
+      lastDayClickKey = key;
+      lastDayClickAt = now;
       const fresh = dtpGrid.querySelector(`.dtp-day[data-y="${y}"][data-m="${m}"][data-d="${d}"]`);
       if (fresh && fresh.focus) fresh.focus({ preventScroll: true });
     });
@@ -317,15 +418,21 @@ export function initTsTool() {
     $('tsDtpMinDown').addEventListener('click', () => spinStep(dtpMin, -1, 0, 59));
 
     // Live update while typing, clamp on blur/change.
+    // Read the *other* field from the DOM (not stale sel*) so clearing one
+    // box never corrupts the other unit mid-typing.
     dtpHour.addEventListener('input', () => {
       let v = parseInt(dtpHour.value, 10);
       if (!Number.isFinite(v)) v = 0;
-      setDtpTime(Math.max(0, Math.min(23, v)), selMin);
+      let other = parseInt(dtpMin.value, 10);
+      if (!Number.isFinite(other)) other = selMin;
+      setDtpTime(Math.max(0, Math.min(23, v)), Math.max(0, Math.min(59, other)));
     });
     dtpMin.addEventListener('input', () => {
       let v = parseInt(dtpMin.value, 10);
       if (!Number.isFinite(v)) v = 0;
-      setDtpTime(selHour, Math.max(0, Math.min(59, v)));
+      let other = parseInt(dtpHour.value, 10);
+      if (!Number.isFinite(other)) other = selHour;
+      setDtpTime(Math.max(0, Math.min(23, other)), Math.max(0, Math.min(59, v)));
     });
     dtpHour.addEventListener('change', () => { clampSpin(dtpHour, 0, 23); setDtpTime(parseInt(dtpHour.value, 10), selMin); });
     dtpMin.addEventListener('change', () => { clampSpin(dtpMin, 0, 59); setDtpTime(selHour, parseInt(dtpMin.value, 10)); });
@@ -371,12 +478,62 @@ export function initTsTool() {
   if ($('tsCopy')) {
     $('tsCopy').addEventListener('click', async () => {
       const v = (tsUnixInput.value || '').trim();
-      if (!v) {
-        toast('Nothing to copy');
+      // Copy only digit input — never placeholder or invalid text
+      if (!/^-?\d+$/.test(v)) {
+        toast('Nothing to copy — enter a valid timestamp first');
         return;
       }
       const ok = await copyText(v);
       toast(ok ? 'Timestamp copied!' : 'Copy failed');
     });
+  }
+
+  if ($('tsLink')) {
+    $('tsLink').addEventListener('click', async () => {
+      const v = (tsUnixInput.value || '').trim();
+      if (!v || !/^-?\d+$/.test(v)) { toast('Nothing to share yet'); return; }
+      writeHashParams({ ts: v });
+      await copyShareLink();
+    });
+  }
+
+  // Deep-link restore: #ts=... (overrides the "now" default set above)
+  try {
+    const hp = readHashParams();
+    if (hp.ts && /^-?\d{1,25}$/.test(String(hp.ts).trim())) {
+      tsUnixInput.value = String(hp.ts).trim();
+      updateFromUnix();
+      // Keep the calendar in sync so the picker shows the linked date, not "now".
+      try {
+        const sec = Number((() => {
+          const big = BigInt(String(hp.ts).trim());
+          const abs = big < 0n ? -big : big;
+          if (abs <= 9999999999n) return big;
+          const floorDiv = (a, b) => {
+            const q = a / b;
+            const r = a % b;
+            return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
+          };
+          let s = floorDiv(big, 1000n);
+          if (abs > 9999999999999n) s = floorDiv(s, 1000n);
+          if (abs > 9999999999999999n) s = floorDiv(s, 1000n);
+          return s;
+        })());
+        if (Number.isFinite(sec)) {
+          const d = new Date(sec * 1000);
+          if (!isNaN(d.getTime()) && dtp) {
+            selYear = d.getFullYear(); selMonth = d.getMonth(); selDay = d.getDate();
+            selHour = d.getHours(); selMin = d.getMinutes();
+            viewYear = selYear; viewMonth = selMonth;
+            dtpHasValue = true;
+            if (dtpHour) dtpHour.value = pad(selHour);
+            if (dtpMin) dtpMin.value = pad(selMin);
+            renderDtp(); fmtDtpText(); updateFromDate();
+          }
+        }
+      } catch { /* keep the converted timestamp even if calendar sync fails */ }
+    }
+  } catch {
+    // Ignore malformed deep links
   }
 }

@@ -3,6 +3,61 @@
  */
 
 import { $, escapeHtml, toast, copyText } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
+
+export const DORK_OPS = ['site', 'intitle', 'inurl', 'intext', 'filetype'];
+
+export function quoteIfNeeded(v) {
+  // Google treats a space as AND — wrap multi-word operator values in quotes
+  if (/[\s"]/.test(v) && !(/^".*"$/.test(v))) {
+    return `"${v.replace(/"/g, '')}"`;
+  }
+  return v;
+}
+
+// Pure query builder (testable): fields -> query string
+export function buildDorkQuery({ site = '', intitle = '', inurl = '', intext = '', filetype = '', keyword = '' } = {}) {
+  const parts = [];
+  const s = site.trim(), it = intitle.trim(), iu = inurl.trim();
+  const ix = intext.trim(), ft = filetype.trim(), kw = keyword.trim();
+  if (s) parts.push(`site:${quoteIfNeeded(s)}`);
+  if (it) parts.push(`intitle:${quoteIfNeeded(it)}`);
+  if (iu) parts.push(`inurl:${quoteIfNeeded(iu)}`);
+  if (ix) parts.push(`intext:${quoteIfNeeded(ix)}`);
+  if (ft) parts.push(`filetype:${quoteIfNeeded(ft)}`);
+  if (kw) parts.push(kw);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+// Pure query parser (testable): query -> { site, intitle, ..., keyword }
+export function parseDorkQuery(query) {
+  const out = { site: '', intitle: '', inurl: '', intext: '', filetype: '', keyword: '' };
+  // Operator-aware: keeps intitle:"admin login" as ONE token; leading "-" (negation) stays with the token
+  const tokenRe = /(-?\w+:"[^"]*"|-?\w+:\S+|"[^"]*"|\S+)/g;
+  const remaining = [];
+  let m;
+  while ((m = tokenRe.exec(query)) !== null) {
+    const tok = m[1];
+    const neg = tok.startsWith('-');
+    const core = neg ? tok.slice(1) : tok;
+    const colon = core.indexOf(':');
+    if (colon > 0) {
+      const op = core.slice(0, colon).toLowerCase();
+      const val = core.slice(colon + 1).replace(/^"(.*)"$/, '$1');
+      if (DORK_OPS.includes(op)) {
+        // Preserve negation (e.g. -site:example.com) in the operator value.
+        // Repeated operators are concatenated so `site:a site:b` survives a
+        // freeform -> fields -> freeform round-trip instead of dropping `a`.
+        const v = (neg ? '-' : '') + val;
+        out[op] = out[op] ? `${out[op]} ${v}` : v;
+        continue;
+      }
+    }
+    remaining.push(tok);
+  }
+  out.keyword = remaining.join(' ').replace(/\s+/g, ' ').trim();
+  return out;
+}
 
 export function initDorkTool() {
   const dorkSearchBtn = $('dorkSearchBtn');
@@ -93,21 +148,21 @@ export function initDorkTool() {
   let dorkFromFields = false;
 
   function dorkBuild() {
-    const parts = [];
-    const s = $('dorkSite').value.trim();
-    const it = $('dorkIntitle').value.trim();
-    const iu = $('dorkInurl').value.trim();
-    const ix = $('dorkIntext').value.trim();
-    const ft = $('dorkFiletype').value.trim();
-    const kw = $('dorkKeyword').value.trim();
+    const val = (id) => { const el = $(id); return el ? el.value : ''; };
+    return buildDorkQuery({
+      site: val('dorkSite'),
+      intitle: val('dorkIntitle'),
+      inurl: val('dorkInurl'),
+      intext: val('dorkIntext'),
+      filetype: val('dorkFiletype'),
+      keyword: val('dorkKeyword'),
+    });
+  }
 
-    if (s) parts.push(`site:${s}`);
-    if (it) parts.push(`intitle:${it}`);
-    if (iu) parts.push(`inurl:${iu}`);
-    if (ix) parts.push(`intext:${ix}`);
-    if (ft) parts.push(`filetype:${ft}`);
-    if (kw) parts.push(kw);
-    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  // Sync shareable state to the URL on every edit (replaceState: no history spam)
+  function syncDorkHash(q) {
+    if (q && q.length <= 2000) writeHashParams({ q });
+    else clearHashParams();
   }
 
   function dorkUpdateFromFields() {
@@ -116,29 +171,19 @@ export function initDorkTool() {
     const q = dorkBuild();
     $('dorkFreeform').value = q;
     $('dorkPreview').textContent = q || '(empty query)';
+    syncDorkHash(q);
     dorkFromFields = false;
   }
 
   function dorkParseFreeform(query) {
-    const ops = { site: 'dorkSite', intitle: 'dorkIntitle', inurl: 'dorkInurl', intext: 'dorkIntext', filetype: 'dorkFiletype' };
-    Object.keys(ops).forEach(k => $(ops[k]).value = '');
-    const tokenRe = /("(?:[^"]*)"|\S+)/g;
-    const remaining = [];
-    let m;
-    while ((m = tokenRe.exec(query)) !== null) {
-      const tok = m[1];
-      const colon = tok.indexOf(':');
-      if (colon > 0) {
-        const op = tok.slice(0, colon).toLowerCase();
-        const val = tok.slice(colon + 1).replace(/^"(.*)"$/, '$1');
-        if (ops[op]) {
-          $(ops[op]).value = val;
-          continue;
-        }
-      }
-      remaining.push(tok);
-    }
-    $('dorkKeyword').value = remaining.join(' ').replace(/\s+/g, ' ').trim();
+    const parsed = parseDorkQuery(query);
+    const setVal = (id, v) => { const el = $(id); if (el) el.value = v; };
+    setVal('dorkSite', parsed.site);
+    setVal('dorkIntitle', parsed.intitle);
+    setVal('dorkInurl', parsed.inurl);
+    setVal('dorkIntext', parsed.intext);
+    setVal('dorkFiletype', parsed.filetype);
+    setVal('dorkKeyword', parsed.keyword);
   }
 
   function dorkUpdateFromFree() {
@@ -147,6 +192,7 @@ export function initDorkTool() {
     const q = $('dorkFreeform').value.trim();
     dorkParseFreeform(q);
     $('dorkPreview').textContent = q || '(empty query)';
+    syncDorkHash(q);
     dorkFromFree = false;
   }
 
@@ -161,14 +207,18 @@ export function initDorkTool() {
       toast('Build a query first');
       return;
     }
-    window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+    if (q.length > 2048) {
+      toast('Query is very long (>2048 chars) — Google may truncate it');
+    }
+    const win = window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+    if (!win) toast('Popup blocked — allow popups for this site, or use Copy Query');
   });
 
   if ($('dorkCopyBtn')) {
     $('dorkCopyBtn').addEventListener('click', async () => {
       const q = $('dorkFreeform').value.trim();
       if (!q) {
-        toast('Nothing to copy');
+        toast('Nothing to copy — build a query first');
         return;
       }
       const ok = await copyText(q);
@@ -181,6 +231,16 @@ export function initDorkTool() {
       dorkFields.forEach(id => { if ($(id)) $(id).value = ''; });
       $('dorkFreeform').value = '';
       $('dorkPreview').textContent = '(empty query)';
+      clearHashParams();
+    });
+  }
+
+  if ($('dorkLink')) {
+    $('dorkLink').addEventListener('click', async () => {
+      const q = $('dorkFreeform').value.trim();
+      if (!q) { toast('Build a query first'); return; }
+      if (q.length <= 2000) writeHashParams({ q });
+      await copyShareLink();
     });
   }
 
@@ -235,4 +295,15 @@ export function initDorkTool() {
     $('dorkSearch').addEventListener('input', (e) => renderDorkLibrary(e.target.value));
   }
   renderDorkLibrary();
+
+  // Deep-link restore: #q=...
+  try {
+    const hp = readHashParams();
+    if (hp.q) {
+      $('dorkFreeform').value = String(hp.q).slice(0, 2000);
+      dorkUpdateFromFree();
+    }
+  } catch {
+    // Ignore malformed deep links
+  }
 }
