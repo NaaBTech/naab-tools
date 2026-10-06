@@ -378,7 +378,9 @@ export function initJsonTool() {
         return;
       }
       try {
-        const parsed = JSON.parse(raw);
+        // Strip UTF-8 BOM (same as parseAndDisplay) so pasted/file content minifies consistently
+        const src = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
+        const parsed = JSON.parse(src);
         const minified = JSON.stringify(parsed);
         lastValidJsonText = minified;
         pathMap.clear();
@@ -399,6 +401,7 @@ export function initJsonTool() {
       } catch (e) {
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('err', 'Cannot minify invalid JSON'));
+        jsonStatus.appendChild(document.createTextNode(' ' + ((e && e.message) || 'Check syntax and try again.')));
       }
     });
   }
@@ -448,6 +451,7 @@ export function initJsonTool() {
       btn.classList.add('active');
       btn.setAttribute('aria-pressed', 'true');
       const view = btn.dataset.jview;
+      if (!jsonFormatted || !jsonTree) return;
       if (view === 'formatted') {
         jsonFormatted.style.display = 'block';
         jsonTree.style.display = 'none';

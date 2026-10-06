@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://dns.quad9.net https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
 <link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="manifest" href="../assets/manifest.webmanifest">
@@ -14,6 +15,9 @@
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
@@ -30,6 +34,7 @@
 <meta property="og:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@naabtech">
+<meta name="twitter:creator" content="@naabtech">
 <meta name="twitter:title" content="IP / DNS Lookup — Parallel DoH &amp; GeoIP Lookup | NaaB Tools">
 <meta name="twitter:description" content="Look up IP geolocation, ASN, ISP data, and resolve DNS records (A, AAAA, MX, NS, TXT, CAA, SOA, SRV) using secure DNS-over-HTTPS.">
 <meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
@@ -84,7 +89,7 @@
       "name": "Which DNS providers are used?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Cloudflare, Google and Quad9 DNS-over-HTTPS (plus Cloudflare via IP literal) raced in parallel \u2014 the fastest response wins, so one blocked provider cannot stall the lookup. If all DoH providers are unreachable, a HackerTarget fallback API is tried once."
+        "text": "Cloudflare, Google and Quad9 DNS-over-HTTPS raced in parallel \u2014 the fastest response wins, so one blocked provider cannot stall the lookup. If all DoH providers are unreachable, a HackerTarget fallback API is tried once."
       }
     },
     {
@@ -232,8 +237,8 @@
         <p class="desc">Geolocation for IPv4/IPv6 addresses (multi-provider fallback) and parallel DNS-over-HTTPS resolution for domains (Cloudflare, Google, Quad9). Everything runs client-side; only the lookup query is sent to public APIs.</p>
         <label class="field">
           <span>IP address or domain</span>
-          <input type="text" id="lookupInput" autocomplete="off" spellcheck="false" placeholder="Enter IP (8.8.8.8) or domain (example.com)...">
-          <span class="field-hint">IPv4 / IPv6 returns geolocation; a hostname returns A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records in parallel.</span>
+          <input type="text" id="lookupInput" autocomplete="off" spellcheck="false" placeholder="Enter IP (8.8.8.8) or domain (example.com)..." aria-describedby="lookupHint">
+          <span class="field-hint" id="lookupHint">IPv4 / IPv6 returns geolocation; a hostname returns A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records in parallel.</span>
         </label>
         <div class="btn-row">
           <button type="button" class="btn primary" id="lookupBtn">Lookup</button>
@@ -258,7 +263,7 @@
         </details>
         <details class="faq">
           <summary>Which DNS providers are used?</summary>
-          <p>Cloudflare, Google and Quad9 DNS-over-HTTPS (plus Cloudflare via IP literal) raced in parallel — the fastest response wins, so one blocked provider cannot stall the lookup. If all DoH providers are unreachable, a HackerTarget fallback API is tried once.</p>
+          <p>Cloudflare, Google and Quad9 DNS-over-HTTPS raced in parallel — the fastest response wins, so one blocked provider cannot stall the lookup. If all DoH providers are unreachable, a HackerTarget fallback API is tried once.</p>
         </details>
         <details class="faq">
           <summary>What does the rec column mean?</summary>
@@ -289,7 +294,7 @@
         <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
-      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
       <div class="footer-powered">
         Powered by
         <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">

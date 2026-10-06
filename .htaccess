@@ -20,7 +20,7 @@ ErrorDocument 403 /404.html
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^(.*[^/])$ $1/ [R=301,L]
   # Well-known URI (RFC 9116): /security.txt -> /.well-known/security.txt (internal rewrite, no extra round-trip)
-  RewriteRule ^security\.txt$ .well-known/security.txt [L]
+  RewriteRule ^security\.txt$ /.well-known/security.txt [L]
 </IfModule>
 
 # Security Headers
@@ -82,6 +82,8 @@ ErrorDocument 403 /404.html
   ExpiresActive On
   ExpiresByType image/svg+xml "access plus 1 month"
   ExpiresByType image/png "access plus 1 month"
+  ExpiresByType image/x-icon "access plus 1 month"
+  ExpiresByType image/vnd.microsoft.icon "access plus 1 month"
   ExpiresByType text/css "access plus 1 day"
   ExpiresByType text/javascript "access plus 1 day"
   ExpiresByType application/javascript "access plus 1 day"
@@ -104,6 +106,10 @@ ErrorDocument 403 /404.html
   </FilesMatch>
   <FilesMatch "\.(html)$">
     Header always set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+  # Data/discovery files: short TTL so sitemap, manifest and policies propagate fast
+  <FilesMatch "\.(json|webmanifest|xml|txt)$">
+    Header always set Cache-Control "public, max-age=3600, must-revalidate"
   </FilesMatch>
 </IfModule>
 
@@ -149,3 +155,4 @@ RedirectMatch 404 /\.git
 RedirectMatch 404 /\.env(\.|$)
 RedirectMatch 404 /\.DS_Store$
 RedirectMatch 404 /(\.bak|~|\.swp)$
+RedirectMatch 404 /\.log$

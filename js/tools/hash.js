@@ -46,10 +46,8 @@ function md5Core(x, len) {
   return [a, b, c, d];
 }
 function md5Rstr2binl(input) {
-  const output = [];
-  if (input.length === 0) return output;
-  output[(input.length >> 2) - 1] = undefined;
-  for (let i = 0; i < output.length; i += 1) output[i] = 0;
+  if (input.length === 0) return [];
+  const output = new Array(((input.length + 3) >> 2)).fill(0);
   const length8 = input.length * 8;
   for (let i = 0; i < length8; i += 8) output[i >> 5] |= (input.charCodeAt(i / 8) & 0xff) << i % 32;
   return output;
@@ -401,8 +399,12 @@ export function initHashTool() {
     try {
       const buf = await file.arrayBuffer();
       requireSubtle();
-      for (const id in shaAlgos) {
-        const h = await crypto.subtle.digest(shaAlgos[id], buf);
+      // Digest SHA-1/256/512 in parallel on the same buffer (independent ops).
+      const shaEntries = Object.entries(shaAlgos);
+      const shaResults = await Promise.all(
+        shaEntries.map(([id, algo]) => crypto.subtle.digest(algo, buf).then((h) => [id, h]))
+      );
+      for (const [id, h] of shaResults) {
         const el = $(id);
         if (el) {
           el.textContent = Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -429,7 +431,8 @@ export function initHashTool() {
       } catch {
         // Worker unavailable — fall back to the main thread. Pure-JS SHA-3
         // runs at a few MB/s, so it is skipped for large files to avoid
-        // freezing the tab for tens of seconds.
+        // freezing the tab for tens of seconds. MD5 builds a full in-memory
+        // string copy, so it is skipped for very large files to avoid OOM.
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (bytes.length > 10 * 1024 * 1024) {
           setBg('h-sha3_256', 'Skipped for files > 10 MB (pure-JS SHA-3 would freeze the tab)');
@@ -438,7 +441,11 @@ export function initHashTool() {
           setDone('h-sha3_256', sha3_pure(256, bytes));
           setDone('h-sha3_512', sha3_pure(512, bytes));
         }
-        setDone('h-md5', md5RawBytes(bytes));
+        if (bytes.length > 25 * 1024 * 1024) {
+          setBg('h-md5', 'Skipped for files > 25 MB in fallback mode (Web Worker unavailable)');
+        } else {
+          setDone('h-md5', md5RawBytes(bytes));
+        }
       }
       focusResult($('hashResults'));
       toast('File hashed: ' + file.name);
@@ -469,17 +476,25 @@ export function initHashTool() {
     hashDropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       hashDropZone.classList.remove('dragover');
-      if (e.dataTransfer.files.length) hashFile(e.dataTransfer.files[0]);
+      if (e.dataTransfer.files.length) {
+        if (e.dataTransfer.files.length > 1) toast('Multiple files dropped — hashing the first one only');
+        hashFile(e.dataTransfer.files[0]);
+      }
     });
     hashFileInput.addEventListener('change', (e) => {
-      if (e.target.files.length) hashFile(e.target.files[0]);
+      if (e.target.files.length) {
+        if (e.target.files.length > 1) toast('Multiple files selected — hashing the first one only');
+        hashFile(e.target.files[0]);
+      }
     });
   }
 
   // Copy buttons (ignore placeholder + in-progress states)
   document.querySelectorAll('.hash-row .copy').forEach(b => {
     b.addEventListener('click', async () => {
-      const val = $(b.dataset.copy).textContent;
+      const target = b.dataset.copy ? $(b.dataset.copy) : null;
+      if (!target) return;
+      const val = target.textContent;
       if (!val || val === '—' || /^computing/i.test(val) || /unsupported/i.test(val) || /skipped/i.test(val)) {
         toast('Nothing to copy yet — click Generate Hashes first');
         return;

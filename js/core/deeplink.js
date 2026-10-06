@@ -17,12 +17,14 @@ export const HASH_BUDGET = 4000;
 // into browser history, server logs or a shared link by accident.
 // Exact-match set + substring pattern so camelCase keys like hmacKey,
 // jwtSecretKey, aesPass or apiKey can never slip through.
+// NOTE: bare "auth" is intentionally NOT matched — it would strip innocent
+// keys like "author". Auth secrets are covered by authtoken/authorization/apiKey.
 const SENSITIVE_KEYS = new Set([
   'pass', 'passphrase', 'password', 'passwd', 'pwd', 'secret', 'key', 'hmac',
   'token', 'jwt', 'cipher', 'ciphertext', 'plaintext', 'private', 'privkey',
   'output', 'result', 'message', 'msg',
 ]);
-const SENSITIVE_SUBSTR_RE = /(pass|passwd|pwd|secret|hmac|token|jwt|cipher|privkey|auth|api[_-]?key|eddsa|ecdsa|pem|jwk)/i;
+const SENSITIVE_SUBSTR_RE = /(pass|passwd|pwd|secret|hmac|token|jwt|cipher|privkey|authtoken|authorization|api[_-]?key|eddsa|ecdsa|pem|jwk)/i;
 const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function readHashParams() {
@@ -87,11 +89,13 @@ export function clearHashParams() {
 
 // Restore plain field values from hash params: { hashKey: elementId }.
 // Fires input/change so enhanced controls (.csel) and live listeners follow.
+// Values are truncated (defense-in-depth) so a crafted long hash cannot
+// inject megabytes into a field even if a caller forgets to slice.
 export function restoreInto(map) {
   const p = readHashParams();
   let applied = 0;
   for (const k of Object.keys(map)) {
-    if (!(k in p)) continue;
+    if (!Object.prototype.hasOwnProperty.call(p, k)) continue;
     const el = document.getElementById(map[k]);
     if (!el) continue;
     if (el.type === 'checkbox') {
@@ -99,7 +103,7 @@ export function restoreInto(map) {
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
-      el.value = p[k];
+      el.value = String(p[k]).slice(0, 4000);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     }

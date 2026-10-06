@@ -12,7 +12,7 @@ import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner,
 
 export const AES_V1_MAGIC = 'NAL1';
 export const AES_DEFAULT_ITERATIONS = 600000;
-export const AES_MIN_ITERATIONS = 50000;
+export const AES_MIN_ITERATIONS = 50000; // decrypt-compat floor (legacy payloads); new encrypts always use DEFAULT (600k, OWASP)
 export const AES_MAX_ITERATIONS = 2000000;
 export const AES_SALT_LEN = 16;
 export const AES_IV_LEN = 12;

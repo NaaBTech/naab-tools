@@ -157,7 +157,9 @@ export function initUuidTool() {
       // Clamp like generateUUIDs so the shared link is always valid
       const n = parseInt($('uuidCount').value, 10);
       const clamped = Number.isFinite(n) ? String(Math.min(Math.max(n, 1), 100)) : '1';
-      writeHashParams({ ver: $('uuidVer').value, count: clamped });
+      const rawVer = $('uuidVer') ? $('uuidVer').value : 'v4';
+      const ver = rawVer === 'v7' || rawVer === 'v4' ? rawVer : 'v4';
+      writeHashParams({ ver, count: clamped });
       await copyShareLink();
     });
   }

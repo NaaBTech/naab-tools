@@ -18,6 +18,8 @@ export function enhanceSelect(sel) {
   // A disabled native select must stay non-interactive after enhancement
   if (sel.disabled) { sel.dataset.enhanced = 'disabled'; return; }
   sel.dataset.enhanced = '1';
+  // Propagate required state to the custom control for a11y + validation parity
+  const isRequired = sel.required || sel.hasAttribute('required') || sel.getAttribute('aria-required') === 'true';
   sel.style.display = 'none';
 
   const wrapId = 'csel-' + (window.__cselSeq = (window.__cselSeq || 0) + 1);
@@ -39,7 +41,9 @@ export function enhanceSelect(sel) {
     const fallback = sel.getAttribute('aria-label') || sel.getAttribute('name') || sel.id || 'Options';
     wrap.setAttribute('aria-label', fallback);
   }
+  if (isRequired) wrap.setAttribute('aria-required', 'true');
   wrap.tabIndex = 0;
+  if (!sel.parentNode) return;
   sel.parentNode.insertBefore(wrap, sel);
   wrap.appendChild(sel);
 
@@ -488,10 +492,11 @@ export function initNavigation() {
   }
 
   let scrollTicking = false;
+  const raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (fn) => setTimeout(fn, 16);
   window.addEventListener('scroll', () => {
     if (!scrollTicking) {
       scrollTicking = true;
-      requestAnimationFrame(() => {
+      raf(() => {
         backToTopBtn.classList.toggle('visible', window.scrollY > 400);
         scrollTicking = false;
       });
@@ -512,9 +517,9 @@ export function initNavigation() {
         const t = Math.min((now - start) / DURATION, 1);
         const eased = 1 - Math.pow(1 - t, 3);
         el.textContent = Math.round(target * eased) + suffix;
-        if (t < 1) requestAnimationFrame(tick);
+        if (t < 1) raf(tick);
       };
-      requestAnimationFrame(tick);
+      raf(tick);
     };
 
     const counters = document.querySelectorAll('.home-stat-num');

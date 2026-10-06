@@ -7,7 +7,7 @@
 
 ## 🌟 Key Highlights
 
-- **🔒 100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except the IP address or domain you explicitly submit in **IP / DNS Lookup**, which is sent to public lookup APIs.
+- **🔒 100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Search on Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
 - **⚡ Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
 - **🛡️ NIST-Compliant Cryptography**:
   - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
@@ -48,10 +48,14 @@
 NaaBTools/
 ├── index.html                  # Homepage (Hero, tool categories, stats, quick search)
 ├── 404.html                    # Error page (root-absolute asset paths so it works at any URL depth)
+├── favicon.ico                 # Legacy favicon fallback (modern browsers use assets/favicon.svg + icon-192.png)
 ├── .htaccess                   # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching
 ├── sitemap.xml                 # XML Sitemap for search engines
 ├── robots.txt                  # Robots exclusion standard file
 ├── README.md                   # Repository documentation
+├── LICENSE                     # Proprietary license (All rights reserved)
+├── SECURITY.md                 # Security reporting policy
+├── .nojekyll                   # GitHub Pages: disable Jekyll processing
 ├── .well-known/
 │   └── security.txt            # Contact point for security reports (RFC 9116)
 ├── assets/
@@ -132,7 +136,7 @@ Visit `http://localhost:8080` in your web browser.
 
 ### Static Hosting
 
-Upload the entire folder directly to your web server document root (`public_html` / `htdocs` / `dist`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making the site fully portable across subfolders or root domains. The only exception is `404.html`, which deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it.
+Upload the entire folder directly to your web server document root (`public_html` / `htdocs` / `dist`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making tool pages portable across subfolders or root domains. Two root-absolute exceptions for domain-root installs: `404.html` deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it, and `.htaccess` assumes `RewriteBase /` + `ErrorDocument /404.html` (for a subfolder install e.g. `example.com/tools/`, set `ErrorDocument /tools/404.html` and `RewriteBase /tools/` as noted at the top of `.htaccess`).
 
 ### Sharing Results (Deep Links)
 
@@ -142,8 +146,8 @@ Tools sync their shareable, non-sensitive state to the URL hash (via `history.re
 
 ## 🔒 Security & Privacy Policy
 
-1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference and ethical-banner dismissal). The sole network exception is **IP / DNS Lookup**, whose queries go directly from your browser to public lookup APIs.
-2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`), with `connect-src` whitelisting limited to the APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `dns.quad9.net`, `api.hackertarget.com`, `cloudflare-dns.com`). The Apache layer (`.htaccess`) enforces the same policy plus `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, and HSTS.
+1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference and ethical-banner dismissal). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Search on Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
+2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `dns.quad9.net`, `api.hackertarget.com`, `cloudflare-dns.com`). The Apache layer (`.htaccess`) enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS.
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.
 
@@ -151,5 +155,7 @@ Tools sync their shareable, non-sensitive state to the URL hash (via `history.re
 
 ## 📄 License & Attribution
 
-&copy; 2026 **NaaB Tools**. All rights reserved.  
+&copy; 2026 **NaaB Tools**. All rights reserved. See [LICENSE](./LICENSE).  
 Developed and owned by [NaaB Tech](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/naabtech)
+
+Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).

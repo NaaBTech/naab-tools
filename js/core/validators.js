@@ -20,9 +20,18 @@ export function isIPv6(str) {
   const s = str.trim();
   // ReDoS/CPU guard: IPv6 text form never exceeds ~45 chars (+ zone id); reject huge inputs before the big regex
   if (!s || s.length > 100) return false;
+  // Split off RFC 4007 zone id ("%eth0", "%en0", "%vlan-10") before validating the address part.
+  // Zone ids may contain alphanumerics plus . _ - (e.g. "%eth.1", "%en_0", "%vlan-10").
+  let addr = s;
+  const pct = s.indexOf('%');
+  if (pct >= 0) {
+    const zone = s.slice(pct + 1);
+    addr = s.slice(0, pct);
+    if (!addr || !/^[A-Za-z0-9._-]{1,16}$/.test(zone)) return false;
+  }
   // Standard RFC 4291 / RFC 5952 IPv6 regex pattern
-  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/;
-  return ipv6Regex.test(s);
+  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/;
+  return ipv6Regex.test(addr);
 }
 
 export function isDomain(str) {
@@ -38,15 +47,16 @@ export function isDomain(str) {
   if (labels.length < 2) return false;
   const labelOk = (lbl) => {
     if (!lbl || lbl.length > 63) return false;
-    if (!/^[a-z0-9-]+$/.test(lbl)) return false;
+    // Unicode IDN labels (e.g. münchen) + classic ASCII/punycode
+    if (!/^(?:[a-z0-9\u00a1-\uffff-]+)$/u.test(lbl)) return false;
     if (lbl.startsWith('-') || lbl.endsWith('-')) return false;
     return true;
   };
   if (!labels.every(labelOk)) return false;
   const tld = labels[labels.length - 1];
-  // Letters, or internationalized punycode (xn--...) which mixes letters,
+  // Letters (incl. Unicode IDN), or internationalized punycode (xn--...) which mixes letters,
   // digits and hyphens but never starts/ends with one
-  if (!/^(?:[a-z]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/.test(tld)) return false;
+  if (!/^(?:[a-z\u00a1-\uffff]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/u.test(tld)) return false;
   return true;
 }
 

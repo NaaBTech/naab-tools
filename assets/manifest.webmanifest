@@ -9,8 +9,30 @@
   "dir": "ltr",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
-  "orientation": "any",
+  "orientation": "natural",
   "categories": ["developer", "utilities", "security"],
+  "shortcuts": [
+    {
+      "name": "Encoder / Decoder",
+      "url": "/encoder/",
+      "description": "Encode and decode Base64, URL, Hex and more"
+    },
+    {
+      "name": "Hash Generator",
+      "url": "/hash/",
+      "description": "Generate MD5, SHA-2 and SHA-3 hashes"
+    },
+    {
+      "name": "Password Generator",
+      "url": "/pwgen/",
+      "description": "Generate secure random passwords"
+    },
+    {
+      "name": "IP / DNS Lookup",
+      "url": "/ipdns/",
+      "description": "Look up IP geolocation and DNS records"
+    }
+  ],
   "background_color": "#0D1117",
   "theme_color": "#0D1117",
   "icons": [

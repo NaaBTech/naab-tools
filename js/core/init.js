@@ -6,6 +6,15 @@
  */
 (function () {
   try {
+    // Clickjacking fallback for static hosts (e.g. GitHub Pages) where
+    // server headers (X-Frame-Options / frame-ancestors) cannot be sent:
+    // refuse to run inside a foreign iframe. Same-origin embeds (none used
+    // by this site) are unaffected since top === self there too.
+    if (window.top !== window.self) {
+      try { window.top.location = window.self.location; } catch (e) { /* cross-origin: at least stop rendering */ }
+    }
+  } catch (e) {}
+  try {
     document.documentElement.classList.add('js');
   } catch (e) {}
   try {

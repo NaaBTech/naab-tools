@@ -14,6 +14,8 @@ function isValidContactEmail(email) {
   if (!local || !domain) return false;
   if (local.startsWith('.') || local.endsWith('.')) return false;
   if (domain.startsWith('.') || domain.startsWith('-') || domain.endsWith('.')) return false;
+  // Reject per-label leading/trailing hyphens (e.g. user@b-.com, user@-b.com)
+  if (domain.split('.').some((lbl) => !lbl || lbl.startsWith('-') || lbl.endsWith('-'))) return false;
   return true;
 }
 

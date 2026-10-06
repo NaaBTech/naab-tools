@@ -9,6 +9,8 @@ import { $, toast, copyText } from '../core/utils.js';
 import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export function initTsTool() {
+  if (window.__naab_ts_inited) return;
+  window.__naab_ts_inited = true;
   const tsNowEl = $('tsNow');
   if (!tsNowEl) return;
 
@@ -175,6 +177,7 @@ export function initTsTool() {
   let dtpHasValue = false;
 
   function fmtDtpText() {
+    if (!dtpText) return;
     if (!dtpHasValue) {
       dtpText.textContent = 'Select date & time';
       dtpText.classList.add('empty');
@@ -185,10 +188,12 @@ export function initTsTool() {
   }
 
   function renderDow() {
+    if (!dtpDow) return;
     dtpDow.innerHTML = DOWS.map((d) => `<span>${d}</span>`).join('');
   }
 
   function renderGrid() {
+    if (!dtpGrid) return;
     const startDow = new Date(viewYear, viewMonth, 1).getDay();
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const prevDays = new Date(viewYear, viewMonth, 0).getDate();
@@ -217,6 +222,7 @@ export function initTsTool() {
   }
 
   function renderTitle() {
+    if (!dtpTitle) return;
     dtpTitle.textContent = `${MONTHS[viewMonth]} ${viewYear}`;
     // Announce month changes to screen readers (grid itself has no live region).
     try { dtpTitle.setAttribute('aria-live', 'polite'); } catch { /* ignore */ }
@@ -225,16 +231,18 @@ export function initTsTool() {
   function renderDtp() { renderTitle(); renderGrid(); }
 
   function updateFromDate() {
+    const outEl = $('tsFromdate');
+    if (!outEl) return;
     if (!dtpHasValue) {
-      $('tsFromdate').textContent = '—';
+      outEl.textContent = '—';
       return;
     }
     const d = new Date(selYear, selMonth, selDay, selHour, selMin);
     if (isNaN(d.getTime())) {
-      $('tsFromdate').textContent = '—';
+      outEl.textContent = '—';
       return;
     }
-    $('tsFromdate').textContent = String(Math.floor(d.getTime() / 1000));
+    outEl.textContent = String(Math.floor(d.getTime() / 1000));
   }
 
   function setDtpDate(y, m, d) {
@@ -285,6 +293,7 @@ export function initTsTool() {
   }
 
   function openDtp() {
+    if (!dtp || !dtpTrigger || !dtpGrid) return;
     dtp.classList.add('open');
     dtpTrigger.setAttribute('aria-expanded', 'true');
     // Flip the panel left when the trigger sits near the right viewport edge
@@ -303,6 +312,7 @@ export function initTsTool() {
   }
 
   function closeDtp() {
+    if (!dtp || !dtpTrigger) return;
     const wasOpen = dtp.classList.contains('open');
     dtp.classList.remove('open');
     dtpTrigger.setAttribute('aria-expanded', 'false');
@@ -335,7 +345,7 @@ export function initTsTool() {
     dtpFocusDate(base.getFullYear(), base.getMonth(), Math.min(d, last));
   }
 
-  if (dtp && dtpTrigger && dtpPanel) {
+  if (dtp && dtpTrigger && dtpPanel && dtpGrid) {
     dtpTrigger.addEventListener('click', toggleDtp);
 
     // Outside-close via mousedown flag (robust against stopPropagation gaps).
@@ -414,69 +424,73 @@ export function initTsTool() {
       }
     });
 
-    $('tsDtpPrev').addEventListener('click', () => {
+    $('tsDtpPrev')?.addEventListener('click', () => {
       viewMonth--;
       if (viewMonth < 0) { viewMonth = 11; viewYear--; }
       renderDtp();
     });
-    $('tsDtpNext').addEventListener('click', () => {
+    $('tsDtpNext')?.addEventListener('click', () => {
       viewMonth++;
       if (viewMonth > 11) { viewMonth = 0; viewYear++; }
       renderDtp();
     });
 
-    $('tsDtpHourUp').addEventListener('click', () => spinStep(dtpHour, 1, 0, 23));
-    $('tsDtpHourDown').addEventListener('click', () => spinStep(dtpHour, -1, 0, 23));
-    $('tsDtpMinUp').addEventListener('click', () => spinStep(dtpMin, 1, 0, 59));
-    $('tsDtpMinDown').addEventListener('click', () => spinStep(dtpMin, -1, 0, 59));
+    $('tsDtpHourUp')?.addEventListener('click', () => spinStep(dtpHour, 1, 0, 23));
+    $('tsDtpHourDown')?.addEventListener('click', () => spinStep(dtpHour, -1, 0, 23));
+    $('tsDtpMinUp')?.addEventListener('click', () => spinStep(dtpMin, 1, 0, 59));
+    $('tsDtpMinDown')?.addEventListener('click', () => spinStep(dtpMin, -1, 0, 59));
 
     // Live update while typing, clamp on blur/change.
     // Read the *other* field from the DOM (not stale sel*) so clearing one
     // box never corrupts the other unit mid-typing.
-    dtpHour.addEventListener('input', () => {
+    if (dtpHour) dtpHour.addEventListener('input', () => {
       let v = parseInt(dtpHour.value, 10);
       if (!Number.isFinite(v)) v = 0;
-      let other = parseInt(dtpMin.value, 10);
+      let other = dtpMin ? parseInt(dtpMin.value, 10) : selMin;
       if (!Number.isFinite(other)) other = selMin;
       setDtpTime(Math.max(0, Math.min(23, v)), Math.max(0, Math.min(59, other)));
     });
-    dtpMin.addEventListener('input', () => {
+    if (dtpMin) dtpMin.addEventListener('input', () => {
       let v = parseInt(dtpMin.value, 10);
       if (!Number.isFinite(v)) v = 0;
-      let other = parseInt(dtpHour.value, 10);
+      let other = dtpHour ? parseInt(dtpHour.value, 10) : selHour;
       if (!Number.isFinite(other)) other = selHour;
       setDtpTime(Math.max(0, Math.min(23, other)), Math.max(0, Math.min(59, v)));
     });
-    dtpHour.addEventListener('change', () => { clampSpin(dtpHour, 0, 23); setDtpTime(parseInt(dtpHour.value, 10), selMin); });
-    dtpMin.addEventListener('change', () => { clampSpin(dtpMin, 0, 59); setDtpTime(selHour, parseInt(dtpMin.value, 10)); });
-    dtpHour.addEventListener('blur', () => { clampSpin(dtpHour, 0, 23); setDtpTime(parseInt(dtpHour.value, 10), selMin); });
-    dtpMin.addEventListener('blur', () => { clampSpin(dtpMin, 0, 59); setDtpTime(selHour, parseInt(dtpMin.value, 10)); });
+    if (dtpHour) {
+      dtpHour.addEventListener('change', () => { clampSpin(dtpHour, 0, 23); setDtpTime(parseInt(dtpHour.value, 10), selMin); });
+      dtpHour.addEventListener('blur', () => { clampSpin(dtpHour, 0, 23); setDtpTime(parseInt(dtpHour.value, 10), selMin); });
+    }
+    if (dtpMin) {
+      dtpMin.addEventListener('change', () => { clampSpin(dtpMin, 0, 59); setDtpTime(selHour, parseInt(dtpMin.value, 10)); });
+      dtpMin.addEventListener('blur', () => { clampSpin(dtpMin, 0, 59); setDtpTime(selHour, parseInt(dtpMin.value, 10)); });
+    }
 
-    $('tsDtpToday').addEventListener('click', () => {
+    $('tsDtpToday')?.addEventListener('click', () => {
       const d = new Date();
       setDtpDate(d.getFullYear(), d.getMonth(), d.getDate());
       setDtpTime(d.getHours(), d.getMinutes());
-      dtpHour.value = pad(selHour);
-      dtpMin.value = pad(selMin);
+      if (dtpHour) dtpHour.value = pad(selHour);
+      if (dtpMin) dtpMin.value = pad(selMin);
     });
-    $('tsDtpDone').addEventListener('click', () => {
-      clampSpin(dtpHour, 0, 23);
-      clampSpin(dtpMin, 0, 59);
-      setDtpTime(parseInt(dtpHour.value, 10), parseInt(dtpMin.value, 10));
+    $('tsDtpDone')?.addEventListener('click', () => {
+      if (dtpHour) clampSpin(dtpHour, 0, 23);
+      if (dtpMin) clampSpin(dtpMin, 0, 59);
+      setDtpTime(dtpHour ? parseInt(dtpHour.value, 10) : selHour, dtpMin ? parseInt(dtpMin.value, 10) : selMin);
       closeDtp();
     });
 
     function resetToNow() {
       const now = Math.floor(Date.now() / 1000);
-      tsUnixInput.value = String(now);
+      if (tsUnixInput) tsUnixInput.value = String(now);
       updateFromUnix();
       const d = new Date();
       selYear = d.getFullYear(); selMonth = d.getMonth(); selDay = d.getDate();
       selHour = d.getHours(); selMin = d.getMinutes();
       viewYear = selYear; viewMonth = selMonth;
       dtpHasValue = true;
-      dtpHour.value = pad(selHour);
-      dtpMin.value = pad(selMin);
+      if (dtpHour) dtpHour.value = pad(selHour);
+      if (dtpMin) dtpMin.value = pad(selMin);
       renderDtp(); fmtDtpText(); updateFromDate();
     }
 

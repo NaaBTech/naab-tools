@@ -253,7 +253,16 @@ header.topbar {
 .dropzone input[type="file"],
 input[type="file"].dz-file-input,
 input[type="file"].file-input-hidden {
-  display: none !important;
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }
 
 /* Hash comparison result */
@@ -1097,6 +1106,7 @@ body.home-active .ethical { display: none; }
 .home-cat-card:hover .home-cat-count { background: rgba(25,118,255,0.22); }
 
 .home-quick-search {
+  display: block; width: 100%; font: inherit; color: inherit;
   text-align: center; margin-bottom: 36px; padding: 20px 24px;
   background: var(--bg-elev); border: 1px solid var(--border);
   border-radius: 14px; transition: border-color .3s ease;

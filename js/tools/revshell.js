@@ -2,7 +2,33 @@
  * NaaB Tools — Reverse Shell Generator Tool Module
  */
 import { $, toast, copyText, focusResult, isIPv4, isIPv6, isDomain } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
+import { readHashParams, writeHashParams, clearHashParams, copyShareLink } from '../core/deeplink.js';
+
+// Private/reserved listener targets stay out of automatic URL/hash history
+// (same rule as ipdns.js) — explicit Copy Link may still share them.
+function isPrivateRevTarget(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return false;
+  if (isIPv4(s)) {
+    return (
+      s.startsWith('10.') || s.startsWith('192.168.') || s.startsWith('127.') ||
+      s.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(s) || s === '0.0.0.0' ||
+      /^100\.(6[4-9]|[78]\d|9\d|1[01]\d|12[0-7])\./.test(s) ||
+      s.startsWith('192.0.2.') || s.startsWith('198.51.100.') || s.startsWith('203.0.113.')
+    );
+  }
+  if (isIPv6(s)) {
+    const low = s.toLowerCase();
+    if (low === '::1' || low === '::') return true;
+    if (low.startsWith('fc') || low.startsWith('fd')) return true;
+    const firstHextet = low.split(':')[0] || '';
+    if (/^fe[89ab][0-9a-f]{0,2}$/i.test(firstHextet)) return true;
+    if (low.startsWith('2001:db8:')) return true;
+    return false;
+  }
+  const low = s.toLowerCase();
+  return low === 'localhost' || low.endsWith('.local') || low.endsWith('.internal') || low.endsWith('.lan');
+}
 
 export function initRevshellTool() {
   const rsGenBtn = $('rsGen');
@@ -90,8 +116,10 @@ export function initRevshellTool() {
     }
     out.textContent = tpl(ip, port);
     out.classList.remove('empty');
-    // Deep-link: #lang=..&ip=..&port=.. (listener details the user chose to share)
-    writeHashParams({ lang, ip, port });
+    // Deep-link: #lang=..&ip=..&port=.. (listener details the user chose to share).
+    // Private/lab targets are never auto-synced into history — explicit Copy Link only.
+    if (isPrivateRevTarget(ip)) clearHashParams();
+    else writeHashParams({ lang, ip, port });
     if (!quiet) focusResult(out);
   });
 

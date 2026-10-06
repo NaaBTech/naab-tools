@@ -138,7 +138,8 @@ export function initCidrTool() {
 
     let ipClass = 'Unknown';
     const firstOctet = (net >>> 24) & 255;
-    if (firstOctet >= 0 && firstOctet <= 126) ipClass = 'Class A';
+    if (firstOctet === 0) ipClass = 'Reserved (0.0.0.0/8)';
+    else if (firstOctet >= 1 && firstOctet <= 126) ipClass = 'Class A';
     else if (firstOctet === 127) ipClass = 'Loopback';
     else if (firstOctet >= 128 && firstOctet <= 191) ipClass = 'Class B';
     else if (firstOctet >= 192 && firstOctet <= 223) ipClass = 'Class C';

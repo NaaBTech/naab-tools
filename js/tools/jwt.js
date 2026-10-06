@@ -47,8 +47,10 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
       // Heuristic (tight): only flag long base64 blobs that actually decode
       // to ASN.1 DER (first byte 0x30 SEQUENCE). A 200-char alphanumeric
       // password no longer trips this — only pasted SPKI/DER public keys do.
+      // Threshold 512 chars (~384 bytes) avoids false positives on long
+      // passphrases while still catching real DER/SPKI blobs.
       const b64chars = trimmed.replace(/\s+/g, '');
-      if (b64chars.length >= 300 && /^[A-Za-z0-9+/=_-]+$/.test(b64chars) && !/\s/.test(trimmed)) {
+      if (b64chars.length >= 512 && /^[A-Za-z0-9+/=_-]+$/.test(b64chars) && !/\s/.test(trimmed)) {
         try {
           const probe = b64chars.replace(/-/g, '+').replace(/_/g, '/');
           let padded = probe.replace(/=+$/, '');
@@ -140,6 +142,8 @@ export function fmtDuration(ms) {
 }
 
 export function initJwtTool() {
+  if (window.__naab_jwt_inited) return;
+  window.__naab_jwt_inited = true;
   const jwtDecodeBtn = $('jwtDecodeBtn');
   if (!jwtDecodeBtn) return;
 

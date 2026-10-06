@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
 <link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="manifest" href="../assets/manifest.webmanifest">
@@ -14,6 +15,9 @@
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
@@ -30,6 +34,7 @@
 <meta property="og:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@naabtech">
+<meta name="twitter:creator" content="@naabtech">
 <meta name="twitter:title" content="AES Encrypt / Decrypt — Authenticated AES-256-GCM | NaaB Tools">
 <meta name="twitter:description" content="Secure symmetric AES-256-GCM encryption and decryption in your browser using PBKDF2 (600,000 rounds) and Web Crypto API.">
 <meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
@@ -42,7 +47,7 @@
   "name": "AES Encrypt / Decrypt — Authenticated AES-256-GCM | NaaB Tools",
   "url": "https://naabtools.ir/aes/",
   "image": "https://naabtools.ir/assets/og-image.png",
-  "description": "Secure symmetric AES-256-GCM encryption and decryption in your browser using PBKDF2 key derivation.",
+  "description": "Secure symmetric AES-256-GCM encryption and decryption in your browser using PBKDF2 (600,000 rounds) and Web Crypto API.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
   "browserRequirements": "Requires JavaScript",
@@ -232,21 +237,22 @@
         <p class="desc">Authenticated AES-256-GCM encryption via the Web Crypto API with PBKDF2 (600,000 rounds). Output is Base64 containing a v1 header + Salt (16&nbsp;B) + IV (12&nbsp;B) + ciphertext + auth tag — Salt and IV are also shown separately below for inspection. Legacy (header-less) payloads still decrypt. Keep the passphrase safe; there is no recovery.</p>
         <div class="grid-2">
           <label class="field"><span>Mode</span>
-            <select id="aesMode" aria-label="AES operation mode">
+            <select id="aesMode">
               <option value="encrypt">Encrypt (Plaintext &rarr; Base64 Ciphertext)</option>
               <option value="decrypt">Decrypt (Base64 Ciphertext &rarr; Plaintext)</option>
             </select>
           </label>
-          <div class="field"><span id="aesPassLabel">Passphrase</span>
+          <label class="field" for="aesPass"><span id="aesPassLabel">Passphrase</span>
             <div class="pw-field">
               <input type="password" id="aesPass" placeholder="Enter strong passphrase..." autocomplete="off" aria-labelledby="aesPassLabel">
               <button type="button" class="pw-toggle" id="aesPassToggle" aria-label="Show passphrase" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
-          </div>
+          </label>
         </div>
-        <label class="field"><span>Input</span>
-          <textarea id="aesInput" placeholder="Enter plaintext to encrypt, or paste Base64 ciphertext to decrypt..."></textarea>
+        <label class="field"><span>Plaintext or Base64 ciphertext</span>
+          <textarea id="aesInput" placeholder="Enter plaintext to encrypt, or paste Base64 ciphertext to decrypt..." aria-describedby="aesInputHint"></textarea>
         </label>
+        <p class="field-hint" id="aesInputHint">Encrypt mode takes plaintext; decrypt mode takes Base64 ciphertext produced by this tool.</p>
         <div class="btn-row">
           <button type="button" class="btn primary" id="aesGo">Execute Operation</button>
           <button type="button" class="btn" id="aesClear">Clear</button>
@@ -304,7 +310,7 @@
         <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
-      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
       <div class="footer-powered">
         Powered by
         <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">

@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
 <link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="manifest" href="../assets/manifest.webmanifest">
@@ -14,6 +15,9 @@
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
@@ -30,6 +34,7 @@
 <meta property="og:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@naabtech">
+<meta name="twitter:creator" content="@naabtech">
 <meta name="twitter:title" content="Privacy Policy — NaaB Tools">
 <meta name="twitter:description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
 <meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
@@ -38,6 +43,7 @@
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
+  "@id": "https://naabtools.ir/privacy/#page",
   "name": "Privacy Policy — NaaB Tools",
   "url": "https://naabtools.ir/privacy/",
   "description": "NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.",
@@ -150,7 +156,7 @@
       <div class="legal-page">
         <div class="legal-header">
           <h1>Privacy Policy</h1>
-          <p class="legal-updated">Last updated: October 5, 2026</p>
+          <p class="legal-updated">Last updated: October 6, 2026</p>
         </div>
         <div class="legal-content">
           <p>At NaaB Tools, accessible from this website, your privacy is fundamental to us. This Privacy Policy explains what information we collect — and, just as importantly, what we do not.</p>
@@ -165,11 +171,12 @@
             <li><strong>Cookies for tracking:</strong> We do not set tracking cookies. The only local storage we use is for your theme preference (dark or light mode) and your ethical-notice dismissal, both stored in your browser only.</li>
           </ul>
 
-          <h2>External API Requests</h2>
-          <p>Only one tool makes outbound network requests — <strong>IP / DNS Lookup</strong>, including its "My Public IP" feature. These requests are initiated directly from your browser:</p>
+          <h2>External Network Requests</h2>
+          <p>Almost every tool runs 100% offline in your browser. Only the following actions intentionally leave your device, always initiated directly from your browser:</p>
           <ul>
-            <li><strong>IP geolocation and public-IP detection:</strong> queries are sent to public services (ipwho.is, freeipapi.com, api.ipquery.io, api.ipify.org, api6.ipify.org) to retrieve publicly available information about an IP address or to determine your current public IP.</li>
-            <li><strong>DNS resolution:</strong> queries are sent to DNS-over-HTTPS providers (Cloudflare cloudflare-dns.com, Google dns.google, Quad9 dns.quad9.net), and — only when every DoH provider is unreachable — a fallback DNS API (api.hackertarget.com). The query content (the IP or domain you look up) is sent to those third-party services.</li>
+            <li><strong>IP / DNS Lookup</strong> (including "My Public IP"): queries are sent to public services for IP geolocation and public-IP detection (ipwho.is, freeipapi.com, api.ipquery.io, api.ipify.org, api6.ipify.org) and to DNS-over-HTTPS providers (Cloudflare cloudflare-dns.com, Google dns.google, Quad9 dns.quad9.net), plus — only when every DoH provider is unreachable — a fallback DNS API (api.hackertarget.com). The query content (the IP or domain you look up) is sent to those third-party services.</li>
+            <li><strong>Google Dork Builder → "Search on Google":</strong> clicking this button opens Google Search with your built query in a new tab (with <code>rel="noopener noreferrer"</code>). The full query text is therefore transmitted to Google. Nothing is sent until you click.</li>
+            <li><strong>Contact form:</strong> clicking Send opens your own email client with a pre-filled message to us (<code>mailto:</code>) — or copies the message so you can send it manually. The message leaves your device only via your email client.</li>
           </ul>
           <p>These third-party services have their own privacy policies. We encourage you to review them. We have no control over how these services handle data they receive.</p>
 
@@ -198,7 +205,7 @@
         <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
-      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device except public IP/DNS API queries.</p>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
       <div class="footer-powered">
         Powered by
         <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">

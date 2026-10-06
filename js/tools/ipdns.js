@@ -6,15 +6,39 @@
 import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, renderTableSafe, isIPv4, isIPv6, isDomain } from '../core/utils.js';
 import { readHashParams, writeHashParams, clearHashParams, copyShareLink } from '../core/deeplink.js';
 
-// Private/reserved IPv4 ranges (RFC 1918 / loopback / link-local / CGNAT-shared
-// is treated as non-shareable too). Kept as a pure helper so both the auto
-// hash-sync and the explicit Copy Link path enforce the same privacy rule.
+// Private/reserved targets are never written to the URL hash (RFC 1918 /
+// loopback / link-local / CGNAT / TEST-NET / IPv6 special ranges).
+// Kept as a pure helper so both the auto hash-sync and the explicit
+// Copy Link path enforce the same privacy rule.
 export function isPrivateIpTarget(v) {
   const s = String(v == null ? '' : v).trim();
+  if (!s) return false;
+  // IPv6 special ranges: loopback ::1, unspecified ::, ULA fc00::/7,
+  // link-local fe80::/10, documentation 2001:db8::/32, IPv4-mapped private.
+  if (isIPv6(s)) {
+    const low = s.toLowerCase();
+    if (low === '::1' || low === '::' || low === '::ffff:127.0.0.1') return true;
+    if (low.startsWith('fc') || low.startsWith('fd')) return true; // fc00::/7 ULA
+    const firstHextet = low.split(':')[0] || '';
+    if (/^fe[89ab][0-9a-f]{0,2}$/i.test(firstHextet)) return true; // fe80::/10
+    if (low.startsWith('2001:db8:')) return true; // documentation
+    // IPv4-mapped/compatible: ::ffff:10.x, ::ffff:192.168.x, etc.
+    const m = low.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (m) return isPrivateIpTarget(m[1]);
+    // Any other IPv6 containing a private IPv4 tail (e.g. ::10.0.0.1)
+    const tail = low.match(/(\d+\.\d+\.\d+\.\d+)$/);
+    if (tail && isIPv4(tail[1]) && isPrivateIpTarget(tail[1])) return true;
+    return false;
+  }
   if (!isIPv4(s)) return false;
   return (
     s.startsWith('10.') || s.startsWith('192.168.') || s.startsWith('127.') ||
-    s.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(s) || s === '0.0.0.0'
+    s.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(s) || s === '0.0.0.0' ||
+    // CGNAT shared space 100.64.0.0/10 (100.64–100.127)
+    /^100\.(6[4-9]|[78]\d|9\d|1[01]\d|12[0-7])\./.test(s) ||
+    // TEST-NET documentation ranges (RFC 5737) + benchmarking + reserved
+    s.startsWith('192.0.2.') || s.startsWith('198.51.100.') || s.startsWith('203.0.113.') ||
+    s.startsWith('192.0.0.') || s.startsWith('192.88.99.') || s.startsWith('0.')
   );
 }
 
@@ -299,6 +323,14 @@ export function initIpdnsTool() {
     const myIp = $('lookupMyIp');
     lookupBtn.disabled = true;
     if (myIp) myIp.disabled = true;
+    const releaseButtons = () => {
+      // Re-enable unless a newer lookup has already taken over the UI
+      // (its own finally will manage the buttons then).
+      if (mySeq === lookupSeq) {
+        lookupBtn.disabled = false;
+        if (myIp) myIp.disabled = false;
+      }
+    };
     setStatusSpinner('Resolving DNS for ' + domain + ' in parallel...');
 
     const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
@@ -329,7 +361,7 @@ export function initIpdnsTool() {
         // Let the first batch settle before firing the next — bounds peak
         // sockets without serializing the whole lookup.
         await Promise.allSettled(batch);
-        if (mySeq !== lookupSeq) return;
+        if (mySeq !== lookupSeq) { releaseButtons(); return; }
       }
     }
 

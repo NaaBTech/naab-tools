@@ -30,7 +30,9 @@ const TOOL_ROUTES = [
 
 function safeInit(fn, name) {
   try {
-    fn();
+    Promise.resolve(fn()).catch((err) => {
+      console.error(`[NaaB] ${name} init failed:`, err);
+    });
   } catch (err) {
     console.error(`[NaaB] ${name} init failed:`, err);
   }

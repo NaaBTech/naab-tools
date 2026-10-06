@@ -1,0 +1,29 @@
+# Security Policy
+
+## Reporting a vulnerability
+
+Please report security issues privately — do not open a public issue.
+
+- Contact page: https://naabtools.ir/contact/
+- Email: tools@naabtech.ir
+- Machine-readable contact: https://naabtools.ir/.well-known/security.txt
+
+Include the affected page/tool, steps to reproduce, and the potential
+impact. We will acknowledge receipt and keep you updated on remediation.
+
+## Scope
+
+NaaB Tools is a fully client-side static site (no backend, no database).
+In-scope: XSS/DOM-clobbering in tool outputs, crypto misuse (AES/Hash/JWT),
+deep-link secret leakage, CSP bypass, open-redirect or framing issues.
+
+Out-of-scope: availability of third-party lookup APIs (ipwho.is,
+freeipapi.com, api.ipquery.io, ipify, DoH providers, HackerTarget),
+social-engineering, or physical attacks.
+
+## Data handling
+
+All tool processing runs in your browser. Only user-initiated actions
+leave the device: IP/DNS lookups (public lookup APIs), Google Dork
+"Search on Google" (query sent to Google), and the Contact form
+(sent via your own email client). See `privacy/` for details.

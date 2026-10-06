@@ -23,11 +23,20 @@ export function storageSet(key, value) {
   }
 }
 
-// Get root path relative to current page location
+// Get root path relative to current page location.
+// Falls back to a location-derived value so search links never resolve to
+// nested duplicates (e.g. /hash/hash/) when data-root is missing.
 export function getRootPath() {
-  return (document.body && document.body.dataset.root) ||
-         (document.documentElement && document.documentElement.dataset.root) ||
-         './';
+  const attr = (document.body && document.body.dataset.root) ||
+         (document.documentElement && document.documentElement.dataset.root);
+  if (typeof attr === 'string' && attr) return attr.endsWith('/') ? attr : attr + '/';
+  try {
+    const segs = (window.location.pathname || '/').split('/').filter(Boolean);
+    if (segs.length === 0) return './';
+    return '../'.repeat(segs.length);
+  } catch {
+    return './';
+  }
 }
 
 // Escape HTML entities to prevent DOM XSS
@@ -70,8 +79,16 @@ export function toast(msg) {
   }, duration);
 }
 
-// Robust async clipboard copy with fallback
+// Robust async clipboard copy with fallback (preserves focus)
 export async function copyText(text) {
+  const prevFocus = (typeof document !== 'undefined' && document.activeElement) || null;
+  const restoreFocus = () => {
+    try {
+      if (prevFocus && document.contains(prevFocus) && typeof prevFocus.focus === 'function') {
+        prevFocus.focus({ preventScroll: true });
+      }
+    } catch { /* focus restore is best-effort */ }
+  };
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -101,6 +118,7 @@ export async function copyText(text) {
     ok = false;
   } finally {
     if (ta.parentNode) document.body.removeChild(ta);
+    restoreFocus();
   }
   return !!ok;
 }
@@ -146,6 +164,7 @@ export function renderTableSafe(rows) {
   rows.forEach(r => {
     const tr = document.createElement('tr');
     const th = document.createElement('th');
+    th.setAttribute('scope', 'row');
     th.textContent = r[0];
     const td = document.createElement('td');
     td.textContent = r[1];
