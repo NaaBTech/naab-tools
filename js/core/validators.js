@@ -50,70 +50,7 @@ export function isDomain(str) {
   return true;
 }
 
-export function isValidTarget(str) {
-  if (!str || typeof str !== 'string') return false;
-  const s = str.trim();
-  return isIPv4(s) || isIPv6(s) || isDomain(s);
-}
-
-export function isValidPort(port) {
-  const s = String(port).trim();
-  if (!/^\d+$/.test(s)) return false;
-  const n = parseInt(s, 10);
-  return Number.isFinite(n) && n > 0 && n <= 65535;
-}
-
-export function isValidCidr(str) {
-  if (typeof str !== 'string') return false;
-  const s = str.trim();
-  const match = s.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\/(\d{1,2})$/);
-  if (!match) return false;
-  if (!isIPv4(match[1])) return false;
-  const prefix = parseInt(match[2], 10);
-  return Number.isFinite(prefix) && prefix >= 0 && prefix <= 32;
-}
-
-export function isValidHex(str) {
-  if (typeof str !== 'string') return false;
-  const clean = str.replace(/\s+/g, '');
-  if (clean.length === 0) return false;
-  return clean.length % 2 === 0 && /^[0-9a-fA-F]*$/.test(clean);
-}
-
-export function isValidBase64(str) {
-  if (typeof str !== 'string') return false;
-  const clean = str.replace(/\s+/g, '');
-  if (clean.length === 0) return false;
-  if (clean.length % 4 === 1) return false;
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) return false;
-  // Accept unpadded input too: normalize padding before round-trip check
-  let padded = clean;
-  while (padded.length % 4) padded += '=';
-  try {
-    const decoded = atob(padded);
-    // Re-encode and compare ignoring padding differences
-    const re = btoa(decoded).replace(/=+$/, '');
-    return re === padded.replace(/=+$/, '');
-  } catch {
-    return false;
-  }
-}
-
-export function isValidBase64Url(str) {
-  if (typeof str !== 'string') return false;
-  const clean = str.trim();
-  if (clean.length === 0) return false;
-  if (!/^[A-Za-z0-9_-]*={0,2}$/.test(clean)) return false;
-  const noPad = clean.replace(/=+$/, '');
-  // length % 4 === 1 can never be valid Base64 — reject before padding
-  if (noPad.length % 4 === 1) return false;
-  let s = noPad.replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  try {
-    const decoded = atob(s);
-    const re = btoa(decoded).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return re === noPad;
-  } catch {
-    return false;
-  }
-}
+/* NOTE: only validators with real callers live here (isIPv4/isIPv6/isDomain,
+   used via utils.js re-export). Superseded helpers (isValidTarget/Port/Cidr/
+   Hex/Base64/Base64Url) were removed: every tool carries its own stricter
+   local validation, and dead exports are a liability, not an API. */

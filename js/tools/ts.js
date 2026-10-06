@@ -60,40 +60,45 @@ export function initTsTool() {
   });
 
   // ---------- Timestamp -> date ----------
+  function setTsText(id, text) {
+    const el = $(id);
+    if (el) el.textContent = text;
+  }
   function convertTs(sec) {
     const d = new Date(sec * 1000);
     if (isNaN(d.getTime())) {
-      $('tsUtc').textContent = 'Invalid timestamp';
-      $('tsLocal').textContent = 'Invalid timestamp';
-      $('tsIso').textContent = 'Invalid timestamp';
-      if ($('tsRelative')) $('tsRelative').textContent = '—';
+      setTsText('tsUtc', 'Invalid timestamp');
+      setTsText('tsLocal', 'Invalid timestamp');
+      setTsText('tsIso', 'Invalid timestamp');
+      setTsText('tsRelative', '—');
       return;
     }
-    $('tsUtc').textContent = d.toUTCString();
+    setTsText('tsUtc', d.toUTCString());
     // 24-hour local format + explicit IANA zone so "local" is never ambiguous.
     let zone = '';
     try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { zone = ''; }
-    $('tsLocal').textContent = d.toLocaleString(undefined, { hour12: false }) + (zone ? ` (${zone})` : '');
-    $('tsIso').textContent = d.toISOString();
-    if ($('tsRelative')) $('tsRelative').textContent = formatRelativeTime(d);
+    setTsText('tsLocal', d.toLocaleString(undefined, { hour12: false }) + (zone ? ` (${zone})` : ''));
+    setTsText('tsIso', d.toISOString());
+    setTsText('tsRelative', formatRelativeTime(d));
   }
 
   const tsUnixInput = $('tsUnixInput');
   function updateFromUnix() {
+    if (!tsUnixInput) return;
     const v = tsUnixInput.value.trim();
     if (!v) {
-      $('tsUtc').textContent = '—';
-      $('tsLocal').textContent = '—';
-      $('tsIso').textContent = '—';
-      if ($('tsRelative')) $('tsRelative').textContent = '—';
+      setTsText('tsUtc', '—');
+      setTsText('tsLocal', '—');
+      setTsText('tsIso', '—');
+      setTsText('tsRelative', '—');
       clearHashParams();
       return;
     }
     if (!/^-?\d+$/.test(v)) {
-      $('tsUtc').textContent = 'Enter digits only (seconds or milliseconds)';
-      $('tsLocal').textContent = '—';
-      $('tsIso').textContent = '—';
-      if ($('tsRelative')) $('tsRelative').textContent = '—';
+      setTsText('tsUtc', 'Enter digits only (seconds or milliseconds)');
+      setTsText('tsLocal', '—');
+      setTsText('tsIso', '—');
+      setTsText('tsRelative', '—');
       clearHashParams();
       return;
     }
@@ -106,10 +111,10 @@ export function initTsTool() {
       let n;
       if (abs > 9999999999n) {
         if (abs > 1000000000000000000000n) {
-          $('tsUtc').textContent = 'Value too large (exceeds safe integer precision)';
-          $('tsLocal').textContent = '—';
-          $('tsIso').textContent = '—';
-          if ($('tsRelative')) $('tsRelative').textContent = '—';
+          setTsText('tsUtc', 'Value too large (exceeds safe integer precision)');
+          setTsText('tsLocal', '—');
+          setTsText('tsIso', '—');
+          setTsText('tsRelative', '—');
           return;
         }
         // BigInt division truncates toward zero — floor for negatives so
@@ -126,10 +131,10 @@ export function initTsTool() {
         // JS Dates only span ±8.64e12 seconds (±275k years) — beyond that
         // new Date() wraps, so refuse instead of showing a wrapped date.
         if (secBig > 8640000000000n || secBig < -8640000000000n) {
-          $('tsUtc').textContent = 'Value too large (outside the representable date range)';
-          $('tsLocal').textContent = '—';
-          $('tsIso').textContent = '—';
-          if ($('tsRelative')) $('tsRelative').textContent = '—';
+          setTsText('tsUtc', 'Value too large (outside the representable date range)');
+          setTsText('tsLocal', '—');
+          setTsText('tsIso', '—');
+          setTsText('tsRelative', '—');
           return;
         }
         n = Number(secBig);
@@ -141,10 +146,10 @@ export function initTsTool() {
       // Live deep-link: the URL always reflects the current valid value
       if (v.length <= 25) writeHashParams({ ts: v });
     } catch {
-      $('tsUtc').textContent = 'Invalid timestamp';
-      $('tsLocal').textContent = '—';
-      $('tsIso').textContent = '—';
-      if ($('tsRelative')) $('tsRelative').textContent = '—';
+      setTsText('tsUtc', 'Invalid timestamp');
+      setTsText('tsLocal', '—');
+      setTsText('tsIso', '—');
+      setTsText('tsRelative', '—');
       clearHashParams();
     }
   }
@@ -282,7 +287,15 @@ export function initTsTool() {
   function openDtp() {
     dtp.classList.add('open');
     dtpTrigger.setAttribute('aria-expanded', 'true');
-    renderDtp();
+    // Flip the panel left when the trigger sits near the right viewport edge
+    try {
+      if (dtpPanel) dtpPanel.classList.remove('align-right');
+      renderDtp();
+      if (dtpPanel) {
+        const r = dtpPanel.getBoundingClientRect();
+        if (r.right > window.innerWidth - 8) dtpPanel.classList.add('align-right');
+      }
+    } catch { renderDtp(); }
     const target = dtpGrid.querySelector('.dtp-day.selected')
       || dtpGrid.querySelector('.dtp-day.today')
       || dtpGrid.querySelector('.dtp-day:not(.other)');

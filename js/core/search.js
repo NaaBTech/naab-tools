@@ -20,14 +20,6 @@ export const toolMeta = [
   { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier' },
 ];
 
-let openSearchHandler = null;
-
-export function openSearch() {
-  if (openSearchHandler) {
-    openSearchHandler();
-  }
-}
-
 export function initSearch() {
   if (window.__naab_search_inited) return;
   window.__naab_search_inited = true;
@@ -90,8 +82,6 @@ export function initSearch() {
     searchInput.focus({ preventScroll: true });
     renderSearchResults(searchInput.value);
   }
-
-  openSearchHandler = openSearchInternal;
 
   function searchSelect(idx) {
     if (!searchResults.classList.contains('show')) return;

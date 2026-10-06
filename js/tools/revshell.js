@@ -51,10 +51,14 @@ export function initRevshellTool() {
   rsGenBtn.addEventListener('click', () => {
     const quiet = suppressFocusOnce;
     suppressFocusOnce = false;
-    const lang = $('rsLang').value;
-    const ipRaw = $('rsIp').value.trim();
-    const portRaw = $('rsPort').value.trim();
+    const langEl = $('rsLang');
+    const ipEl = $('rsIp');
+    const portEl = $('rsPort');
     const out = $('rsOutput');
+    if (!langEl || !ipEl || !portEl || !out) return;
+    const lang = langEl.value;
+    const ipRaw = ipEl.value.trim();
+    const portRaw = portEl.value.trim();
     const fail = (msg, focusEl) => {
       out.textContent = msg;
       // Keep the message visible but marked non-copyable (see rsCopy guard below)
@@ -108,10 +112,14 @@ export function initRevshellTool() {
 
   if ($('rsLink')) {
     $('rsLink').addEventListener('click', async () => {
-      const ip = $('rsIp').value.trim();
-      const port = $('rsPort').value.trim();
+      const ipEl = $('rsIp');
+      const portEl = $('rsPort');
+      const langEl = $('rsLang');
+      if (!ipEl || !portEl || !langEl) return;
+      const ip = ipEl.value.trim();
+      const port = portEl.value.trim();
       if (!ip || !port) { toast('Enter target and port first'); return; }
-      writeHashParams({ lang: $('rsLang').value, ip, port });
+      writeHashParams({ lang: langEl.value, ip, port });
       await copyShareLink();
     });
   }

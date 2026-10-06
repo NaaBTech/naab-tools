@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
@@ -258,9 +258,9 @@
           <h2>Verify Cryptographic Signature</h2>
           <div class="card verify-card">
             <label class="field u-mb8">
-              <span>HMAC Secret (HS256 / HS384 / HS512) or RSA Public Key PEM (RS256)</span>
+              <span>HMAC Secret (HS256 / HS384 / HS512) or RSA Public Key PEM (RS256 / RS384 / RS512)</span>
               <input type="password" id="jwtSecretKey" autocomplete="new-password" placeholder="Enter secret key or PEM public key...">
-              <span class="field-hint">How to test manually: 1) click <strong>Decode Token</strong> first so the algorithm is known, 2) paste the HMAC secret (or a <code>-----BEGIN PUBLIC KEY-----</code> PEM for RS256), 3) click <strong>Verify Cryptographic Signature</strong>. No token or key ever leaves your browser. Need a sample? Use <strong>Load sample HS256 token</strong> below.</span>
+              <span class="field-hint">How to test manually: 1) click <strong>Decode Token</strong> first so the algorithm is known, 2) paste the HMAC secret (or a <code>-----BEGIN PUBLIC KEY-----</code> PEM for RS256/RS384/RS512), 3) click <strong>Verify Cryptographic Signature</strong>. No token or key ever leaves your browser. Need a sample? Use <strong>Load sample HS256 token</strong> below.</span>
             </label>
             <div class="btn-row btn-row-tight">
               <button class="btn primary" type="button" id="jwtVerifyBtn">Verify Cryptographic Signature</button>

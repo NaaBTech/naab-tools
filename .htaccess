@@ -6,6 +6,7 @@
 
 # Custom Error Documents
 ErrorDocument 404 /404.html
+ErrorDocument 403 /404.html
 
 # Enable Rewrite Engine
 <IfModule mod_rewrite.c>
@@ -26,13 +27,13 @@ ErrorDocument 404 /404.html
 <IfModule mod_headers.c>
   # Prevent clickjacking / framing
   Header always set X-Frame-Options "DENY"
-  
+
   # Prevent MIME type sniffing
   Header always set X-Content-Type-Options "nosniff"
-  
+
   # Strict Referrer policy
   Header always set Referrer-Policy "no-referrer"
-  
+
   # Restrict browser features (removed deprecated interest-cohort; use browsing-topics)
   Header always set Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=(), fullscreen=(), browsing-topics=()"
 
@@ -47,10 +48,11 @@ ErrorDocument 404 /404.html
   # Hide server tech fingerprints (PHP/app headers; Apache version itself
   # is minimized via ServerTokens Prod / ServerSignature Off below)
   Header always unset X-Powered-By
-  
+
   # Content Security Policy (Server-level enforcement with frame-ancestors)
   # worker-src explicit for the hash Web Worker; connect-src covers DoH/IP APIs.
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://dns.quad9.net https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
+  # No frames, embeds or fonts are used anywhere — deny/lock them explicitly.
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://dns.quad9.net https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
 </IfModule>
 
 # Correct MIME Types (modern text/javascript per RFC 9239)
@@ -94,8 +96,11 @@ ErrorDocument 404 /404.html
   <FilesMatch "\.(css|js|mjs)$">
     Header always set Cache-Control "public, max-age=86400"
   </FilesMatch>
-  <FilesMatch "\.(png|svg|svgz)$">
-    Header always set Cache-Control "public, max-age=2592000, immutable"
+  # NOTE: no `immutable` here — icon/logo filenames are unversioned, so a
+  # 30-day immutable cache would keep stale branding after an update.
+  # Bust with ?v= query strings when shipping new artwork.
+  <FilesMatch "\.(png|svg|svgz|ico)$">
+    Header always set Cache-Control "public, max-age=2592000"
   </FilesMatch>
   <FilesMatch "\.(html)$">
     Header always set Cache-Control "no-cache, must-revalidate"
@@ -118,11 +123,14 @@ ServerTokens Prod
 #   RewriteRule ^ https://naabtools.ir%{REQUEST_URI} [R=301,L,NE]
 # </IfModule>
 <IfModule mod_headers.c>
-  Header always set Strict-Transport-Security "max-age=31536000"
+  # env=HTTPS: never send HSTS over plaintext HTTP (it would never latch).
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
 </IfModule>
 
-# Keep the error page out of search indexes if ever requested directly
+# Keep error pages out of search indexes, whether requested directly
+# (/404.html) or served as an ErrorDocument subrequest (env=REDIRECT_STATUS).
 <IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, follow" env=REDIRECT_STATUS
   <If "%{REQUEST_URI} =~ m#(^|/)404\.html$#">
     Header always set X-Robots-Tag "noindex, follow"
   </If>

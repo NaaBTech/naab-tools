@@ -23,14 +23,6 @@ export function storageSet(key, value) {
   }
 }
 
-export function storageRemove(key) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Storage quota or disabled
-  }
-}
-
 // Get root path relative to current page location
 export function getRootPath() {
   return (document.body && document.body.dataset.root) ||

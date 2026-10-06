@@ -1,6 +1,6 @@
 /**
  * NaaB Tools — Encoder / Decoder Tool Module
- * Pure codecs live at module scope (exported for tests); DOM wiring stays inside init.
+ * Pure codecs live at module scope (exported for reuse); DOM wiring stays inside init.
  */
 
 import { $, escapeHtml, toast, copyText, focusResult, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../core/utils.js';

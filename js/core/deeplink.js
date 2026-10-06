@@ -15,11 +15,14 @@ export const HASH_BUDGET = 4000;
 // Defense-in-depth: even though every tool is supposed to exclude secrets,
 // block them here too so a future tool can never leak a passphrase/key/token
 // into browser history, server logs or a shared link by accident.
+// Exact-match set + substring pattern so camelCase keys like hmacKey,
+// jwtSecretKey, aesPass or apiKey can never slip through.
 const SENSITIVE_KEYS = new Set([
   'pass', 'passphrase', 'password', 'passwd', 'pwd', 'secret', 'key', 'hmac',
   'token', 'jwt', 'cipher', 'ciphertext', 'plaintext', 'private', 'privkey',
   'output', 'result', 'message', 'msg',
 ]);
+const SENSITIVE_SUBSTR_RE = /(pass|passwd|pwd|secret|hmac|token|jwt|cipher|privkey|auth|api[_-]?key|eddsa|ecdsa|pem|jwk)/i;
 const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function readHashParams() {
@@ -46,12 +49,20 @@ export function readHashParams() {
   return out;
 }
 
+export function isSensitiveKey(k) {
+  const s = String(k == null ? '' : k).toLowerCase();
+  if (!s) return true;
+  if (SENSITIVE_KEYS.has(s)) return true;
+  if (PROTO_KEYS.has(k)) return true;
+  return SENSITIVE_SUBSTR_RE.test(s);
+}
+
 export function writeHashParams(obj) {
   try {
     const parts = [];
     for (const k of Object.keys(obj)) {
       if (PROTO_KEYS.has(k)) continue;
-      if (SENSITIVE_KEYS.has(String(k).toLowerCase())) continue;
+      if (isSensitiveKey(k)) continue;
       const v = obj[k];
       if (v == null || v === '') continue;
       parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));

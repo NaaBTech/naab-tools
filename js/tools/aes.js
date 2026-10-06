@@ -229,6 +229,9 @@ export function initAesTool() {
     status.appendChild(makeSpinner(mode === 'encrypt' ? 'Encrypting...' : 'Decrypting...'));
 
     try {
+      if (typeof crypto === 'undefined' || !crypto.getRandomValues || !crypto.subtle) {
+        throw new Error('Web Crypto API is unavailable in this browser/context — use a secure context (HTTPS or localhost).');
+      }
       if (mode === 'encrypt') {
         const salt = crypto.getRandomValues(new Uint8Array(AES_SALT_LEN));
         const iv = crypto.getRandomValues(new Uint8Array(AES_IV_LEN));

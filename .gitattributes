@@ -1,0 +1,4 @@
+# NaaB Tools — consistent LF line endings for web assets on every platform
+* text=auto eol=lf
+*.png binary
+*.ico binary

@@ -4,17 +4,18 @@
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, renderTableSafe, isIPv4, isIPv6, isDomain } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
+import { readHashParams, writeHashParams, clearHashParams, copyShareLink } from '../core/deeplink.js';
 
-// Pure helper (testable): prefer IPv4 over IPv6 from a list of candidates.
-export function pickPreferredIp(candidates) {
-  if (!Array.isArray(candidates)) return null;
-  const clean = candidates.filter((s) => typeof s === 'string').map((s) => s.trim()).filter(Boolean);
-  const v4 = clean.find((ip) => isIPv4(ip));
-  if (v4) return { ip: v4, version: 'IPv4' };
-  const v6 = clean.find((ip) => isIPv6(ip));
-  if (v6) return { ip: v6, version: 'IPv6' };
-  return null;
+// Private/reserved IPv4 ranges (RFC 1918 / loopback / link-local / CGNAT-shared
+// is treated as non-shareable too). Kept as a pure helper so both the auto
+// hash-sync and the explicit Copy Link path enforce the same privacy rule.
+export function isPrivateIpTarget(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!isIPv4(s)) return false;
+  return (
+    s.startsWith('10.') || s.startsWith('192.168.') || s.startsWith('127.') ||
+    s.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(s) || s === '0.0.0.0'
+  );
 }
 
 // DNS response codes (DoH JSON "Status" field, RFC 8484 §4.2.1)
@@ -60,6 +61,7 @@ export function initIpdnsTool() {
   let lookupSeq = 0;
 
   function setStatusEl(el, ...nodes) {
+    if (!el) return;
     clearChildren(el);
     for (const n of nodes) {
       if (n) el.appendChild(n);
@@ -400,18 +402,18 @@ export function initIpdnsTool() {
   });
 
   lookupBtn.addEventListener('click', () => {
+    const inputEl = $('lookupInput');
+    if (!inputEl) return;
     // Tolerate FQDN trailing dots ("example.com.") and stray slashes/spaces
-    const v = $('lookupInput').value.trim().replace(/\/+$/, '').replace(/\.+$/, '');
+    const v = inputEl.value.trim().replace(/\/+$/, '').replace(/\.+$/, '');
     if (!v) {
       setStatusEmpty('Enter an IP or domain', 'Enter an IP address or domain name above, then click Lookup.');
       return;
     }
     // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) stay out of the
     // URL hash/history — they identify internal networks. Public targets sync normally.
-    const isPrivateTarget = isIPv4(v) && (
-      v.startsWith('10.') || v.startsWith('192.168.') || v.startsWith('127.') ||
-      v.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(v) || v === '0.0.0.0'
-    );
+    const isPrivateTarget = isPrivateIpTarget(v);
+    if (isPrivateTarget) clearHashParams();
     if (isIPv4(v) || isIPv6(v)) { if (!isPrivateTarget) writeHashParams({ q: v }); lookupIp(v); }
     else if (isDomain(v)) { writeHashParams({ q: v }); lookupDomain(v); }
     else setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.');
@@ -430,8 +432,15 @@ export function initIpdnsTool() {
 
   if ($('lookupLink')) {
     $('lookupLink').addEventListener('click', async () => {
-      const v = $('lookupInput').value.trim();
+      const inputEl = $('lookupInput');
+      const v = inputEl ? inputEl.value.trim() : '';
       if (!v) { toast('Nothing to share yet'); return; }
+      if (isPrivateIpTarget(v)) {
+        clearHashParams();
+        toast('Private IP addresses are never included in share links');
+        await copyShareLink();
+        return;
+      }
       writeHashParams({ q: v });
       await copyShareLink();
     });

@@ -70,7 +70,7 @@ NaaBTools/
 │   ├── core/
 │   │   ├── init.js             # Synchronous <head> pre-hydration (theme + banner + JS flag, prevents FOUC)
 │   │   ├── utils.js            # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
-│   │   ├── validators.js       # Reusable IPv4/IPv6/domain/Base64/port validation helpers
+│   │   ├── validators.js       # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
 │   │   ├── deeplink.js         # URL-hash deep-link helpers (shareable state, secrets excluded)
 │   │   ├── theme.js            # Dark/light theme management with View Transitions
 │   │   ├── search.js           # Ctrl+K / ⌘K quick switcher and search indexing

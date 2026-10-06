@@ -169,8 +169,10 @@ export function initDorkTool() {
     if (dorkFromFree) return;
     dorkFromFields = true;
     const q = dorkBuild();
-    $('dorkFreeform').value = q;
-    $('dorkPreview').textContent = q || '(empty query)';
+    const ff = $('dorkFreeform');
+    const pv = $('dorkPreview');
+    if (ff) ff.value = q;
+    if (pv) pv.textContent = q || '(empty query)';
     syncDorkHash(q);
     dorkFromFields = false;
   }
@@ -189,9 +191,11 @@ export function initDorkTool() {
   function dorkUpdateFromFree() {
     if (dorkFromFields) return;
     dorkFromFree = true;
-    const q = $('dorkFreeform').value.trim();
+    const ff = $('dorkFreeform');
+    const q = ff ? ff.value.trim() : '';
     dorkParseFreeform(q);
-    $('dorkPreview').textContent = q || '(empty query)';
+    const pv = $('dorkPreview');
+    if (pv) pv.textContent = q || '(empty query)';
     syncDorkHash(q);
     dorkFromFree = false;
   }
@@ -202,7 +206,9 @@ export function initDorkTool() {
   if ($('dorkFreeform')) $('dorkFreeform').addEventListener('input', dorkUpdateFromFree);
 
   dorkSearchBtn.addEventListener('click', () => {
-    const q = $('dorkFreeform').value.trim();
+    const ff = $('dorkFreeform');
+    if (!ff) return;
+    const q = ff.value.trim();
     if (!q) {
       toast('Build a query first');
       return;

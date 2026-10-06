@@ -54,7 +54,9 @@
    ============================================================ */
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; overflow-x: clip; }
+img, svg { max-width: 100%; }
+pre { overflow: auto; max-width: 100%; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
@@ -96,9 +98,19 @@ img.logo { -webkit-user-drag: none; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible, .csel:focus-visible, .home-quick-search:focus-visible, .dropzone:focus-visible {
   outline: none; box-shadow: var(--focus-ring);
 }
+/* Skip-link destination (<main id="main-content" tabindex="-1">) is a
+   programmatic focus target, not an interactive control: it must never paint
+   a ring. Otherwise pressing any inert keyboard key (CapsLock, Shift, ...)
+   flips the browser to keyboard modality and a full-container blue ring pops
+   in — its bottom edge looks like a stray blue line above the footer — until
+   the next mouse click flips modality back. */
+#main-content:focus, #main-content:focus-visible {
+  outline: none; box-shadow: none;
+}
 /* High-contrast mode flattens box-shadows — fall back to a real outline */
 @media (forced-colors: active) {
   :focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; box-shadow: none !important; }
+  #main-content:focus-visible { outline: none !important; }
 }
 
 /* ============================================================
@@ -134,12 +146,6 @@ header.topbar {
   height: calc(100dvh - 68px); overflow-y: auto;
   padding: 16px 12px; z-index: 30;
 }
-.sidebar-title {
-  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
-  color: var(--text-dim); padding: 0 8px 10px; margin-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-}
-
 .content { flex: 1; min-width: 0; padding: 20px 24px; }
 
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
@@ -347,7 +353,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
   transition: border-color .15s, box-shadow .15s;
 }
 .num-stepper:hover { border-color: var(--accent); }
-.num-stepper:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+/* No ring on the wrapper: the inner number input already shows its own
+   border + ring on focus, so a second ring here is redundant noise. */
+.num-stepper:focus-within { border-color: var(--accent); box-shadow: none; }
 .num-stepper input[type=number] {
   width: 64px; border: none; background: transparent; text-align: center;
   padding: 10px 4px; color: var(--text); outline: none; font-size: 15px; font-weight: 700;
@@ -423,7 +431,7 @@ textarea { resize: vertical; min-height: 110px; font-family: ui-monospace, "SF M
 .csel-check { flex: none; opacity: 0; color: var(--accent); }
 .csel-opt.selected .csel-check { opacity: 1; }
 [data-theme="light"] .csel-list { box-shadow: 0 12px 28px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.08); }
-pre, code.codeblock {
+pre {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px;
 }
 
@@ -643,11 +651,15 @@ footer a { color: var(--accent); text-decoration: none; }
 @media (max-width: 1100px) {
   .footer-inner { grid-template-columns: 1fr 1fr; }
 }
+@media (max-width: 900px) {
+  /* Tablet (701-900px): drawer is already fixed, so the topbar may wrap —
+     prevents hamburger + search + brand overflowing on narrow tablets. */
+  header.topbar { flex-wrap: wrap; }
+  .topbar-right { min-width: 0; }
+  .tool-search { flex: 1 1 160px; max-width: none; }
+}
 @media (max-width: 700px) {
   .footer-inner { grid-template-columns: 1fr; gap: 20px; }
-  /* Allow the topbar to wrap only on small screens where the drawer is fixed —
-     on desktop the bar stays single-row so .sidebar top:68px stays aligned. */
-  header.topbar { flex-wrap: wrap; }
 }
 /* Loading spinner */
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
@@ -657,8 +669,6 @@ footer a { color: var(--accent); text-decoration: none; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-.error-msg { color: var(--danger); font-size: 13px; margin-top: 8px; }
-
 /* JSON Parser */
 .json-view.active { border-color: var(--accent); color: var(--accent); }
 .json-region.active { background: var(--highlight); box-shadow: 0 0 0 2px var(--highlight); border-radius: 3px; }
@@ -699,6 +709,7 @@ footer a { color: var(--accent); text-decoration: none; }
 .search-results.show { display: block; animation: fade .18s ease; }
 .search-item { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; cursor: pointer; transition: background .12s; text-decoration: none; }
 .search-item:hover, .search-item.selected { background: var(--bg-elev-2); }
+.search-item:focus-visible { outline: none; box-shadow: var(--focus-ring); background: var(--bg-elev-2); }
 .search-item .sname { font-size: 13px; font-weight: 600; color: var(--text); }
 .search-item .scat { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 .search-empty { padding: 12px; text-align: center; color: var(--text-dim); font-size: 13px; }
@@ -735,6 +746,13 @@ footer a { color: var(--accent); text-decoration: none; }
 .entropy-label.strong, .entropy-label.vstrong { background: rgba(16,185,129,0.15); color: var(--success); }
 .pw-len-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .pw-len-row input[type=range] { flex: 1; accent-color: var(--accent); }
+/* Range sliders never take a focus ring: the global input:focus-visible rule
+   and the generic input:focus rule would both paint one. Keyboard users still
+   get a cue via the stronger accent color on the thumb/track. */
+input[type="range"]:focus, input[type="range"]:focus-visible {
+  outline: none; box-shadow: none;
+}
+input[type="range"]:focus-visible { accent-color: var(--accent-strong); }
 .pw-len-val { font-family: ui-monospace, monospace; font-size: 15px; font-weight: 700; min-width: 36px; text-align: center; }
 
 /* UUID Generator */
@@ -792,7 +810,7 @@ footer a { color: var(--accent); text-decoration: none; }
 .dtp-panel {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 100;
   display: none; flex-direction: column; gap: 12px;
-  min-width: 320px; max-width: 360px; width: max-content;
+  min-width: 320px; max-width: min(360px, calc(100vw - 32px)); width: max-content;
   padding: 16px;
   border: 1px solid var(--border); border-radius: 12px;
   background: var(--bg-elev);
@@ -800,6 +818,9 @@ footer a { color: var(--accent); text-decoration: none; }
   animation: dtpIn .18s ease;
 }
 .dtp.open .dtp-panel { display: flex; }
+.dtp-panel.align-right { left: auto; right: 0; }
+/* Active sidebar category (set per-page via .has-active): visible highlight */
+.cat.has-active > .cat-btn { color: var(--text); font-weight: 700; }
 @keyframes dtpIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 .dtp-cal { margin-bottom: 4px; }
@@ -1476,10 +1497,13 @@ html.js .reveal:not(.visible) { opacity: 0; transform: translateY(30px); }
   .topbar, .sidebar, .sidebar-overlay, .hamburger, .back-to-top, .toast,
   .tool-search, .theme-toggle, .ethical-close, .btn-row, .home-cta-row,
   .dork-sidebar, .json-view, .search-results, .home-hero-bg, .home-hero-grid,
-  .home-orb, .home-orb-1, .home-orb-2, .ethical, .home-cta-final-bg { display: none !important; }
+  .home-orb, .home-orb-1, .home-orb-2, .ethical, .home-cta-final-bg,
+  .home-quick-search, .home-stats, .home-cat-count { display: none !important; }
+  .home-hero { min-height: auto; padding: 0; }
   .page { display: block; }
   .content { padding: 0; }
-  .card, .contact-form, .faq, .dork-preview {
+  .card, .contact-form, .faq, .dork-preview,
+  .home-cat-card, .contact-card, .home-feature, .verify-card, .aes-meta {
     box-shadow: none; break-inside: avoid;
     border-color: #999; background: #fff; color: #000;
   }

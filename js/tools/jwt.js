@@ -108,9 +108,13 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   }
 }
 
+// JS Dates only span ±8.64e12 seconds — refuse out-of-range claims instead of
+// showing a wrapped/absurd date (e.g. exp:99999999999 -> year 5138).
+const JWT_TS_MAX = 8640000000000;
 export function tsToUtc(ts) {
   const n = typeof ts === 'number' ? ts : (typeof ts === 'string' && /^-?\d+(\.\d+)?$/.test(ts.trim()) ? Number(ts.trim()) : NaN);
   if (!Number.isFinite(n)) return null;
+  if (Math.abs(n) > JWT_TS_MAX) return null;
   const d = new Date(n * 1000);
   if (isNaN(d.getTime())) return null;
   return d.toUTCString();
@@ -129,6 +133,7 @@ export function fmtDuration(ms) {
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
+  if (d >= 730) return `${(d / 365.25).toFixed(1)}y ${d % 365}d ${h}h`;
   if (d > 0) return `${d}d ${h}h ${m}m`;
   if (h > 0) return `${h}h ${m}m ${sec}s`;
   return `${m}m ${sec}s`;
@@ -212,11 +217,16 @@ export function initJwtTool() {
   }
 
   jwtDecodeBtn.addEventListener('click', () => {
-    const token = $('jwtInput').value.trim();
+    const inputEl = $('jwtInput');
     const status = $('jwtStatus');
-    $('jwtHeader').textContent = '—';
-    $('jwtPayload').textContent = '—';
-    $('jwtSig').textContent = '—';
+    const hEl = $('jwtHeader');
+    const pEl = $('jwtPayload');
+    const sEl = $('jwtSig');
+    if (!inputEl || !status || !hEl || !pEl || !sEl) return;
+    const token = inputEl.value.trim();
+    hEl.textContent = '—';
+    pEl.textContent = '—';
+    sEl.textContent = '—';
     clearChildren(status);
     jwtResetMeta();
     jwtClearTimer();

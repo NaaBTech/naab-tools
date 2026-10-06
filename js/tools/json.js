@@ -308,7 +308,7 @@ export function initJsonTool() {
           const line = parseInt(ffMatch[1], 10);
           const col = parseInt(ffMatch[2], 10);
           errorLoc = ` [Line ${line}, Col ${col}]`;
-          errorDetail = `<br><strong>Location:</strong> Line ${line}, Column ${col}`;
+          errorDetail = `Line ${line}, Column ${col}`;
         }
       }
       lastValidJsonText = '';
@@ -322,14 +322,13 @@ export function initJsonTool() {
         strong.textContent = 'JSON Syntax Error: ';
         errBox.appendChild(strong);
         errBox.appendChild(document.createTextNode(msg));
-        // errorDetail is built only from parsed integers (line/col/offset), never raw input
+        // errorDetail is built only from parsed integers (line/col), never raw input
         if (errorDetail) {
           errBox.appendChild(document.createElement('br'));
           const locStrong = document.createElement('strong');
           locStrong.textContent = 'Location: ';
           errBox.appendChild(locStrong);
-          const locText = errorDetail.replace(/<[^>]*>/g, '').replace(/Location:\s*/i, '');
-          errBox.appendChild(document.createTextNode(locText));
+          errBox.appendChild(document.createTextNode(errorDetail));
         }
         jsonFormatted.appendChild(errBox);
       }

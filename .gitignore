@@ -1,0 +1,12 @@
+# NaaB Tools — never commit local secrets, OS junk, or editor noise
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.bak
+*~
+*.swp
+*.log
+node_modules/
+dist/

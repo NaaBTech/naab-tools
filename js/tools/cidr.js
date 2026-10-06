@@ -95,8 +95,10 @@ export function initCidrTool() {
 
   // skipFocus=true on deep-link auto-run so page load never steals focus
   function calculate(skipFocus = false) {
-    const raw = $('cidrInput').value.trim();
+    const inputEl = $('cidrInput');
     const status = $('cidrStatus');
+    if (!inputEl || !status) return;
+    const raw = inputEl.value.trim();
     clearChildren(status);
 
     // Strict: exactly one '/', numeric prefix only (rejects "24foo", "1/2/3", spaces)

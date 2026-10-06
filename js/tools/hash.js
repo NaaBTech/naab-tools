@@ -315,19 +315,25 @@ export function initHashTool() {
   if ($('hashClear')) {
     $('hashClear').addEventListener('click', () => {
       Object.keys(hashIds).forEach(id => {
-        $(id).textContent = '—';
-        $(id).classList.add('muted');
+        const el = $(id);
+        if (!el) return;
+        el.textContent = '—';
+        el.classList.add('muted');
       });
-      $('hashInput').value = '';
-      $('hmacKey').value = '';
+      const hi = $('hashInput');
+      if (hi) hi.value = '';
+      const hk = $('hmacKey');
+      if (hk) hk.value = '';
       clearHashParams();
     });
   }
 
   if ($('hashLink')) {
     $('hashLink').addEventListener('click', async () => {
-      const v = $('hashInput').value;
-      const key = $('hmacKey').value;
+      const hi = $('hashInput');
+      const hk = $('hmacKey');
+      const v = hi ? hi.value : '';
+      const key = hk ? hk.value : '';
       if (!v) { toast('Nothing to share yet'); return; }
       if (v.length <= 2000 && !key) writeHashParams({ input: v });
       else clearHashParams(); // never share HMAC keys or mega-inputs via URL
