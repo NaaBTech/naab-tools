@@ -1,0 +1,36 @@
+name: CI — production readiness checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: JS syntax check (node --check)
+        run: |
+          shopt -s globstar
+          fail=0
+          for f in js/**/*.js js/*.js; do
+            [ -f "$f" ] || continue
+            node --check "$f" || fail=1
+          done
+          exit $fail
+
+      - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)
+        run: python3 scripts/validate.py

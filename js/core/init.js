@@ -8,10 +8,13 @@
   try {
     // Clickjacking fallback for static hosts (e.g. GitHub Pages) where
     // server headers (X-Frame-Options / frame-ancestors) cannot be sent:
-    // refuse to run inside a foreign iframe. Same-origin embeds (none used
-    // by this site) are unaffected since top === self there too.
+    // refuse to run inside any iframe. Same-origin embeds (none used
+    // by this site) are unaffected in practice since the bust navigates
+    // the top frame away; cross-origin framing cannot be busted, so hide
+    // the document to prevent clickjacking (runs in <head>, before paint).
     if (window.top !== window.self) {
-      try { window.top.location = window.self.location; } catch (e) { /* cross-origin: at least stop rendering */ }
+      try { window.top.location = window.self.location; } catch (e) { /* cross-origin: cannot bust */ }
+      try { document.documentElement.style.display = 'none'; } catch (e) { /* best-effort hiding */ }
     }
   } catch (e) {}
   try {

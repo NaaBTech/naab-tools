@@ -58,6 +58,10 @@ NaaBTools/
 ├── .nojekyll                   # GitHub Pages: disable Jekyll processing
 ├── .well-known/
 │   └── security.txt            # Contact point for security reports (RFC 9116)
+├── .github/
+│   └── workflows/ci.yml        # CI: node --check + scripts/validate.py on push/PR
+├── scripts/
+│   └── validate.py             # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene)
 ├── assets/
 │   ├── favicon.svg             # Favicon SVG
 │   ├── logo.svg                # Brand logo SVG
@@ -133,6 +137,21 @@ php -S localhost:8080
 ```
 
 Visit `http://localhost:8080` in your web browser.
+
+### Validation (CI)
+
+Every push/PR runs `.github/workflows/ci.yml`:
+
+```bash
+# JS syntax (all modules)
+node --check js/app.js  # repeat per file, or loop js/**/*.js
+
+# Full static-site checks: links, CSP, manifest, sitemap,
+# JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
+python scripts/validate.py
+```
+
+Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — CI fails on stale dates.
 
 ### Static Hosting
 
