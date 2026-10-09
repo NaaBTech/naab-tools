@@ -118,6 +118,9 @@ export function initJsonTool() {
 
     const toggle = document.createElement('span');
     toggle.className = 'json-toggle';
+    // Static chevron icon (aria-hidden; the row itself is the labelled button).
+    // Expanded = chevron-down; the .collapsed class rotates it via CSS.
+    toggle.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
     row.appendChild(toggle);
 
     const keyEl = document.createElement('span');
@@ -159,7 +162,6 @@ export function initJsonTool() {
         preview.textContent = '[]';
       } else {
         hasChildren = true;
-        toggle.textContent = '▼';
         preview.textContent = `Array(${value.length})`;
         const CAP = 1000;
         value.slice(0, CAP).forEach((v, i) => childrenContainer.appendChild(renderTree(String(i), v, `${path}[${i}]`, false, depth + 1)));
@@ -178,7 +180,6 @@ export function initJsonTool() {
         preview.textContent = '{}';
       } else {
         hasChildren = true;
-        toggle.textContent = '▼';
         preview.textContent = `Object{${keys.length}}`;
         const CAP = 1000;
         keys.slice(0, CAP).forEach((k) => childrenContainer.appendChild(renderTree(k, value[k], path + keyToPathSegment(k), false, depth + 1)));
@@ -214,7 +215,7 @@ export function initJsonTool() {
       if (hasChildren) {
         const collapsed = childrenContainer.style.display === 'none';
         childrenContainer.style.display = collapsed ? '' : 'none';
-        toggle.textContent = collapsed ? '▼' : '▶';
+        // Icon rotates via the .collapsed class — no text glyphs needed
         toggle.classList.toggle('collapsed', !collapsed);
         row.setAttribute('aria-expanded', String(collapsed));
       }
@@ -409,6 +410,7 @@ export function initJsonTool() {
   if ($('jsonClear')) {
     $('jsonClear').addEventListener('click', () => {
       jsonInput.value = '';
+      jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
       if (jsonOutput) jsonOutput.textContent = '';
       jsonFormatted.innerHTML = '';
       clearChildren(jsonTree);
@@ -496,6 +498,7 @@ export function initJsonTool() {
     const reader = new FileReader();
     reader.onload = (e) => {
       jsonInput.value = String(e.target.result);
+      jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
       parseAndDisplay(jsonInput.value);
       toast('Loaded ' + file.name);
     };

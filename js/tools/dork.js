@@ -72,6 +72,7 @@ export function initDorkTool() {
     { category: "Directory Listings", title: "Exposed /uploads folders", dork: 'intitle:"index of" "/uploads"' },
     { category: "Directory Listings", title: "Exposed /admin folders", dork: 'intitle:"index of" "/admin"' },
     { category: "Directory Listings", title: "Exposed /log folders", dork: 'intitle:"index of" "/logs"' },
+    { category: "Directory Listings", title: "Git repos indexed", dork: '(intext:"index of /.git") ("parent directory")' },
     { category: "Configuration Files", title: "Environment (.env)", dork: 'filetype:env "DB_PASSWORD"' },
     { category: "Configuration Files", title: "Laravel .env", dork: 'filetype:env "APP_ENV"' },
     { category: "Configuration Files", title: "Django settings.py", dork: 'filetype:py intext:"SECRET_KEY"' },
@@ -103,6 +104,8 @@ export function initDorkTool() {
     { category: "Login Panels", title: "Webmin", dork: 'inurl:10000 intitle:Webmin' },
     { category: "Login Panels", title: "Joomla administrator", dork: 'inurl:administrator intitle:Joomla' },
     { category: "Login Panels", title: "Drupal login", dork: 'inurl:user/login intitle:"Log in"' },
+    { category: "Login Panels", title: "Admin PHP portals", dork: 'site:*/admin.php inurl:admin' },
+    { category: "Login Panels", title: "Admin login URLs", dork: 'inurl:admin intitle:"admin login"' },
     { category: "Sensitive Info", title: "Email lists in Excel", dork: 'filetype:xls inurl:"email.xls"' },
     { category: "Sensitive Info", title: "Password files", dork: 'filetype:txt "password"' },
     { category: "Sensitive Info", title: "Confidential PDFs", dork: 'filetype:pdf "confidential"' },
@@ -111,6 +114,10 @@ export function initDorkTool() {
     { category: "Sensitive Info", title: "VPN config (.ovpn)", dork: 'filetype:ovpn "remote"' },
     { category: "Sensitive Info", title: "Salary / HR docs", dork: 'filetype:xls intext:"salary"' },
     { category: "Sensitive Info", title: "API keys in text", dork: 'filetype:txt intext:"api_key"' },
+    { category: "Sensitive Info", title: "Exposed .git config", dork: 'intitle:"index of" "/.git/config"' },
+    { category: "Sensitive Info", title: "env.cgi listing", dork: 'intitle:"index of" env.cgi' },
+    { category: "Sensitive Info", title: "Admin SQL files", dork: 'intext:admin ext:sql inurl:admin' },
+    { category: "Sensitive Info", title: ".env listing", dork: 'intitle:"index of" .env' },
     { category: "IoT & Cameras", title: "Webcam feeds", dork: 'inurl:"viewerframe?mode=motion"' },
     { category: "IoT & Cameras", title: "Network printers", dork: 'inurl:"hp/device/this.LCDispatcher"' },
     { category: "IoT & Cameras", title: "CCTV panels", dork: 'inurl:"/cgi-bin/" intitle:"Network Camera"' },
@@ -123,6 +130,8 @@ export function initDorkTool() {
     { category: "Server Info", title: "MySQL error", dork: 'intext:"mysql_fetch_array"' },
     { category: "Server Info", title: "PHP errors/warnings", dork: 'intext:"Warning: include("' },
     { category: "Server Info", title: "Stack traces", dork: 'intext:"Stack trace:"' },
+    { category: "Server Info", title: "ASP.NET error pages", dork: 'intext:"Server Error in \'/\' Application"' },
+    { category: "Server Info", title: "PHP fatal errors", dork: 'filetype:log "PHP Fatal error"' },
     { category: "Vulnerabilities", title: "Exposed .git folder", dork: 'intitle:"index of" ".git"' },
     { category: "Vulnerabilities", title: "Exposed .svn folder", dork: 'intitle:"index of" ".svn"' },
     { category: "Vulnerabilities", title: "WordPress wp-content listing", dork: 'intitle:"index of" wp-content' },
@@ -140,7 +149,20 @@ export function initDorkTool() {
     { category: "Misc", title: "WebDAV enabled", dork: 'inurl:"/webdav/"' },
     { category: "Misc", title: "phpSysInfo", dork: 'intitle:phpSysInfo' },
     { category: "Misc", title: "Adminer database tool", dork: 'intitle:Adminer' },
-    { category: "Misc", title: "Test pages left open", dork: 'intitle:"Test Page for Apache"' }
+    { category: "Misc", title: "Test pages left open", dork: 'intitle:"Test Page for Apache"' },
+    { category: "Footholds", title: "PHP web shells", dork: '(intitle:"phpshell" OR intitle:"c99shell" OR intitle:"r57shell" OR intitle:"PHP Shell") "uname"' },
+    { category: "Footholds", title: "C99 shell marker", dork: 'filetype:php intext:"!C99Shell v. 1.0 beta"' },
+    { category: "Footholds", title: "Shell in path", dork: 'inurl:sh3llZ/c99/' },
+    { category: "Footholds", title: "SSI Web Shell", dork: 'intitle:"(SSI Web Shell)" intext:"(ls -al)"' },
+    { category: "Footholds", title: "Mini Shell upload", dork: 'intitle:("Mini Shell") intext:("Upload File")' },
+    { category: "Footholds", title: "Shell txt index", dork: 'intitle:("Index of") intext:("c99.txt" OR "c100.txt")' },
+    { category: "Files Containing Passwords", title: "htpasswd index", dork: 'intitle:"Index of" htpasswd' },
+    { category: "Files Containing Passwords", title: "pwd.db index", dork: 'intitle:"Index of" pwd.db' },
+    { category: "Files Containing Passwords", title: "Password archives", dork: 'intitle:"index of" intext:"password.zip"' },
+    { category: "Files Containing Passwords", title: "Pastebin admin passwords", dork: 'site:pastebin.com "admin password"' },
+    { category: "Files Containing Passwords", title: "Passwords in logs", dork: 'allintext:password filetype:log' },
+    { category: "Files Containing Passwords", title: "DB passwords in source", dork: 'intitle:"database.php" intext:"db_password" -git -gitlab' },
+    { category: "Files Containing Passwords", title: "ENV database pair", dork: 'intext:"db_database" ext:env intext:"db_password"' },
   ];
 
   const dorkFields = ['dorkSite', 'dorkIntitle', 'dorkInurl', 'dorkIntext', 'dorkFiletype', 'dorkKeyword'];
@@ -159,21 +181,21 @@ export function initDorkTool() {
     });
   }
 
-  // Sync shareable state to the URL on every edit (replaceState: no history spam)
-  function syncDorkHash(q) {
-    if (q && q.length <= 2000) writeHashParams({ q });
-    else clearHashParams();
-  }
-
+  // NOTE: no automatic URL sync on edits — shared links are explicit
+  // via the Copy Link button. (replaceState on every keystroke also
+  // spammed history-adjacent state and leaked queries into shared URLs.)
   function dorkUpdateFromFields() {
     if (dorkFromFree) return;
     dorkFromFields = true;
     const q = dorkBuild();
     const ff = $('dorkFreeform');
     const pv = $('dorkPreview');
-    if (ff) ff.value = q;
+    if (ff) {
+      ff.value = q;
+      // Notify live listeners (counter, freeform parser guard skips us safely)
+      ff.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (pv) pv.textContent = q || '(empty query)';
-    syncDorkHash(q);
     dorkFromFields = false;
   }
 
@@ -196,7 +218,6 @@ export function initDorkTool() {
     dorkParseFreeform(q);
     const pv = $('dorkPreview');
     if (pv) pv.textContent = q || '(empty query)';
-    syncDorkHash(q);
     dorkFromFree = false;
   }
 
@@ -235,7 +256,11 @@ export function initDorkTool() {
   if ($('dorkClearBtn')) {
     $('dorkClearBtn').addEventListener('click', () => {
       dorkFields.forEach(id => { if ($(id)) $(id).value = ''; });
-      $('dorkFreeform').value = '';
+      const ff = $('dorkFreeform');
+      if (ff) {
+        ff.value = '';
+        ff.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       $('dorkPreview').textContent = '(empty query)';
       clearHashParams();
     });
@@ -275,7 +300,13 @@ export function initDorkTool() {
         d.setAttribute('aria-label', 'Use dork: ' + item.title);
         d.innerHTML = `<div class="dtitle">${escapeHtml(item.title)}</div><div class="dquery">${escapeHtml(item.dork)}</div>`;
         const apply = () => {
-          $('dorkFreeform').value = item.dork;
+          const ff = $('dorkFreeform');
+          if (ff) {
+            ff.value = item.dork;
+            // Notify live listeners (counter); the direct parse below
+            // already synced fields, the event only refreshes readouts
+            ff.dispatchEvent(new Event('input', { bubbles: true }));
+          }
           dorkUpdateFromFree();
         };
         d.addEventListener('click', apply);

@@ -188,8 +188,8 @@ export function initPwgenTool() {
       pwEntropyLabel.textContent = label;
     }
 
-    // Deep-link: share SETTINGS only — the generated password never enters the URL
-    syncPwHash(len);
+    // NOTE: no automatic URL sync — shared links are explicit via Copy Link
+    // (settings only; the generated password never enters the URL).
     if (!skipFocus) focusResult(pwOut);
     } catch (e) {
       const msg = (e && e.message) ? e.message : 'Generation failed — secure random is unavailable in this browser.';
@@ -224,10 +224,9 @@ export function initPwgenTool() {
         // Skip focus: the user clicked a link button, not Generate.
         generatePassword(true);
         if (pwOut.classList.contains('empty')) return; // generatePassword already toasted the reason
-      } else {
-        // Keep the visible password intact — only re-sync current settings
-        syncPwHash(parseInt(pwLen.value, 10) || 16);
       }
+      // Explicit share: sync current settings (never the password), then copy
+      syncPwHash(parseInt(pwLen.value, 10) || 16);
       await copyShareLink();
     });
   }

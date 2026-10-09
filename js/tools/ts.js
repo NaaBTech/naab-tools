@@ -145,8 +145,7 @@ export function initTsTool() {
       }
       if (!Number.isFinite(n)) throw new Error('nan');
       convertTs(n);
-      // Live deep-link: the URL always reflects the current valid value
-      if (v.length <= 25) writeHashParams({ ts: v });
+      // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
     } catch {
       setTsText('tsUtc', 'Invalid timestamp');
       setTsText('tsLocal', '—');

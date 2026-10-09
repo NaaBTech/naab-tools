@@ -1,7 +1,7 @@
 # NaaB Tools — Free Developer & Security Tools
 
 > **Fast. Private. Browser-native.**  
-> A high-performance collection of 12 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
+> A high-performance collection of 15 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
 ---
 
@@ -18,7 +18,16 @@
   - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
 - **🎨 Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
 - **🔍 SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication plus per-tool FAQ), and an XML sitemap.
-- **🔗 Shareable Results**: Non-sensitive tool state syncs to the URL hash with per-tool Copy Link buttons, so results are bookmarkable — secrets (passphrases, HMAC keys, tokens, ciphertexts, outputs) are never put in URLs.
+- **🔗 Shareable Results (explicit only)**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Only clicking a per-tool **“Copy Link with Results”** (or **“Copy Link with Settings”** for the generators) writes non-sensitive state to the hash (via `history.replaceState`, so no history spam), making results bookmarkable — secrets (passphrases, HMAC keys, tokens, ciphertexts, outputs) are never put in URLs.
+- **📤 Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL (hash stripped), so no tool state or data ever leaks through Share. Stateful links stay opt-in via each tool's own “Copy Link with Results / Settings” button.
+- **📲 Installable PWA**: `beforeinstallprompt` reveals an Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
+- **⬇️ One-click .txt downloads**: Every tool page has a Download button that saves its output (digests with labels, CIDR reports, UUID lists, decoded JWT, queries…) as a timestamped `naab-<tool>-*.txt` file — 100% client-side via Blob, placeholders never save.
+- **🖨️ Print reports**: A Print button on every tool page uses the built-in print stylesheet (navigation, FAQ, footer and buttons hidden; logo, name and copyright header injected) for clean paper/PDF reports.
+- **🔢 Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you — including values restored from shared links.
+- **📌 Pinned tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage, disclosed in the privacy policy) — no layout shift, no separate section.
+- **⚡ Live everything**: Encoder suggests the pasted format (Base64/Hex/URL/Binary/HTML) with one-click apply, regex re-tests while typing, and numeric inputs get steppers where valid.
+- **🧭 Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
+- **🖼️ Code screenshots**: Any snippet becomes a themed PNG (window chrome, line numbers, syntax colors, 2x retina) with download and image-copy — rendered on Canvas, no libraries.
 - **⌨️ Keyboard-First Results**: Explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved. Deep-link auto-runs on page load never steal focus.
 
 ---
@@ -31,12 +40,15 @@
 | **Hash Generator** | [`/hash/`](./hash/) | On-demand MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512 and HMAC computation, file hashing up to 100 MB (pure-JS MD5/SHA-3 run in a background Web Worker; main-thread fallback skips SHA-3 for files over 10 MB), and constant-time comparison. |
 | **AES Encrypt / Decrypt** | [`/aes/`](./aes/) | AES-256-GCM symmetric encryption with 16-byte salt, 12-byte IV, PBKDF2 (600k rounds), versioned v1 payloads with legacy-payload backward compatibility, weak-passphrase warning, and explicit wrong passphrase / corrupted ciphertext detection. |
 | **Reverse Shell Generator** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
-| **Google Dork Builder** | [`/dork/`](./dork/) | 75+ categorized dorks (Config leaks, SQL dumps, Admin panels, IoT/Webcams, CVEs) with live filter and Google Search launch. |
+| **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Footholds, Passwords, Config leaks, SQL dumps, Admin panels, IoT/Webcams, CVEs) with live filter and Google Search launch. |
 | **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and Quad9 for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
 | **Subnet / CIDR Calculator** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
 | **JSON Parser & Formatter** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree view (large structures truncated for responsiveness), and file drag-and-drop (max 5 MB). |
 | **Unix Timestamp Converter** | [`/ts/`](./ts/) | Epoch timestamp converter with seconds/ms/µs/ns auto-detect, live current timestamp counter, custom calendar date-time picker, and explicit IANA time-zone display. |
+| **Regex Tester** | [`/regex/`](./regex/) | Live regular-expression matcher with highlighted hits, capture-group listing, flag toggles, syntax-error reporting, and a quick-reference cheatsheet. |
+| **Text Diff Checker** | [`/diff/`](./diff/) | Line-based unified diff with add/remove coloring, change summary, swap, and file-size guards. |
+| **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with window chrome, line numbers, per-language highlighting, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
 | **UUID Generator** | [`/uuid/`](./uuid/) | Bulk generator for RFC 9562 random UUIDv4 and 48-bit Unix millisecond time-ordered UUIDv7 identifiers (with same-millisecond monotonic ordering and clock-regression guard). |
 
@@ -49,7 +61,7 @@ NaaBTools/
 ├── index.html                  # Homepage (Hero, tool categories, stats, quick search)
 ├── 404.html                    # Error page (root-absolute asset paths so it works at any URL depth)
 ├── favicon.ico                 # Legacy favicon fallback (modern browsers use assets/favicon.svg + icon-192.png)
-├── .htaccess                   # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching
+├── .htaccess                   # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching, method guard
 ├── sitemap.xml                 # XML Sitemap for search engines
 ├── robots.txt                  # Robots exclusion standard file
 ├── README.md                   # Repository documentation
@@ -82,6 +94,13 @@ NaaBTools/
 │   │   ├── deeplink.js         # URL-hash deep-link helpers (shareable state, secrets excluded)
 │   │   ├── theme.js            # Dark/light theme management with View Transitions
 │   │   ├── search.js           # Ctrl+K / ⌘K quick switcher and search indexing
+│   │   ├── share.js            # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
+│   │   ├── download.js         # data-download buttons → timestamped .txt via Blob (labelled rows, empty-guards)
+│   │   ├── print.js            # data-action=print buttons → window.print() + print-only brand header
+│   │   ├── counters.js         # data-count-for live chars/size readouts
+│   │   ├── pins.js             # Opt-in sidebar pinning (naab_pinned localStorage)
+│   │   ├── toolnav.js          # Injected breadcrumb trail from toolMeta
+│   │   ├── pwa.js              # beforeinstallprompt capture + Install button reveal
 │   │   └── navigation.js       # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
 │   ├── workers/
 │   │   └── hash-worker.js      # Background MD5/SHA-3 computation for file hashing
@@ -96,6 +115,9 @@ NaaBTools/
 │       ├── cidr.js             # IPv4 CIDR calculator and subnet splitter (pure math helpers)
 │       ├── json.js             # JSON validator, highlighter, and tree view
 │       ├── ts.js               # Unix timestamp and date-time picker
+│       ├── regex.js            # Live regex matcher with highlight + groups (pure findMatches)
+│       ├── diff.js             # Line-based unified diff (pure LCS diffLines)
+│       ├── codeshot.js         # Code-to-PNG exporter (pure tokenizer + layout, Canvas raster)
 │       ├── pwgen.js            # Secure password generation & entropy
 │       ├── uuid.js             # UUIDv4 & UUIDv7 generation
 │       └── contact.js          # Client-side mailto contact handler (+ copy-message fallback)
@@ -109,6 +131,9 @@ NaaBTools/
 ├── cidr/index.html             # Standalone tool page
 ├── json/index.html             # Standalone tool page
 ├── ts/index.html               # Standalone tool page
+├── regex/index.html            # Standalone tool page
+├── diff/index.html             # Standalone tool page
+├── codeshot/index.html         # Standalone tool page
 ├── pwgen/index.html            # Standalone tool page
 ├── uuid/index.html             # Standalone tool page
 ├── privacy/index.html          # Legal page
@@ -159,7 +184,7 @@ Upload the entire folder directly to your web server document root (`public_html
 
 ### Sharing Results (Deep Links)
 
-Tools sync their shareable, non-sensitive state to the URL hash (via `history.replaceState`, so no history spam) with per-tool **Copy Link** buttons — e.g. `/cidr/#cidr=192.168.1.0%2F24&split=26`. Secrets are never put in URLs: AES passphrases/ciphertexts, HMAC keys, JWT tokens, and generated passwords/outputs are always excluded (password/UUID links carry settings only). Sensitive free-text inputs (hash plaintext, encoder input, JSON documents — which may themselves contain passwords or tokens) are only added to the URL explicitly via **Copy Link**, never automatically on every run.
+Tools write their shareable, non-sensitive state to the URL hash **only when you click “Copy Link with Results”** (or **“Copy Link with Settings”** for the generators) (via `history.replaceState`, so no history spam) — e.g. `/cidr/#cidr=192.168.1.0%2F24&split=26`. Running tools, typing, or converting never touches the URL. Secrets are never put in URLs: AES passphrases/ciphertexts, HMAC keys, JWT tokens, and generated passwords/outputs are always excluded (password/UUID links carry settings only). Sensitive free-text inputs (hash plaintext, encoder input, JSON documents — which may themselves contain passwords or tokens) are only added to the URL explicitly via **Copy Link**, never automatically on every run.
 
 ---
 

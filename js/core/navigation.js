@@ -31,14 +31,22 @@ export function enhanceSelect(sel) {
   wrap.setAttribute('aria-haspopup', 'listbox');
   wrap.setAttribute('aria-controls', wrapId + '-list');
 
-  const wrapLabel = sel.closest('label');
-  if (wrapLabel) {
-    const lbl = wrapLabel.querySelector('span');
-    if (lbl && lbl.textContent.trim()) wrap.setAttribute('aria-label', lbl.textContent.trim());
+  // Explicit aria-label on the select wins: it is the author's deliberate
+  // accessible name ("Encoding format" beats the terse visible "Format").
+  // Otherwise fall back to the wrapping label's text, then to name/id.
+  const explicitLabel = (sel.getAttribute('aria-label') || '').trim();
+  if (explicitLabel) {
+    wrap.setAttribute('aria-label', explicitLabel);
+  } else {
+    const wrapLabel = sel.closest('label');
+    if (wrapLabel) {
+      const lbl = wrapLabel.querySelector('span');
+      if (lbl && lbl.textContent.trim()) wrap.setAttribute('aria-label', lbl.textContent.trim());
+    }
   }
   // Fallback label so the control is never unnamed (e.g. selects without a wrapping label).
   if (!wrap.hasAttribute('aria-label') && !wrap.hasAttribute('aria-labelledby')) {
-    const fallback = sel.getAttribute('aria-label') || sel.getAttribute('name') || sel.id || 'Options';
+    const fallback = sel.getAttribute('name') || sel.id || 'Options';
     wrap.setAttribute('aria-label', fallback);
   }
   if (isRequired) wrap.setAttribute('aria-required', 'true');

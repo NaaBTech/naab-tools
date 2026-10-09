@@ -1,0 +1,77 @@
+/**
+ * NaaB Tools — Core Pinned Tools Module
+ * Opt-in pinning, one piece with the link itself: each sidebar tool row
+ * carries a small pin icon overlaid at its end. Pinned state shows a
+ * filled pin, unpinned an outline pin — no separate section, no layout
+ * shift. Persisted in localStorage (`naab_pinned`, validated tab ids
+ * only) — disclosed in privacy/. Never leaves the device; clearing site
+ * data removes it. Pure enhancement: sidebar works fully without it.
+ */
+
+import { toolMeta } from './search.js';
+import { toast } from './utils.js';
+
+const PIN_KEY = 'naab_pinned';
+// Outline pin (unpinned) vs filled pin (pinned) — visually distinct states
+const PIN_OUTLINE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+const PIN_FILLED = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+
+function loadPinned() {
+  try {
+    const raw = localStorage.getItem(PIN_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    const known = new Set(toolMeta.map((t) => t.tab));
+    return arr.filter((t) => typeof t === 'string' && known.has(t));
+  } catch {
+    return [];
+  }
+}
+
+function savePinned(pinned) {
+  try {
+    localStorage.setItem(PIN_KEY, JSON.stringify(pinned));
+  } catch { /* storage may be blocked — pinning just won't persist */ }
+}
+
+export function initPins() {
+  if (window.__naab_pins_inited) return;
+  window.__naab_pins_inited = true;
+
+  const nav = document.getElementById('catnav');
+  if (!nav) return;
+  const byTab = new Map(toolMeta.map((t) => [t.tab, t]));
+  let pinned = loadPinned();
+
+  function paint(btn, on, name) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.innerHTML = on ? PIN_FILLED : PIN_OUTLINE;
+    btn.title = on ? `Unpin ${name}` : `Pin ${name}`;
+    btn.setAttribute('aria-label', on ? `Unpin ${name}` : `Pin ${name}`);
+  }
+
+  // One overlay pin per sidebar tool row (home excluded)
+  nav.querySelectorAll('.cat-menu li').forEach((li) => {
+    const a = li.querySelector('a[data-tab]');
+    if (!a || !a.dataset.tab || a.dataset.tab === 'home') return;
+    if (!byTab.has(a.dataset.tab) || li.querySelector('button.pin-btn')) return;
+    const meta = byTab.get(a.dataset.tab);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pin-btn';
+    paint(b, pinned.includes(a.dataset.tab), meta.name);
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const tab = a.dataset.tab;
+      const on = !pinned.includes(tab);
+      pinned = on ? [...pinned, tab] : pinned.filter((t) => t !== tab);
+      savePinned(pinned);
+      paint(b, on, meta.name);
+      toast(on ? `Pinned ${meta.name}` : `Unpinned ${meta.name}`);
+    });
+    li.appendChild(b);
+  });
+}

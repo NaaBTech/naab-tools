@@ -116,10 +116,9 @@ export function initRevshellTool() {
     }
     out.textContent = tpl(ip, port);
     out.classList.remove('empty');
-    // Deep-link: #lang=..&ip=..&port=.. (listener details the user chose to share).
-    // Private/lab targets are never auto-synced into history — explicit Copy Link only.
+    // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
+    // Private/lab targets are additionally never kept in the URL.
     if (isPrivateRevTarget(ip)) clearHashParams();
-    else writeHashParams({ lang, ip, port });
     if (!quiet) focusResult(out);
   });
 

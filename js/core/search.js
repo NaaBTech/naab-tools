@@ -16,6 +16,9 @@ export const toolMeta = [
   { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard' },
   { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree' },
   { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert' },
+  { tab: 'regex', name: 'Regex Tester', cat: 'Code & Data', keywords: 'regex regexp pattern match groups test highlight' },
+  { tab: 'diff', name: 'Text Diff Checker', cat: 'Code & Data', keywords: 'diff compare text lines side contrast delta' },
+  { tab: 'codeshot', name: 'Code Screenshot', cat: 'Code & Data', keywords: 'code screenshot snippet image png share highlight theme' },
   { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong' },
   { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier' },
 ];

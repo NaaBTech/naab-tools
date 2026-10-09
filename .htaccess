@@ -156,3 +156,19 @@ RedirectMatch 404 /\.env(\.|$)
 RedirectMatch 404 /\.DS_Store$
 RedirectMatch 404 /(\.bak|~|\.swp)$
 RedirectMatch 404 /\.log$
+
+# Request-method guard (8G-inspired, deliberately trimmed).
+# The full 8G query-string / request-URI / user-agent blocklists target
+# dynamic PHP/WordPress apps and are intentionally NOT copied: this site has
+# no backend and no query-string handling (tool state lives in location.hash
+# and is never sent to any server), so dozens of aggressive exploit patterns
+# would only add false-positive risk with zero protective value here.
+# What IS portable: refuse non-read methods. Browsers use GET/HEAD on this
+# static site (all API calls go directly from the browser to third-party
+# lookup providers, never through this origin), so TRACE/TRACK/CONNECT/PUT/
+# DELETE and friends have no legitimate use — a classic XSS-via-TRACE and
+# verb-tampering vector on shared hosting where TraceEnable cannot be set.
+<IfModule mod_rewrite.c>
+  RewriteCond %{REQUEST_METHOD} !^(GET|HEAD|OPTIONS)$ [NC]
+  RewriteRule ^ - [F]
+</IfModule>

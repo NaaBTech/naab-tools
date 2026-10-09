@@ -9,6 +9,13 @@
 import { initTheme } from './core/theme.js';
 import { initSearch } from './core/search.js';
 import { initNavigation } from './core/navigation.js';
+import { initShare } from './core/share.js';
+import { initPwa } from './core/pwa.js';
+import { initDownload } from './core/download.js';
+import { initPrint } from './core/print.js';
+import { initCounters, refreshCounters } from './core/counters.js';
+import { initPins } from './core/pins.js';
+import { initToolnav } from './core/toolnav.js';
 import { toast } from './core/utils.js';
 
 // [sentinel element id, module path (relative to this file), exported init fn]
@@ -23,6 +30,9 @@ const TOOL_ROUTES = [
   ['cidrCalc', './tools/cidr.js', 'initCidrTool'],
   ['jsonParse', './tools/json.js', 'initJsonTool'],
   ['tsNowBtn', './tools/ts.js', 'initTsTool'],
+  ['rxTest', './tools/regex.js', 'initRegexTool'],
+  ['diffCompare', './tools/diff.js', 'initDiffTool'],
+  ['shotGo', './tools/codeshot.js', 'initCodeshotTool'],
   ['pwGenerate', './tools/pwgen.js', 'initPwgenTool'],
   ['uuidGenerate', './tools/uuid.js', 'initUuidTool'],
   ['contactForm', './tools/contact.js', 'initContactTool'],
@@ -45,7 +55,8 @@ function showToolLoadError(toolName) {
       rsGen: 'rsOutput', dorkSearchBtn: 'dorkPreview', jwtDecodeBtn: 'jwtStatus',
       lookupBtn: 'lookupStatus', cidrCalc: 'cidrStatus', jsonParse: 'jsonStatus',
       tsNowBtn: 'tsUtc', pwGenerate: 'pwOutput', uuidGenerate: 'uuidOutput',
-      contactForm: 'contactStatus',
+      contactForm: 'contactStatus', rxTest: 'rxStatus', diffCompare: 'diffStatus',
+      shotGo: 'shotStatus',
     };
     const targetId = map[toolName];
     const el = targetId && document.getElementById(targetId);
@@ -90,9 +101,20 @@ function bootstrap() {
   safeInit(initTheme, 'theme');
   safeInit(initSearch, 'search');
   safeInit(initNavigation, 'navigation');
+  safeInit(initShare, 'share');
+  safeInit(initPwa, 'pwa');
+  safeInit(initDownload, 'download');
+  safeInit(initPrint, 'print');
+  safeInit(initCounters, 'counters');
+  safeInit(initPins, 'pins');
+  safeInit(initToolnav, 'toolnav');
 
-  // Initialize only the tool(s) present on this page (async, non-blocking)
-  initTools().catch((err) => console.error('[NaaB] tool init failed:', err));
+  // Initialize only the tool(s) present on this page (async, non-blocking),
+  // then re-sync counters: deep-link restore fills fields programmatically
+  // without firing input events.
+  initTools()
+    .catch((err) => console.error('[NaaB] tool init failed:', err))
+    .finally(() => safeInit(refreshCounters, 'counters-refresh'));
 }
 
 if (document.readyState === 'loading') {

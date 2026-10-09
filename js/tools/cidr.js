@@ -184,6 +184,8 @@ export function initCidrTool() {
 
     renderCidrTable(rows);
     if ($('cidrCopy')) $('cidrCopy').style.display = 'inline-flex';
+    if ($('cidrDownload')) $('cidrDownload').style.display = 'inline-flex';
+    if ($('cidrPrint')) $('cidrPrint').style.display = 'inline-flex';
     if ($('cidrLink')) $('cidrLink').style.display = 'inline-flex';
     status.appendChild(makeBadge('ok', 'Calculated'));
     status.appendChild(document.createTextNode(` ${num2ip(net)}/${p} · ${usableHosts.toLocaleString('en-US')} usable hosts`));
@@ -192,8 +194,8 @@ export function initCidrTool() {
     // Optional subdivision preview (e.g. "26" or "/26").
     const splitRaw = ($('cidrSplit') && $('cidrSplit').value.trim()) || '';
 
-    // Deep-link: #cidr=192.168.1.0/24&split=26 — validate split FIRST so an
-    // invalid split never leaves a stale hash in the URL (reload would replay the error).
+    // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
+    // Split validation still rejects bad input before rendering subdivisions.
     const subOut = $('cidrSubnets');
     if (subOut) clearChildren(subOut);
     let splitValid = '';
@@ -201,7 +203,6 @@ export function initCidrTool() {
       // Strict like the main input: digits (and one optional leading "/")
       // only — parseInt would silently accept "26foo" or "26.5" as 26.
       if (!/^\/?\d+$/.test(splitRaw)) {
-        writeHashParams({ cidr: raw, split: '' });
         const bdg = makeBadge('err', 'Invalid split prefix');
         subOut.appendChild(bdg);
         subOut.appendChild(document.createTextNode(' Use digits only, e.g. 26 or /26.'));
@@ -209,14 +210,12 @@ export function initCidrTool() {
       }
       const targetP = parseInt(splitRaw.replace(/^\//, ''), 10);
       if (!Number.isFinite(targetP) || targetP < p || targetP > 32) {
-        writeHashParams({ cidr: raw, split: '' });
         const bdg = makeBadge('err', 'Invalid split prefix');
         subOut.appendChild(bdg);
         subOut.appendChild(document.createTextNode(` Split prefix must be between /${p} and /32.`));
         return;
       }
       if (targetP === p) {
-        writeHashParams({ cidr: raw, split: splitRaw });
         const m = document.createElement('div');
         m.className = 'field-hint';
         m.textContent = 'Split prefix equals the network prefix — the network is already a single subnet.';
@@ -225,7 +224,6 @@ export function initCidrTool() {
       }
       splitValid = splitRaw;
     }
-    writeHashParams({ cidr: raw, split: splitValid });
     if (splitValid) {
       const targetP = parseInt(splitValid.replace(/^\//, ''), 10);
       renderSubdivisions(net, p, targetP);
@@ -251,6 +249,8 @@ export function initCidrTool() {
       clearChildren($('cidrSubnets'));
       clearChildren($('cidrStatus'));
       if ($('cidrCopy')) $('cidrCopy').style.display = 'none';
+      if ($('cidrDownload')) $('cidrDownload').style.display = 'none';
+      if ($('cidrPrint')) $('cidrPrint').style.display = 'none';
       if ($('cidrLink')) $('cidrLink').style.display = 'none';
       clearHashParams();
       $('cidrInput').focus();

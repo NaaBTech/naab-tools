@@ -3,7 +3,7 @@
  * Pure codecs live at module scope (exported for reuse); DOM wiring stays inside init.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../core/utils.js';
 import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
 
 export function encHtmlUnescape(s) {
@@ -143,6 +143,24 @@ export function baseNDecode(s, radix) {
 
 export const ENC_FORMATS = ['b64', 'b64url', 'url', 'hex', 'html', 'rot13', 'bin', 'oct', 'dec'];
 
+// Pure format guesser (testable): suggests a decode format for pasted text,
+// or null when nothing matches confidently. Conservative on purpose —
+// a suggestion is one click to apply, a wrong auto-run would be worse.
+export function detectFormat(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s || s.length > 2000) return null;
+  if (/%[0-9A-Fa-f]{2}/.test(s)) return { format: 'url', label: 'URL-encoded' };
+  if (/&(#\d{1,7}|#x[\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/.test(s)) return { format: 'html', label: 'HTML entities' };
+  const nospace = s.replace(/\s+/g, '');
+  if (nospace.length >= 16 && /^[01]+$/.test(nospace) && nospace.length % 8 === 0) return { format: 'bin', label: 'Binary' };
+  if (nospace.length >= 8 && /^[0-9a-fA-F]+$/.test(nospace) && nospace.length % 2 === 0) return { format: 'hex', label: 'Hexadecimal' };
+  if (nospace.length >= 12 && /^[A-Za-z0-9+/]*={0,2}$/.test(nospace) && nospace.length % 4 === 0 &&
+      (/[+/=]/.test(nospace) || (/\d/.test(nospace) && nospace.length >= 20))) {
+    return { format: 'b64', label: 'Base64' };
+  }
+  return null;
+}
+
 export function initEncoderTool() {
   const encInput = $('encInput');
   const encOutput = $('encOutput');
@@ -252,6 +270,7 @@ export function initEncoderTool() {
       }
       const tmp = encInput.value;
       encInput.value = outText;
+      encInput.dispatchEvent(new Event('input', { bubbles: true }));
       // Never push an "Error: ..." string back into the input
       encOutput.textContent = tmp || 'Output will appear here.';
       encOutput.classList.toggle('empty', !tmp);
@@ -259,6 +278,37 @@ export function initEncoderTool() {
       if (encLiveMode && encLastOp) scheduleLive();
     });
   }
+
+  // Format guess hint: suggests (never auto-applies) a decode format
+  const encDetect = $('encDetect');
+  let encDetectTimer = null;
+  function refreshDetect() {
+    if (!encDetect) return;
+    clearChildren(encDetect);
+    const found = detectFormat(encInput.value);
+    if (!found) {
+      encDetect.classList.add('is-hidden');
+      return;
+    }
+    encDetect.appendChild(document.createTextNode(`Looks like ${found.label} — `));
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'btn ghost btn-xs';
+    apply.textContent = `Decode as ${found.label}`;
+    apply.addEventListener('click', () => {
+      encFormatSel.value = found.format;
+      encFormatSel.dispatchEvent(new Event('change', { bubbles: true }));
+      runExplicit('dec');
+      encDetect.classList.add('is-hidden');
+      encInput.focus();
+    });
+    encDetect.appendChild(apply);
+    encDetect.classList.remove('is-hidden');
+  }
+  encInput.addEventListener('input', () => {
+    clearTimeout(encDetectTimer);
+    encDetectTimer = setTimeout(refreshDetect, 250);
+  });
 
   if ($('encCopy')) {
     $('encCopy').addEventListener('click', async () => {

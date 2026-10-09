@@ -301,6 +301,7 @@ export function initAesTool() {
   if ($('aesClear')) {
     $('aesClear').addEventListener('click', () => {
       $('aesInput').value = '';
+      $('aesInput').dispatchEvent(new Event('input', { bubbles: true }));
       $('aesOutput').textContent = 'Output will appear here.';
       $('aesOutput').classList.add('empty');
       clearChildren($('aesStatus'));

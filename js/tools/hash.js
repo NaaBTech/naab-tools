@@ -319,7 +319,10 @@ export function initHashTool() {
         el.classList.add('muted');
       });
       const hi = $('hashInput');
-      if (hi) hi.value = '';
+      if (hi) {
+        hi.value = '';
+        hi.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       const hk = $('hmacKey');
       if (hk) hk.value = '';
       clearHashParams();
@@ -389,7 +392,10 @@ export function initHashTool() {
     if (hashGenBtn) hashGenBtn.disabled = true;
     const hi = $('hashInput');
     const hk = $('hmacKey');
-    if (hi) hi.value = '';
+    if (hi) {
+      hi.value = '';
+      hi.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (hk) hk.value = '';
     clearHashParams();
     for (const id in hashIds) {

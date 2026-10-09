@@ -128,8 +128,8 @@ export function initUuidTool() {
 
     out.textContent = results.join('\n');
     out.classList.remove('empty');
-    // Deep-link: share SETTINGS only — random outputs are never in the URL
-    writeHashParams({ ver, count: clamped });
+    // NOTE: no automatic URL sync — shared links are explicit via Copy Link
+    // (settings only; random outputs are never in the URL).
     if (!skipFocus) focusResult(out);
     toast(`${clamped} UUID${clamped > 1 ? 's' : ''} (${ver.toUpperCase()}) generated`);
   }

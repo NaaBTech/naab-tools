@@ -64,6 +64,19 @@ for f in HTML_FILES:
     for k, v in Counter(ids).items():
         if v > 1:
             fail(f"{rel}: duplicate id #{k} x{v}")
+    # tag balance: an unclosed non-void element (e.g. a dropped
+    # </textarea>) swallows the rest of the page in the parser.
+    # Lookaheads pin the full tag name so <line/> never counts as <li>.
+    for tg in ("textarea", "div", "section", "main", "aside", "nav", "footer",
+               "header", "ul", "ol", "li", "table", "tbody", "thead", "tr",
+               "td", "th", "form", "button", "a", "span", "p", "h1", "h2",
+               "h3", "label", "details", "summary", "pre", "code", "select",
+               "option", "strong", "em", "mark", "kbd"):
+        opens = len(re.findall(rf"<{tg}(?=[\s>/])", t))
+        selfclosed = len(re.findall(rf"<{tg}(?=[\s/>])[^>]*?/>", t))
+        closes = len(re.findall(rf"</{tg}(?=[\s>])", t))
+        if opens - selfclosed != closes:
+            fail(f"{rel}: unbalanced <{tg}> ({opens - selfclosed} opens vs {closes} closes)")
     # images alt
     for tag in re.finditer(r"<img[^>]*>", t):
         if "alt=" not in tag.group(0):
@@ -86,6 +99,69 @@ for f in HTML_FILES:
     for needle, label in [("skip-link", "skip-link"), ("aria-live", "aria-live region"), ('id="main-content"', "main#main-content")]:
         if needle not in t:
             fail(f"{rel}: missing {label}")
+    # Every tool page must offer a client-side .txt download of its output
+    if rel.split('/')[0] in ("encoder", "hash", "aes", "revshell", "dork", "jwt",
+                              "ipdns", "cidr", "json", "ts", "regex", "diff",
+                              "codeshot", "pwgen", "uuid"):
+        if 'data-download=' not in t:
+            fail(f"{rel}: missing Download button (data-download)")
+    # Download buttons need a filename slug
+    for dm in re.finditer(r'<button[^>]*data-download="([^"]+)"[^>]*>', t):
+        tag = dm.group(0)
+        if 'data-filename=' not in tag:
+            fail(f"{rel}: download button missing data-filename")
+    # Every tool page must offer Print (existing print stylesheet covers output)
+    if rel.split('/')[0] in ("encoder", "hash", "aes", "revshell", "dork", "jwt",
+                              "ipdns", "cidr", "json", "ts", "regex", "diff",
+                              "codeshot", "pwgen", "uuid"):
+        if 'data-action="print"' not in t:
+            fail(f"{rel}: missing Print button (data-action=print)")
+    # Footer Connect: all five brand channels must be present everywhere
+    for social in ["https://t.me/naabtech", "https://instagram.com/naabtech.ir",
+                   "https://x.com/naabtech", "https://linkedin.com/company/naabtech",
+                   "https://github.com/naabtech"]:
+        if social not in t:
+            fail(f"{rel}: footer missing social link {social}")
+    # UI icons must be SVG, never text glyphs (arrows/triangles render
+    # inconsistently across platforms and screen readers) — literal chars
+    # and arrow entities alike (encoder.js holds codec data tables)
+    for m in re.finditer(r"[←→▼▶›]|&(rarr|larr|uarr|darr|harr|rArr|lArr|rsaquo|lsaquo);", t):
+        fail(f"{rel}: text glyph {m.group(0)!r} in markup — use an inline SVG icon")
+    # Every select must expose an accessible name (explicit aria-label
+    # wins in enhanceSelect; otherwise the wrapping label's text is used)
+    for sm in re.finditer(r"<select([^>]*)>", t):
+        attrs = sm.group(1)
+        if 'aria-label=' in attrs or 'aria-labelledby=' in attrs or 'name=' in attrs:
+            continue
+        start = t.rfind('<label', 0, sm.start())
+        endlabel = t.find('</label>', sm.end())
+        ok_wrap = False
+        if start >= 0 and endlabel > sm.end():
+            ok_wrap = bool(re.search(r"<span>[^<]*[A-Za-z][^<]*</span>", t[start:endlabel]))
+        if not ok_wrap:
+            fail(f"{rel}: select without accessible name: <select{attrs}>")
+    # Machine-text inputs must not get spellcheck noise (contactMessage is
+    # natural language and intentionally keeps the checker on)
+    for tm in re.finditer(r"<textarea[^>]*>", t):
+        tag = tm.group(0)
+        if 'id="contactMessage"' in tag:
+            continue
+        if 'spellcheck="false"' not in tag:
+            fail(f"{rel}: machine-text textarea without spellcheck=false: {tag[:80]}")
+    # Global UX: Share + Install buttons in the topbar
+    if 'data-action="share"' not in t:
+        fail(f"{rel}: missing Share button (data-action=share)")
+    if 'data-action="install"' not in t:
+        fail(f"{rel}: missing Install button (data-action=install)")
+    # Stateful-link buttons must carry a distinguishing label so users never
+    # confuse them with the topbar Share (clean page URL): generators share
+    # settings only, every other tool shares results.
+    for mm in re.finditer(r'<button[^>]*id="([a-zA-Z]*Link)"[^>]*>(.*?)</button>', t, re.S):
+        label = re.sub(r"\s+", " ", mm.group(2)).strip()
+        if label == "Copy Link":
+            fail(f"{rel}: #{mm.group(1)} uses the bare 'Copy Link' label — use 'Copy Link with Results/Settings'")
+        elif label not in ("Copy Link with Results", "Copy Link with Settings"):
+            fail(f"{rel}: #{mm.group(1)} has unexpected label {label!r}")
     # local refs resolve
     for pat, kind in [(r'<script[^>]+src="([^"]+)"', "script"), (r'<link[^>]+href="([^"]+)"', "link"), (r'<img[^>]+src="([^"]+)"', "img")]:
         for mm in re.finditer(pat, t):
@@ -126,6 +202,17 @@ for f in HTML_FILES:
         _titles[title] = rel
 ok(f"titles unique ({len(_titles)} pages)")
 
+# JS-rendered UI must use SVG icons too (encoder.js holds codec data tables)
+for jf in sorted((ROOT / "js").rglob("*.js")):
+    if jf.name == "encoder.js":
+        continue
+    rel = jf.relative_to(ROOT).as_posix()
+    for i, line in enumerate(jf.read_text(encoding="utf-8").splitlines(), 1):
+        code = line.split("//", 1)[0]
+        m = re.search(r"[←→▼▶]", code)
+        if m:
+            fail(f"{rel}:{i} text glyph {m.group(0)!r} in code — use an SVG icon")
+
 # Search index routes must match real tool directories + sitemap
 _search_js = (ROOT / "js" / "core" / "search.js").read_text(encoding="utf-8")
 _tabs = re.findall(r"\{ tab: '(\w+)'", _search_js)
@@ -135,6 +222,41 @@ for tab in _tabs:
 if len(_tabs) != len(set(_tabs)):
     fail("search.js has duplicate tabs")
 ok(f"search index routes ({len(_tabs)} tools)")
+
+# Each tool page must highlight its own category (catches copy-paste drift)
+_CAT_TO_DATA = {
+    "Crypto & Encoding": "crypto",
+    "Security & Pentest": "sec",
+    "Network": "net",
+    "Code & Data": "code",
+    "Generators": "gen",
+}
+_tab_cats = dict(re.findall(r"\{ tab: '(\w+)', name: '[^']*', cat: '([^']+)'", _search_js))
+for tab, cat in _tab_cats.items():
+    if cat not in _CAT_TO_DATA:
+        fail(f"search.js has unknown category {cat!r} for {tab}")
+        continue
+    fp = ROOT / tab / "index.html"
+    if not fp.exists():
+        continue
+    t = fp.read_text(encoding="utf-8")
+    want = f'data-cat="{_CAT_TO_DATA[cat]}"'
+    if f'class="cat has-active" data-cat="{_CAT_TO_DATA[cat]}"' not in t and \
+       f'data-cat="{_CAT_TO_DATA[cat]}" class="cat has-active"' not in t:
+        fail(f"{tab}/index.html: has-active not on its category ({want})")
+    if t.count("has-active") != 1:
+        fail(f"{tab}/index.html: expected exactly 1 has-active, found {t.count('has-active')}")
+    # Active link must be the page's own tool (not a copied template's)
+    m = re.search(r'<a href="[^"]*" class="active" data-tab="(\w+)"', t)
+    if not m or m.group(1) != tab:
+        fail(f"{tab}/index.html: active sidebar link is {m.group(1) if m else 'missing'}, want {tab}")
+
+# Core modules referenced by app.js must exist
+_app_js = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+for mod in re.findall(r"from '(\./core/[^']+)'", _app_js):
+    if not (ROOT / "js" / mod[2:]).exists():
+        fail(f"app.js imports missing module: {mod}")
+ok("app.js core imports resolve")
 
 # Manifest + icons
 man = ROOT / "assets" / "manifest.webmanifest"
@@ -180,7 +302,7 @@ bad = 0
 for jf in sorted((ROOT / "js").rglob("*.js")):
     t = jf.read_text(encoding="utf-8")
     rel = jf.relative_to(ROOT).as_posix()
-    for pat, label in [(r"console\.log", "console.log"), (r"\bdebugger\b", "debugger"),
+    for pat, label in [(r"console\.log", "console.log"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
                        (r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function"),
                        (r"document\.write\s*\(", "document.write")]:
         if re.search(pat, t):
@@ -216,7 +338,7 @@ if cname != "naabtools.ir":
 
 # .htaccess
 ht = (ROOT / ".htaccess").read_text(encoding="utf-8") if (ROOT / ".htaccess").exists() else ""
-for needle in ["Content-Security-Policy", "frame-ancestors 'none'", "ErrorDocument 404 /404.html", "X-Frame-Options"]:
+for needle in ["Content-Security-Policy", "frame-ancestors 'none'", "ErrorDocument 404 /404.html", "X-Frame-Options", "REQUEST_METHOD"]:
     if needle not in ht:
         fail(f".htaccess missing: {needle}")
     else:

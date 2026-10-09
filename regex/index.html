@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/manifest.webmanifest">
+<title>Regex Tester — Live Match Highlighting &amp; Groups | NaaB Tools</title>
+<meta name="description" content="Test regular expressions live with highlighted matches, capture-group listing, flag toggles, and syntax-error reporting — 100% in your browser.">
+<meta name="author" content="NaaB Tech">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Regex Tester — Live Match Highlighting &amp; Groups | NaaB Tools">
+<meta property="og:description" content="Test regular expressions live with highlighted matches, capture-group listing, flag toggles, and syntax-error reporting — 100% in your browser.">
+<meta property="og:site_name" content="NaaB Tools">
+<meta property="og:url" content="https://naabtools.ir/regex/">
+<meta property="og:locale" content="en_US">
+<link rel="canonical" href="https://naabtools.ir/regex/">
+<meta property="og:image" content="https://naabtools.ir/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@naabtech">
+<meta name="twitter:creator" content="@naabtech">
+<meta name="twitter:title" content="Regex Tester — Live Match Highlighting &amp; Groups | NaaB Tools">
+<meta name="twitter:description" content="Test regular expressions live with highlighted matches, capture-group listing, flag toggles, and syntax-error reporting — 100% in your browser.">
+<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
+<meta name="twitter:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
+<link rel="stylesheet" href="../css/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Regex Tester — Live Match Highlighting & Groups | NaaB Tools",
+  "url": "https://naabtools.ir/regex/",
+  "image": "https://naabtools.ir/assets/og-image.png",
+  "description": "Test regular expressions live with highlighted matches and capture groups.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript",
+  "@id": "https://naabtools.ir/regex/#app",
+  "author": {
+    "@type": "Organization",
+    "name": "NaaB Tech",
+    "url": "https://naabtech.ir"
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How do I test a pattern?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Type a pattern, pick flags, paste test text — matches highlight live with capture groups listed below."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Which flags are supported?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "All JavaScript flags: g (global), i (case-insensitive), m (multiline), s (dotAll), u (unicode), y (sticky), d (match indices)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What happens with an invalid pattern?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The exact engine error is shown under the pattern field instead of failing silently."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are there input limits?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Patterns up to 500 chars and texts up to 100,000 chars, with a cap of 200 displayed matches so hostile patterns cannot hang the tab."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does my test text leave my browser?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Never — matching runs 100% client-side. Only an explicit Copy Link click puts the pattern in the URL."
+      }
+    }
+  ]
+}
+</script>
+<script src="../js/core/init.js"></script>
+</head>
+<body data-root="../">
+<noscript>
+  <div class="noscript-box">
+    <p class="noscript-title">JavaScript Required</p>
+    <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
+  </div>
+</noscript>
+
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- ===================== TOP BAR ===================== -->
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+    </button>
+    <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
+      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <div>
+        <span class="brand-name">NaaB Tools</span>
+        <span class="sub">Fast. Private. Browser-native.</span>
+      </div>
+    </a>
+  </div>
+  <div class="tool-search" id="toolSearchWrap" role="search">
+    <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <div class="search-results" id="searchResults" role="listbox"></div>
+  </div>
+  <div class="topbar-right">
+    <a href="https://naabtech.ir" target="_blank" rel="noopener" class="footer-site-link" title="NaaB Tech — Company Website">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+      NaaB Tech
+    </a>
+    <button class="topbar-btn" id="shareBtn" type="button" data-action="share" title="Share this page" aria-label="Share this page" aria-haspopup="menu" aria-expanded="false">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      <span class="topbar-btn-label">Share</span>
+    </button>
+    <button class="topbar-btn" id="installBtn" type="button" data-action="install" title="Install NaaB Tools app" aria-label="Install NaaB Tools app" hidden>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="topbar-btn-label">Install</span>
+    </button>
+    <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+      <span class="dot" id="themeDot"></span>
+      <span id="themeLabel">Dark</span>
+    </button>
+  </div>
+</header>
+
+<div class="page">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="catnav" id="catnav" aria-label="Tools">
+      <div class="cat" data-cat="overview">
+        <h2 class="cat-btn"><span class="cat-label">Overview</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../" id="sidebarHome" data-tab="home"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>Home</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="crypto">
+        <h2 class="cat-btn"><span class="cat-label">Crypto &amp; Encoding</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../encoder/" data-tab="encoder"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>Encoder / Decoder</a></li>
+          <li><a href="../hash/" data-tab="hash"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span>Hash Generator</a></li>
+          <li><a href="../aes/" data-tab="aes"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>AES Encrypt / Decrypt</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="sec">
+        <h2 class="cat-btn"><span class="cat-label">Security &amp; Pentest</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../revshell/" data-tab="revshell"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>Reverse Shell</a></li>
+          <li><a href="../dork/" data-tab="dork"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>Google Dork Builder</a></li>
+          <li><a href="../jwt/" data-tab="jwt"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg></span>JWT Debugger</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="net">
+        <h2 class="cat-btn"><span class="cat-label">Network</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../ipdns/" data-tab="ipdns"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>IP / DNS Lookup</a></li>
+          <li><a href="../cidr/" data-tab="cidr"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>Subnet / CIDR</a></li>
+        </ul>
+      </div>
+      <div class="cat has-active" data-cat="code">
+        <h2 class="cat-btn"><span class="cat-label">Code &amp; Data</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../json/" data-tab="json"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7c0-1.7 1.3-3 3-3 1.3 0 2 .8 2 2.3V10c0 1 .7 2 2 2-1.3 0-2 1-2 2v3.7c0 1.5-.7 2.3-2 2.3-1.7 0-3-1.3-3-3"/><path d="M20 7c0-1.7-1.3-3-3-3-1.3 0-2 .8-2 2.3V10c0 1-.7 2-2 2 1.3 0 2 1 2 2v3.7c0 1.5.7 2.3 2 2.3 1.7 0 3-1.3 3-3"/></svg></span>JSON Parser</a></li>
+          <li><a href="../ts/" data-tab="ts"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>Unix Timestamp Converter</a></li>
+          <li><a href="../regex/" class="active" data-tab="regex" aria-current="page"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 8 4 12 8 16"/><polyline points="16 8 20 12 16 16"/><line x1="14" y1="4" x2="10" y2="20"/></svg></span>Regex Tester</a></li>
+          <li><a href="../diff/" data-tab="diff"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></span>Text Diff Checker</a></li>
+          <li><a href="../codeshot/" data-tab="codeshot"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>Code Screenshot</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="gen">
+        <h2 class="cat-btn"><span class="cat-label">Generators</span></h2>
+        <ul class="cat-menu">
+          <li><a href="../pwgen/" data-tab="pwgen"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4M6 8l-4 4 4 4"/><circle cx="12" cy="12" r="3"/></svg></span>Password Generator</a></li>
+          <li><a href="../uuid/" data-tab="uuid"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="M12 12v4"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg></span>UUID Generator</a></li>
+        </ul>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="content" id="main-content" tabindex="-1">
+
+    <!-- 13. REGEX TESTER -->
+    <section class="panel with-faq" id="panel-regex" role="region" aria-label="Regex Tester">
+      <!-- Ethical banner -->
+      <div class="ethical" id="ethicalBanner">
+        <strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> Ethical Use:</strong>
+        <span>For authorized security testing and educational purposes only. Misuse of these tools is illegal and unethical.</span>
+        <button class="ethical-close" id="ethicalClose" type="button" aria-label="Dismiss notice" title="Dismiss"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      </div>
+      <div class="card">
+        <h1>Regex Tester</h1>
+        <p class="desc">Test regular expressions live — matches highlight as you type, with capture groups, flag toggles, and precise syntax errors. Everything runs locally; patterns never leave your browser.</p>
+
+        <label class="field">
+          <span>Pattern</span>
+          <input type="text" id="rxPattern" placeholder="(\d{4})-(\d{2})-(\d{2})" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="flag-row" role="group" aria-label="Regex flags">
+          <label class="flag"><input type="checkbox" id="rxFlagG" checked> g <span class="muted">global</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagI"> i <span class="muted">insensitive</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagM"> m <span class="muted">multiline</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagS"> s <span class="muted">dotAll</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagU"> u <span class="muted">unicode</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagY"> y <span class="muted">sticky</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagD"> d <span class="muted">indices</span></label>
+        </div>
+        <div id="rxError" aria-live="polite"></div>
+
+        <label class="field">
+          <span>Test text</span>
+          <textarea id="rxText" placeholder="Paste text to test against the pattern..." autocomplete="off" spellcheck="false"></textarea>
+          <span class="char-count" data-count-for="rxText">0 chars · 0 B</span>
+        </label>
+
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="rxTest">Test Regex</button>
+          <button type="button" class="btn" id="rxClear">Clear</button>
+        </div>
+        <div id="rxStatus" class="u-mb10" aria-live="polite"></div>
+
+        <div class="field">
+          <span>Matches <span id="rxCount" aria-live="polite"></span></span>
+          <div class="output" id="rxResults" aria-live="polite"><div class="field-hint">Enter a pattern and test text above — highlighted matches appear here.</div></div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="rxCopy">Copy Matches</button>
+          <button type="button" class="btn" data-download="rxResults" data-download-ready="#rxResults mark" data-filename="regex-matches" title="Download matches as a .txt file">Download .txt</button>
+          <button type="button" class="btn" data-action="print" title="Print this report">Print</button>
+          <button type="button" class="btn" id="rxLink" title="Copy a link that reopens this page with these results">Copy Link with Results</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Quick Reference</h2>
+        <p class="desc">The essentials — full syntax follows the JavaScript RegExp grammar.</p>
+        <table class="rx-cheats">
+          <tbody>
+            <tr><th scope="row">.</th><td>Any character except line breaks (or any with s)</td></tr>
+            <tr><th scope="row">\d \w \s</th><td>Digit, word char, whitespace (capitals negate)</td></tr>
+            <tr><th scope="row">^ $</th><td>Start / end (of line with m)</td></tr>
+            <tr><th scope="row">* + ? {n,m}</th><td>Repeat greedy (add ? for lazy)</td></tr>
+            <tr><th scope="row">( ) (?: )</th><td>Capture group / non-capturing group</td></tr>
+            <tr><th scope="row">[abc] [^abc]</th><td>Character set / negated set</td></tr>
+            <tr><th scope="row">a|b</th><td>Alternation</td></tr>
+            <tr><th scope="row">\b \B</th><td>Word boundary / non-boundary</td></tr>
+            <tr><th scope="row">(?&lt;name&gt;)</th><td>Named capture group</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card faq-card">
+        <h2>Frequently Asked Questions</h2>
+        <details class="faq">
+          <summary>How do I test a pattern?</summary>
+          <p>Type a pattern, pick flags, paste test text — matches highlight live with capture groups listed below.</p>
+        </details>
+        <details class="faq">
+          <summary>Which flags are supported?</summary>
+          <p>All JavaScript flags: g (global), i (case-insensitive), m (multiline), s (dotAll), u (unicode), y (sticky), d (match indices).</p>
+        </details>
+        <details class="faq">
+          <summary>What happens with an invalid pattern?</summary>
+          <p>The exact engine error is shown under the pattern field instead of failing silently.</p>
+        </details>
+        <details class="faq">
+          <summary>Are there input limits?</summary>
+          <p>Patterns up to 500 chars and texts up to 100,000 chars, with a cap of 200 displayed matches so hostile patterns cannot hang the tab.</p>
+        </details>
+        <details class="faq">
+          <summary>Does my test text leave my browser?</summary>
+          <p>Never — matching runs 100% client-side. Only an explicit Copy Link click puts the pattern in the URL.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">
+        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <span>NaaB Tools</span>
+      </div>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
+      <div class="footer-powered">
+        Powered by
+        <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          NaaB Tech
+        </a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h2>Tools</h2>
+      <div class="footer-tools-inline">
+        <a href="../encoder/">Encoder / Decoder</a>
+        <a href="../hash/">Hash Generator</a>
+        <a href="../aes/">AES Encrypt / Decrypt</a>
+        <a href="../revshell/">Reverse Shell</a>
+        <a href="../dork/">Google Dork Builder</a>
+        <a href="../jwt/">JWT Debugger</a>
+        <a href="../ipdns/">IP / DNS Lookup</a>
+        <a href="../cidr/">Subnet / CIDR</a>
+        <a href="../json/">JSON Parser</a>
+        <a href="../ts/">Unix Timestamp Converter</a>
+        <a href="../pwgen/">Password Generator</a>
+        <a href="../uuid/">UUID Generator</a>
+        <a href="../regex/">Regex Tester</a>
+        <a href="../diff/">Text Diff Checker</a>
+        <a href="../codeshot/">Code Screenshot</a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h2>Resources</h2>
+      <a href="../privacy/">Privacy Policy</a>
+      <a href="../terms/">Terms of Use</a>
+      <a href="../contact/">Contact</a>
+      <a href="../disclaimer/">Disclaimer</a>
+    </div>
+    <div class="footer-col">
+      <h2>Connect</h2>
+      <div class="footer-social">
+        <a href="https://t.me/naabtech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://x.com/naabtech" target="_blank" rel="noopener" aria-label="X" title="X"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/naabtech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 NaaB Tools. All rights reserved.</p>
+  </div>
+</footer>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
+
+<script type="module" src="../js/app.js"></script>
+</body>
+</html>

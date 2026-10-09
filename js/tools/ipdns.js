@@ -225,6 +225,8 @@ export function initIpdnsTool() {
       if (mySeq !== lookupSeq) return;
       renderLookupResults(rows);
       if ($('lookupCopy')) $('lookupCopy').style.display = 'inline-flex';
+      if ($('lookupDownload')) $('lookupDownload').style.display = 'inline-flex';
+      if ($('lookupPrint')) $('lookupPrint').style.display = 'inline-flex';
       if ($('lookupLink')) $('lookupLink').style.display = 'inline-flex';
       setStatusBadge('ok', 'Done');
     } catch (e) {
@@ -408,6 +410,8 @@ export function initIpdnsTool() {
       el.appendChild(renderTableSafe(rows));
 
       if ($('lookupCopy')) $('lookupCopy').style.display = 'inline-flex';
+      if ($('lookupDownload')) $('lookupDownload').style.display = 'inline-flex';
+      if ($('lookupPrint')) $('lookupPrint').style.display = 'inline-flex';
       if ($('lookupLink')) $('lookupLink').style.display = 'inline-flex';
       if (outcome === 'done') setStatusBadge('ok', 'Done');
       else if (outcome === 'fallback') setStatusBadge('ok', 'Done', 'Fallback provider — CAA/SRV unavailable.');
@@ -443,11 +447,12 @@ export function initIpdnsTool() {
       return;
     }
     // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) stay out of the
-    // URL hash/history — they identify internal networks. Public targets sync normally.
+    // URL hash/history — they identify internal networks.
+    // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
     const isPrivateTarget = isPrivateIpTarget(v);
     if (isPrivateTarget) clearHashParams();
-    if (isIPv4(v) || isIPv6(v)) { if (!isPrivateTarget) writeHashParams({ q: v }); lookupIp(v); }
-    else if (isDomain(v)) { writeHashParams({ q: v }); lookupDomain(v); }
+    if (isIPv4(v) || isIPv6(v)) { lookupIp(v); }
+    else if (isDomain(v)) { lookupDomain(v); }
     else setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.');
   });
 
@@ -575,7 +580,7 @@ export function initIpdnsTool() {
       try {
         const found = await detectPublicIp();
         $('lookupInput').value = found.ip;
-        writeHashParams({ q: found.ip });
+        // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
         toast(`Detected public ${found.version}: ${found.ip}`);
         await lookupIp(found.ip);
       } catch (e) {

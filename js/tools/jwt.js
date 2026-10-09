@@ -524,6 +524,7 @@ export function initJwtTool() {
     $('jwtSampleBtn').addEventListener('click', () => {
       // Classic jwt.io HS256 example (secret: "your-256-bit-secret").
       $('jwtInput').value = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+      $('jwtInput').dispatchEvent(new Event('input', { bubbles: true }));
       if (jwtSecretKey) jwtSecretKey.value = 'your-256-bit-secret';
       jwtDecodeBtn.click();
       toast('Sample HS256 token loaded — click Verify Signature');
@@ -534,6 +535,7 @@ export function initJwtTool() {
   if ($('jwtClear')) {
     $('jwtClear').addEventListener('click', () => {
       $('jwtInput').value = '';
+      $('jwtInput').dispatchEvent(new Event('input', { bubbles: true }));
       if (jwtSecretKey) jwtSecretKey.value = '';
       $('jwtHeader').textContent = '—';
       $('jwtPayload').textContent = '—';

@@ -1,0 +1,146 @@
+/**
+ * NaaB Tools — Core Share Module
+ * Web Share API with a privacy-safe fallback menu (copy link + social intents).
+ *
+ * Always shares the CLEAN canonical page URL (origin + pathname, hash stripped).
+ * Some tools auto-sync non-sensitive settings into location.hash on every run,
+ * and Copy Link writes state there explicitly — Share must never leak any of
+ * that. Stateful links stay opt-in via each tool's own Copy Link button.
+ * All targets are user-initiated outbound navigations (no tracking,
+ * no third-party scripts) — same model as the Dork "Search on Google" button.
+ */
+
+import { $, toast, copyText } from './utils.js';
+
+const enc = (s) => encodeURIComponent(String(s));
+
+// Canonical share URL: everything before '#' (works on https, localhost and file://)
+export function cleanShareUrl() {
+  try {
+    return String(window.location.href.split('#')[0]);
+  } catch {
+    return String((window.location && window.location.href) || '');
+  }
+}
+
+function intentTargets(url, title) {
+  return [
+    { id: 'telegram', name: 'Telegram', href: `https://t.me/share/url?url=${enc(url)}&text=${enc(title)}` },
+    { id: 'whatsapp', name: 'WhatsApp', href: `https://wa.me/?text=${enc(`${title} ${url}`)}` },
+    { id: 'x', name: 'X', href: `https://x.com/intent/post?text=${enc(title)}&url=${enc(url)}` },
+    { id: 'linkedin', name: 'LinkedIn', href: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}` },
+    { id: 'email', name: 'Email', href: `mailto:?subject=${enc(title)}&body=${enc(url)}` },
+  ];
+}
+
+function closeMenu(btn, menu) {
+  if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  if (closeMenu._onDoc) {
+    try { document.removeEventListener('click', closeMenu._onDoc, true); } catch { /* ignore */ }
+    closeMenu._onDoc = null;
+  }
+  if (closeMenu._onKey) {
+    try { document.removeEventListener('keydown', closeMenu._onKey, true); } catch { /* ignore */ }
+    closeMenu._onKey = null;
+  }
+}
+
+function openFallbackMenu(btn) {
+  closeMenu(btn, document.querySelector('.share-menu'));
+  const url = cleanShareUrl();
+  const title = document.title || 'NaaB Tools';
+
+  const menu = document.createElement('div');
+  menu.className = 'share-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Share options');
+
+  const copyItem = document.createElement('button');
+  copyItem.type = 'button';
+  copyItem.className = 'share-item';
+  copyItem.setAttribute('role', 'menuitem');
+  copyItem.textContent = 'Copy link';
+  copyItem.addEventListener('click', async () => {
+    const ok = await copyText(url);
+    toast(ok ? 'Share link copied!' : 'Copy failed');
+    closeMenu(btn, menu);
+    try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
+  });
+  menu.appendChild(copyItem);
+
+  for (const t of intentTargets(url, title)) {
+    const a = document.createElement('a');
+    a.className = 'share-item';
+    a.setAttribute('role', 'menuitem');
+    a.href = t.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = t.name;
+    a.addEventListener('click', () => closeMenu(btn, menu));
+    menu.appendChild(a);
+  }
+
+  // Anchor under the button (fixed so sticky topbar scrolling cannot detach it)
+  document.body.appendChild(menu);
+  try {
+    const r = btn.getBoundingClientRect();
+    const w = menu.offsetWidth || 200;
+    menu.style.top = `${r.bottom + 8}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
+  } catch { /* keep default placement */ }
+  btn.setAttribute('aria-expanded', 'true');
+
+  closeMenu._onDoc = (e) => {
+    if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeMenu(btn, menu);
+  };
+  closeMenu._onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      closeMenu(btn, menu);
+      try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
+    }
+  };
+  try {
+    document.addEventListener('click', closeMenu._onDoc, true);
+    document.addEventListener('keydown', closeMenu._onKey, true);
+  } catch { /* best-effort */ }
+  try {
+    const first = menu.querySelector('.share-item');
+    if (first) first.focus({ preventScroll: true });
+  } catch { /* best-effort */ }
+}
+
+async function sharePage(btn) {
+  const url = cleanShareUrl();
+  const title = document.title || 'NaaB Tools';
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, text: title, url });
+      return;
+    } catch (err) {
+      // User dismissal is silent; real failures fall through to the menu
+      if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) return;
+    }
+  }
+  openFallbackMenu(btn);
+}
+
+export function initShare() {
+  if (window.__naab_share_inited) return;
+  window.__naab_share_inited = true;
+
+  const btn = $('shareBtn') || document.querySelector('[data-action="share"]');
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    const expanded = btn.getAttribute('aria-expanded') === 'true';
+    if (expanded && document.querySelector('.share-menu')) {
+      closeMenu(btn, document.querySelector('.share-menu'));
+      return;
+    }
+    // Synchronous share() call inside the click handler preserves the
+    // user gesture (required by some browsers for the native sheet)
+    sharePage(btn).catch(() => openFallbackMenu(btn));
+  });
+}
