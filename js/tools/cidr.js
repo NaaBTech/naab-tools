@@ -28,20 +28,39 @@ export function cidrMask(p) {
   return p === 0 ? 0 : (~0 << (32 - p)) >>> 0;
 }
 
+// Private-network check for share links (mirrors ipdns/revshell privacy rule).
+// Returns true for RFC-1918/loopback/link-local/CGNAT/TEST-NET/reserved targets.
+export function isPrivateCidrTarget(addr) {
+  const s = String(addr || '').trim();
+  if (!s) return false;
+  try {
+    const n = ip2num(s);
+    const o0 = (n >>> 24) & 255, o1 = (n >>> 16) & 255;
+    if (o0 === 10 || o0 === 127 || (o0 === 172 && o1 >= 16 && o1 <= 31) || (o0 === 192 && o1 === 168)) return true;
+    if (o0 === 169 && o1 === 254) return true; // link-local
+    if (o0 === 0 || o0 >= 240) return true; // reserved
+    if (o0 === 100 && o1 >= 64 && o1 <= 127) return true; // CGNAT
+    if ((o0 === 192 && (o1 === 0 || o1 === 88)) || o0 === 198 || o0 === 203) return true; // TEST-NET/benchmarking (coarse)
+    if (s === '0.0.0.0' || s === '255.255.255.255') return true;
+    return false;
+  } catch { return false; }
+}
+
 export function initCidrTool() {
   const cidrCalcBtn = $('cidrCalc');
   if (!cidrCalcBtn) return;
 
   function renderCidrTable(rows) {
     const el = $('cidrResults');
+    if (!el) return;
     clearChildren(el);
     el.appendChild(renderTableSafe(rows));
   }
 
   function renderSubdivisions(netNum, basePrefix, targetPrefix) {
     const out = $('cidrSubnets');
-    clearChildren(out);
     if (!out) return;
+    clearChildren(out);
 
     const count = Math.pow(2, targetPrefix - basePrefix);
     const blockSize = Math.pow(2, 32 - targetPrefix);
@@ -101,6 +120,13 @@ export function initCidrTool() {
     const raw = inputEl.value.trim();
     clearChildren(status);
 
+    // Length guard: unbounded pastes would scan synchronously (other tools cap at MBs).
+    if (raw.length > 2000) {
+      status.appendChild(makeBadge('err', 'Input too long'));
+      status.appendChild(document.createTextNode(' CIDR input is limited to 2,000 characters.'));
+      return;
+    }
+
     // Strict: exactly one '/', numeric prefix only (rejects "24foo", "1/2/3", spaces)
     const slashCount = (raw.match(/\//g) || []).length;
     const [ipStrRaw, pStrRaw] = raw.split('/');
@@ -126,7 +152,14 @@ export function initCidrTool() {
       return;
     }
 
-    const ipNum = ip2num(ipStr);
+    let ipNum;
+    try {
+      ipNum = ip2num(ipStr);
+    } catch {
+      status.appendChild(makeBadge('err', 'Invalid CIDR'));
+      status.appendChild(document.createTextNode(' Use standard IPv4 notation like 192.168.1.0/24.'));
+      return;
+    }
     const mask = cidrMask(p);
     const wildcard = ~mask >>> 0;
     const net = (ipNum & mask) >>> 0;
@@ -137,7 +170,10 @@ export function initCidrTool() {
     const lastHost = p >= 31 ? bcast : (bcast - 1) >>> 0;
 
     let ipClass = 'Unknown';
-    const firstOctet = (net >>> 24) & 255;
+    // Classify by the user-supplied address (not the masked network) so
+    // e.g. 127.0.0.1/1 or 192.168.1.1/0 is not mislabeled "Reserved" just
+    // because the network is 0.0.0.0 (same rule as ipType below).
+    const firstOctet = (ipNum >>> 24) & 255;
     if (firstOctet === 0) ipClass = 'Reserved (0.0.0.0/8)';
     else if (firstOctet >= 1 && firstOctet <= 126) ipClass = 'Class A';
     else if (firstOctet === 127) ipClass = 'Loopback';
@@ -234,6 +270,7 @@ export function initCidrTool() {
 
   function showCidrHint() {
     const el = $('cidrResults');
+    if (!el) return;
     clearChildren(el);
     const hint = document.createElement('div');
     hint.className = 'field-hint';
@@ -243,7 +280,9 @@ export function initCidrTool() {
 
   if ($('cidrClear')) {
     $('cidrClear').addEventListener('click', () => {
-      $('cidrInput').value = '192.168.1.0/24';
+      const inEl = $('cidrInput');
+      if (!inEl) return;
+      inEl.value = '192.168.1.0/24';
       if ($('cidrSplit')) $('cidrSplit').value = '';
       showCidrHint();
       clearChildren($('cidrSubnets'));
@@ -253,18 +292,19 @@ export function initCidrTool() {
       if ($('cidrPrint')) $('cidrPrint').style.display = 'none';
       if ($('cidrLink')) $('cidrLink').style.display = 'none';
       clearHashParams();
-      $('cidrInput').focus();
+      inEl.focus();
     });
   }
 
   if ($('cidrCopy')) {
     $('cidrCopy').addEventListener('click', async () => {
+      const resEl = $('cidrResults');
       // Only copy real results — the hint/placeholder text is not a report
-      if (!$('cidrResults').querySelector('table')) {
+      if (!resEl || !resEl.querySelector('table')) {
         toast('Nothing to copy — click Calculate first');
         return;
       }
-      const text = (($('cidrResults').innerText || '') + '\n' + (($('cidrSubnets') && $('cidrSubnets').innerText) || '')).trim();
+      const text = ((resEl.innerText || '') + '\n' + (($('cidrSubnets') && $('cidrSubnets').innerText) || '')).trim();
       if (!text) {
         toast('Nothing to copy — click Calculate first');
         return;
@@ -275,19 +315,33 @@ export function initCidrTool() {
 
   if ($('cidrLink')) {
     $('cidrLink').addEventListener('click', async () => {
-      const raw = $('cidrInput').value.trim();
+      const inEl = $('cidrInput');
+      const raw = inEl ? inEl.value.trim() : '';
       if (!raw) { toast('Nothing to share yet'); return; }
+      if (raw.length > 2000) { clearHashParams(); toast('Input too long to share via URL'); return; }
+      // Private networks identify internal infrastructure — never share them
+      // (same rule as ipdns/revshell).
+      const addrPart = raw.split('/')[0].trim();
+      if (isPrivateCidrTarget(addrPart)) {
+        clearHashParams();
+        toast('Private networks are never included in share links');
+        await copyShareLink();
+        return;
+      }
       writeHashParams({ cidr: raw, split: ($('cidrSplit') && $('cidrSplit').value.trim()) || '' });
       await copyShareLink();
     });
   }
 
-  $('cidrInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      calculate();
-    }
-  });
+  const cidrInputEl = $('cidrInput');
+  if (cidrInputEl) {
+    cidrInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        calculate();
+      }
+    });
+  }
   if ($('cidrSplit')) {
     $('cidrSplit').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {

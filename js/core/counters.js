@@ -12,6 +12,18 @@ function fmtSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+// Grapheme-aware length: emoji/ZWJ sequences count as users see them.
+// Falls back to code points (still better than UTF-16 units) where
+// Intl.Segmenter is unavailable.
+function charCount(s) {
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      return [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length;
+    }
+  } catch { /* fall through */ }
+  return [...s].length;
+}
+
 export function countText(text) {
   const s = String(text == null ? '' : text);
   let bytes = 0;
@@ -20,7 +32,7 @@ export function countText(text) {
   } catch {
     bytes = s.length;
   }
-  return `${s.length.toLocaleString('en-US')} chars · ${fmtSize(bytes)}`;
+  return `${charCount(s).toLocaleString('en-US')} chars · ${fmtSize(bytes)}`;
 }
 
 export function initCounters() {

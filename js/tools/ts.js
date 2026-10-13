@@ -29,7 +29,7 @@ export function initTsTool() {
     const mo = Math.floor(d / 30);
     const y = Math.floor(d / 365);
     if (s < 10) return 'just now';
-    if (s < 60) return `${pre}${s} seconds${suf}`;
+    if (s < 60) return `${pre}${s} second${s !== 1 ? 's' : ''}${suf}`;
     if (m < 60) return `${pre}${m} minute${m !== 1 ? 's' : ''}${suf}`;
     if (h < 24) return `${pre}${h} hour${h !== 1 ? 's' : ''}${suf}`;
     if (d < 30) return `${pre}${d} day${d !== 1 ? 's' : ''}${suf}`;
@@ -106,6 +106,15 @@ export function initTsTool() {
     }
     // Beyond Date-range precision is lost — refuse instead of showing a wrong date.
     // All scaling stays on BigInt (never float), so µs/ns values are exact.
+    // DoS guard: cap digit length BEFORE BigInt() — a 100KB paste would burn
+    // CPU on decimal->binary conversion on every input event.
+    if (v.replace(/^-/, '').length > 30) {
+      setTsText('tsUtc', 'Value too large — enter a timestamp with 30 digits or fewer');
+      setTsText('tsLocal', '—');
+      setTsText('tsIso', '—');
+      setTsText('tsRelative', '—');
+      return;
+    }
     try {
       const big = BigInt(v);
       const abs = big < 0n ? -big : big;
@@ -113,7 +122,7 @@ export function initTsTool() {
       let n;
       if (abs > 9999999999n) {
         if (abs > 1000000000000000000000n) {
-          setTsText('tsUtc', 'Value too large (exceeds safe integer precision)');
+          setTsText('tsUtc', 'Value too large — enter a smaller timestamp');
           setTsText('tsLocal', '—');
           setTsText('tsIso', '—');
           setTsText('tsRelative', '—');
@@ -265,6 +274,7 @@ export function initTsTool() {
   }
 
   function clampSpin(input, min, max) {
+    if (!input) return;
     const v = parseInt(input.value, 10);
     if (!Number.isFinite(v) || v < min) input.value = pad(min);
     else if (v > max) input.value = pad(max);
@@ -272,6 +282,7 @@ export function initTsTool() {
   }
 
   function spinStep(input, delta, min, max) {
+    if (!input) return;
     let v = parseInt(input.value, 10);
     if (!Number.isFinite(v)) v = min;
     v += delta;
@@ -381,9 +392,11 @@ export function initTsTool() {
       const now = Date.now();
       if (key === lastDayClickKey && now - lastDayClickAt < 500) {
         lastDayClickKey = '';
-        clampSpin(dtpHour, 0, 23);
-        clampSpin(dtpMin, 0, 59);
-        setDtpTime(parseInt(dtpHour.value, 10), parseInt(dtpMin.value, 10));
+        if (dtpHour && dtpMin) {
+          clampSpin(dtpHour, 0, 23);
+          clampSpin(dtpMin, 0, 59);
+          setDtpTime(parseInt(dtpHour.value, 10), parseInt(dtpMin.value, 10));
+        }
         closeDtp();
         return;
       }
@@ -481,8 +494,10 @@ export function initTsTool() {
 
     function resetToNow() {
       const now = Math.floor(Date.now() / 1000);
-      if (tsUnixInput) tsUnixInput.value = String(now);
-      updateFromUnix();
+      if (tsUnixInput) {
+        tsUnixInput.value = String(now);
+        updateFromUnix();
+      }
       const d = new Date();
       selYear = d.getFullYear(); selMonth = d.getMonth(); selDay = d.getDate();
       selHour = d.getHours(); selMin = d.getMinutes();
@@ -503,7 +518,7 @@ export function initTsTool() {
 
   if ($('tsCopy')) {
     $('tsCopy').addEventListener('click', async () => {
-      const v = (tsUnixInput.value || '').trim();
+      const v = ((tsUnixInput && tsUnixInput.value) || '').trim();
       // Copy only digit input — never placeholder or invalid text
       if (!/^-?\d+$/.test(v)) {
         toast('Nothing to copy — enter a valid timestamp first');
@@ -516,9 +531,12 @@ export function initTsTool() {
 
   if ($('tsLink')) {
     $('tsLink').addEventListener('click', async () => {
-      const v = (tsUnixInput.value || '').trim();
+      const v = ((tsUnixInput && tsUnixInput.value) || '').trim();
       if (!v || !/^-?\d+$/.test(v)) { toast('Nothing to share yet'); return; }
-      writeHashParams({ ts: v });
+      // Guard against stale-link copy: writeHashParams refuses over-budget hashes
+      // (returns false) — clear + abort instead of copying the previous timestamp.
+      if (v.replace(/^-/, '').length > 25) { clearHashParams(); toast('Timestamp too long to share'); return; }
+      if (!writeHashParams({ ts: v })) { clearHashParams(); toast('Timestamp too long to share'); return; }
       await copyShareLink();
     });
   }

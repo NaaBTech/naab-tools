@@ -18,6 +18,7 @@ export function initJsonTool() {
   const jsonStatus = $('jsonStatus');
   const jsonDropZone = $('jsonDropZone');
   const jsonFileInput = $('jsonFile');
+  if (!jsonInput || !jsonFormatted || !jsonTree || !jsonStatus) return;
 
   const JSON_MAX_DEPTH = 150;
   // Per-view node budget (formatted view + tree view each get their own
@@ -50,10 +51,10 @@ export function initJsonTool() {
 
   function formatJsonValue(value, indent, path, depth) {
     if (++jsonNodeCount > JSON_MAX_NODES) {
-      return '<span style="color:var(--text-dim);">[truncated: too many nodes]</span>';
+      return '<span class="json-dim">… more items not shown (too many nodes)</span>';
     }
     if (depth > JSON_MAX_DEPTH) {
-      return '<span style="color:var(--text-dim);">[max depth exceeded]</span>';
+      return '<span class="json-dim">… more items not shown (max depth exceeded)</span>';
     }
     const padStr = '  '.repeat(indent);
     const padInner = '  '.repeat(indent + 1);
@@ -73,7 +74,7 @@ export function initJsonTool() {
         const comma = (i < shown.length - 1 || value.length > CAP) ? '<span class="json-comma">,</span>' : '';
         return `${padInner}${formatJsonValue(v, indent + 1, `${path}[${i}]`, depth + 1)}${comma}`;
       });
-      const trunc = value.length > CAP ? `\n${padInner}<span style="color:var(--text-dim);">… ${value.length - CAP} more items truncated (copy full JSON to see all)</span>` : '';
+      const trunc = value.length > CAP ? `\n${padInner}<span class="json-dim">… ${value.length - CAP} more items not shown (copy full JSON to see all)</span>` : '';
       return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">[</span></span>\n${items.join('\n')}${trunc}\n${padStr}<span class="json-bracket">]</span>`;
     }
 
@@ -86,7 +87,7 @@ export function initJsonTool() {
         const comma = (i < shownKeys.length - 1 || keys.length > CAP) ? '<span class="json-comma">,</span>' : '';
         return `${padInner}<span class="json-key">${escapeHtml(JSON.stringify(k))}</span><span class="json-colon">:</span> ${formatJsonValue(value[k], indent + 1, path + keyToPathSegment(k), depth + 1)}${comma}`;
       });
-      const trunc = keys.length > CAP ? `\n${padInner}<span style="color:var(--text-dim);">… ${keys.length - CAP} more keys truncated</span>` : '';
+      const trunc = keys.length > CAP ? `\n${padInner}<span class="json-dim">… ${keys.length - CAP} more items not shown</span>` : '';
       return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">{</span></span>\n${entries.join('\n')}${trunc}\n${padStr}<span class="json-bracket">}</span>`;
     }
 
@@ -97,7 +98,7 @@ export function initJsonTool() {
     if (++jsonNodeCount > JSON_MAX_NODES) {
       const stop = document.createElement('div');
       stop.className = 'field-hint';
-      stop.textContent = '… truncated: too many nodes (tree view capped for responsiveness)';
+      stop.textContent = '… more items not shown (too many nodes)';
       return stop;
     }
     const node = document.createElement('div');
@@ -168,7 +169,7 @@ export function initJsonTool() {
         if (value.length > CAP) {
           const trunc = document.createElement('div');
           trunc.className = 'field-hint';
-          trunc.textContent = `… ${value.length - CAP} more items truncated in tree view`;
+          trunc.textContent = `… ${value.length - CAP} more items not shown`;
           childrenContainer.appendChild(trunc);
         }
       }
@@ -186,7 +187,7 @@ export function initJsonTool() {
         if (keys.length > CAP) {
           const trunc = document.createElement('div');
           trunc.className = 'field-hint';
-          trunc.textContent = `… ${keys.length - CAP} more keys truncated in tree view`;
+          trunc.textContent = `… ${keys.length - CAP} more items not shown`;
           childrenContainer.appendChild(trunc);
         }
       }
@@ -283,8 +284,8 @@ export function initJsonTool() {
       clearChildren(jsonFormatted);
       clearChildren(jsonTree);
       jsonStatus.appendChild(makeBadge('err', 'Input too large'));
-      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5 MB — split the document or load a smaller file.'));
-      toast('JSON too large (max 5 MB)');
+      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
+      toast('JSON too large (max 5,000,000 characters)');
       return;
     }
     // Strip UTF-8 BOM that FileReader may preserve; it breaks JSON.parse
@@ -302,7 +303,7 @@ export function initJsonTool() {
         const pos = parseInt(posMatch[1], 10);
         const { line, col } = getLineColFromPosition(src, pos);
         errorLoc = ` [Line ${line}, Col ${col}]`;
-        errorDetail = `<br><strong>Location:</strong> Line ${line}, Column ${col} (offset ${pos})`;
+        errorDetail = `Line ${line}, Column ${col} (offset ${pos})`;
       } else {
         const ffMatch = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
         if (ffMatch) {
@@ -401,7 +402,7 @@ export function initJsonTool() {
         toast('JSON minified!');
       } catch (e) {
         clearChildren(jsonStatus);
-        jsonStatus.appendChild(makeBadge('err', 'Cannot minify invalid JSON'));
+        jsonStatus.appendChild(makeBadge('err', 'Invalid JSON'));
         jsonStatus.appendChild(document.createTextNode(' ' + ((e && e.message) || 'Check syntax and try again.')));
       }
     });
@@ -437,6 +438,11 @@ export function initJsonTool() {
     $('jsonLink').addEventListener('click', async () => {
       const raw = jsonInput.value;
       if (!raw.trim()) { toast('Nothing to share yet'); return; }
+      // Privacy: JSON often embeds secrets (passwords, tokens, api keys).
+      // Sharing is explicit, but warn so the link isn't forwarded blindly.
+      if (/"?(password|passwd|pwd|secret|token|api[_-]?key|authorization|private[_-]?key|client[_-]?secret)"?\s*:/i.test(raw)) {
+        toast('This looks like it contains secrets — share this link carefully');
+      }
       if (raw.length <= 4000) writeHashParams({ json: raw });
       else clearHashParams();
       await copyShareLink();
@@ -492,7 +498,7 @@ export function initJsonTool() {
   function loadJsonFile(file) {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      toast('File too large (max 5 MB)');
+      toast('File too large (max 5,000,000 characters)');
       return;
     }
     const reader = new FileReader();

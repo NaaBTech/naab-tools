@@ -24,7 +24,7 @@ const SENSITIVE_KEYS = new Set([
   'token', 'jwt', 'cipher', 'ciphertext', 'plaintext', 'private', 'privkey',
   'output', 'result', 'message', 'msg',
 ]);
-const SENSITIVE_SUBSTR_RE = /(pass|passwd|pwd|secret|hmac|token|jwt|cipher|privkey|authtoken|authorization|api[_-]?key|eddsa|ecdsa|pem|jwk)/i;
+const SENSITIVE_SUBSTR_RE = /(pass|passwd|pwd|secret|hmac|token|jwt|cipher|private|privkey|authtoken|authorization|api[_-]?key|eddsa|ecdsa|pem|jwk)/i;
 const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function readHashParams() {
@@ -36,13 +36,21 @@ export function readHashParams() {
     return out;
   }
   if (!raw) return out;
-  for (const pair of raw.split('&')) {
+  // DoS guard: crafted links with ~1M pairs would burn CPU on every tool init.
+  // Cap total length and pair count before splitting/decoding.
+  if (raw.length > 8192) raw = raw.slice(0, 8192);
+  const pairs = raw.split('&');
+  const MAX_PAIRS = 50;
+  for (let i = 0; i < pairs.length && i < MAX_PAIRS; i++) {
+    const pair = pairs[i];
     try {
       const eq = pair.indexOf('=');
       if (eq < 0) continue;
       const k = decodeURIComponent(pair.slice(0, eq));
       if (!k || PROTO_KEYS.has(k)) continue;
-      out[k] = decodeURIComponent(pair.slice(eq + 1));
+      const v = decodeURIComponent(pair.slice(eq + 1));
+      if (typeof v === 'string' && v.length > 8000) continue;
+      out[k] = v;
     } catch {
       // Skip only the malformed pair — keep the remaining valid params
       continue;
@@ -95,6 +103,10 @@ export function restoreInto(map) {
   const p = readHashParams();
   let applied = 0;
   for (const k of Object.keys(map)) {
+    // Defense-in-depth: even though readHashParams drops __proto__ and
+    // writeHashParams refuses secrets, never restore a sensitive or
+    // prototype key into the DOM — a crafted link must not plant secrets.
+    if (PROTO_KEYS.has(k) || isSensitiveKey(k)) continue;
     if (!Object.prototype.hasOwnProperty.call(p, k)) continue;
     const el = document.getElementById(map[k]);
     if (!el) continue;

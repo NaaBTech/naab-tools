@@ -8,25 +8,57 @@ import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from 
 export const DORK_OPS = ['site', 'intitle', 'inurl', 'intext', 'filetype'];
 
 export function quoteIfNeeded(v) {
-  // Google treats a space as AND — wrap multi-word operator values in quotes
-  if (/[\s"]/.test(v) && !(/^".*"$/.test(v))) {
-    return `"${v.replace(/"/g, '')}"`;
+  // Google treats a space as AND — wrap multi-word operator values in quotes.
+  // Preserve leading "-" (negation) OUTSIDE the quotes: -"my site" is valid,
+  // " -my site" changes semantics (minus becomes part of the phrase).
+  let neg = '';
+  let val = String(v);
+  if (val.startsWith('-')) { neg = '-'; val = val.slice(1); }
+  // Strip stray quotes, then re-quote only when needed.
+  const stripped = val.replace(/"/g, '');
+  if (/[\s]/.test(stripped) && !(val.startsWith('"') && val.endsWith('"') && val.length >= 2)) {
+    return `${neg}"${stripped}"`;
   }
-  return v;
+  // Already quoted or single token: restore negation without mangling.
+  if (val.startsWith('"') && val.endsWith('"')) return `${neg}${val}`;
+  return `${neg}${val}`;
 }
 
 // Pure query builder (testable): fields -> query string
+// Negation lives OUTSIDE the operator (-site:x, never site:-x).
+function emitOp(op, v) {
+  const raw = String(v || '').trim();
+  const neg = raw.startsWith('-') ? '-' : '';
+  const core = neg ? raw.slice(1).trim() : raw;
+  if (!core) return '';
+  return `${neg}${op}:${quoteIfNeeded(core)}`;
+}
+
 export function buildDorkQuery({ site = '', intitle = '', inurl = '', intext = '', filetype = '', keyword = '' } = {}) {
   const parts = [];
-  const s = site.trim(), it = intitle.trim(), iu = inurl.trim();
-  const ix = intext.trim(), ft = filetype.trim(), kw = keyword.trim();
-  if (s) parts.push(`site:${quoteIfNeeded(s)}`);
-  if (it) parts.push(`intitle:${quoteIfNeeded(it)}`);
-  if (iu) parts.push(`inurl:${quoteIfNeeded(iu)}`);
-  if (ix) parts.push(`intext:${quoteIfNeeded(ix)}`);
-  if (ft) parts.push(`filetype:${quoteIfNeeded(ft)}`);
+  for (const [op, v] of [['site', site], ['intitle', intitle], ['inurl', inurl], ['intext', intext], ['filetype', filetype]]) {
+    const chunk = emitOp(op, v);
+    if (chunk) parts.push(chunk);
+  }
+  const kw = String(keyword ?? '').trim();
   if (kw) parts.push(kw);
   return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+// True when a query uses syntax the five structured fields cannot
+// represent: parentheses, boolean operators, or extended operators
+// (ext:, allintext:, before:, ...). Such queries round-trip verbatim
+// through the keyword field instead of being destructured (and corrupted).
+export function isUnstructuredDork(query) {
+  const q = String(query || '');
+  if (/[()]/.test(q)) return true;
+  if (/(^|\s)(OR|AND)(\s|$)/.test(q)) return true;
+  const found = q.match(/(?:^|\s)-?[A-Za-z][A-Za-z0-9]*:(?!\/\/)/g) || [];
+  for (const t of found) {
+    const op = t.trim().replace(/^-/, '').slice(0, -1).toLowerCase();
+    if (!DORK_OPS.includes(op)) return true;
+  }
+  return false;
 }
 
 // Pure query parser (testable): query -> { site, intitle, ..., keyword }
@@ -45,11 +77,12 @@ export function parseDorkQuery(query) {
       const op = core.slice(0, colon).toLowerCase();
       const val = core.slice(colon + 1).replace(/^"(.*)"$/, '$1');
       if (DORK_OPS.includes(op)) {
-        // Preserve negation (e.g. -site:example.com) in the operator value.
-        // Repeated operators are concatenated so `site:a site:b` survives a
-        // freeform -> fields -> freeform round-trip instead of dropping `a`.
-        const v = (neg ? '-' : '') + val;
-        out[op] = out[op] ? `${out[op]} ${v}` : v;
+        // First occurrence fills the structured field; repeats and
+        // negations-of-repeats stay verbatim in keyword so
+        // `site:a site:b` and `site:x -site:y` survive a
+        // freeform -> fields -> freeform round-trip unchanged.
+        if (!out[op]) out[op] = (neg ? '-' : '') + val;
+        else remaining.push(tok);
         continue;
       }
     }
@@ -214,8 +247,24 @@ export function initDorkTool() {
     if (dorkFromFields) return;
     dorkFromFree = true;
     const ff = $('dorkFreeform');
-    const q = ff ? ff.value.trim() : '';
-    dorkParseFreeform(q);
+    let q = ff ? ff.value.trim() : '';
+    // DoS guard: cap freeform parsing (structured fields are small; huge
+    // pastes would run tokenRe + unstructured heuristics on every keystroke).
+    if (q.length > 10000) q = q.slice(0, 10000);
+    if (q && isUnstructuredDork(q)) {
+      // Groups, OR/AND and extended operators (ext:, allintext:, ...) have
+      // no structured field — keep the query verbatim in keyword so field
+      // edits rebuild it unchanged instead of corrupting it.
+      const setVal = (id, v) => { const el = $(id); if (el) el.value = v; };
+      setVal('dorkSite', '');
+      setVal('dorkIntitle', '');
+      setVal('dorkInurl', '');
+      setVal('dorkIntext', '');
+      setVal('dorkFiletype', '');
+      setVal('dorkKeyword', q);
+    } else {
+      dorkParseFreeform(q);
+    }
     const pv = $('dorkPreview');
     if (pv) pv.textContent = q || '(empty query)';
     dorkFromFree = false;
@@ -243,7 +292,9 @@ export function initDorkTool() {
 
   if ($('dorkCopyBtn')) {
     $('dorkCopyBtn').addEventListener('click', async () => {
-      const q = $('dorkFreeform').value.trim();
+      const ffEl = $('dorkFreeform');
+      if (!ffEl) return;
+      const q = ffEl.value.trim();
       if (!q) {
         toast('Nothing to copy — build a query first');
         return;
@@ -261,16 +312,22 @@ export function initDorkTool() {
         ff.value = '';
         ff.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      $('dorkPreview').textContent = '(empty query)';
+      const pv = $('dorkPreview');
+      if (pv) pv.textContent = '(empty query)';
       clearHashParams();
     });
   }
 
   if ($('dorkLink')) {
     $('dorkLink').addEventListener('click', async () => {
-      const q = $('dorkFreeform').value.trim();
+      const ffEl = $('dorkFreeform');
+      if (!ffEl) return;
+      const q = ffEl.value.trim();
       if (!q) { toast('Build a query first'); return; }
+      // Oversize queries cannot fit the hash budget — clear any previous
+      // hash so Copy Link never shares a stale query from an earlier run.
       if (q.length <= 2000) writeHashParams({ q });
+      else { clearHashParams(); toast('Query too long to share via URL'); return; }
       await copyShareLink();
     });
   }
@@ -323,7 +380,7 @@ export function initDorkTool() {
       const e = document.createElement('div');
       e.className = 'muted';
       e.style.fontSize = '12px';
-      e.textContent = 'No matching entries.';
+      e.textContent = 'No matching entries';
       c.appendChild(e);
     }
   }
@@ -337,8 +394,8 @@ export function initDorkTool() {
   try {
     const hp = readHashParams();
     if (hp.q) {
-      $('dorkFreeform').value = String(hp.q).slice(0, 2000);
-      dorkUpdateFromFree();
+      const ffEl = $('dorkFreeform');
+      if (ffEl) { ffEl.value = String(hp.q).slice(0, 2000); dorkUpdateFromFree(); }
     }
   } catch {
     // Ignore malformed deep links

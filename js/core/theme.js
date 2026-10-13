@@ -5,7 +5,7 @@
  * and meta[name="theme-color"] synchronization.
  */
 
-import { $, storageGet, storageSet } from './utils.js';
+import { $, storageGet, storageSet, storageRemove } from './utils.js';
 
 const NEW_THEME_KEY = 'naab_theme';
 const OLD_THEME_KEY = 'psak-theme';
@@ -23,6 +23,9 @@ function getStoredTheme() {
   const oldKey = storageGet(OLD_THEME_KEY);
   if (oldKey === 'light' || oldKey === 'dark') {
     storageSet(NEW_THEME_KEY, oldKey);
+    // One-way migration: drop the legacy key so two sources of truth
+    // never persist side by side.
+    storageRemove(OLD_THEME_KEY);
     return oldKey;
   }
   return null;
@@ -32,29 +35,12 @@ function syncThemeColor(theme) {
   const color = THEME_COLORS[theme] || THEME_COLORS.dark;
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (metas.length === 0) return;
-  if (metas.length === 1) {
-    if (metas[0].getAttribute('content') !== color) metas[0].setAttribute('content', color);
-    return;
-  }
-  // Pages ship two metas with media=(prefers-color-scheme: dark/light).
-  // Keep the media split intact: update each according to its own media query,
-  // falling back to syncing both only when media attributes are missing.
-  let touched = false;
+  // Always paint the browser chrome in the ACTIVE app theme: on dual-meta
+  // pages the OS-media split would otherwise show the wrong color whenever
+  // the app theme differs from the OS preference.
   metas.forEach(meta => {
-    const media = (meta.getAttribute('media') || '').toLowerCase();
-    if (media.includes('dark')) {
-      if (meta.getAttribute('content') !== THEME_COLORS.dark) meta.setAttribute('content', THEME_COLORS.dark);
-      touched = true;
-    } else if (media.includes('light')) {
-      if (meta.getAttribute('content') !== THEME_COLORS.light) meta.setAttribute('content', THEME_COLORS.light);
-      touched = true;
-    }
+    if (meta.getAttribute('content') !== color) meta.setAttribute('content', color);
   });
-  if (!touched) {
-    metas.forEach(meta => {
-      if (meta.getAttribute('content') !== color) meta.setAttribute('content', color);
-    });
-  }
 }
 
 export function applyTheme(theme, origin, isManual = true) {
@@ -144,11 +130,12 @@ export function initTheme() {
     });
   }
 
-  // Live system preference detection when user has not set an explicit manual preference
+  // Live system preference detection when the user has no VALID stored
+  // preference (garbage values fall back to OS exactly like an absent key).
   if (window.matchMedia) {
     const mql = window.matchMedia('(prefers-color-scheme: light)');
     const handleSystemThemeChange = (e) => {
-      if (!storageGet(NEW_THEME_KEY) && !storageGet(OLD_THEME_KEY)) {
+      if (getStoredTheme() === null) {
         applyTheme(e.matches ? 'light' : 'dark', null, false);
       }
     };
@@ -159,10 +146,16 @@ export function initTheme() {
     }
   }
 
-  // Sync theme across open tabs
+  // Sync theme across open tabs (deletion/garbage reverts others to OS).
   window.addEventListener('storage', (e) => {
     if (e.key !== NEW_THEME_KEY) return;
     const t = e.newValue === 'light' ? 'light' : (e.newValue === 'dark' ? 'dark' : null);
-    if (t && document.documentElement.getAttribute('data-theme') !== t) applyTheme(t, null, false);
+    if (t) {
+      if (document.documentElement.getAttribute('data-theme') !== t) applyTheme(t, null, false);
+    } else if (window.matchMedia) {
+      try {
+        applyTheme(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark', null, false);
+      } catch { /* system query is best-effort */ }
+    }
   });
 }

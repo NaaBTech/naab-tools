@@ -238,7 +238,7 @@ export function initHashTool() {
     const hmacKeyEl = $('hmacKey');
     const hashResultsEl = $('hashResults');
     if (!hashInputEl || !hmacKeyEl || !hashResultsEl) {
-      toast('Tool failed to initialize — please reload the page');
+      toast('Tool failed to initialize — please reload the page.');
       return;
     }
     const input = hashInputEl.value;
@@ -246,11 +246,27 @@ export function initHashTool() {
       toast('Enter text to hash, then click Generate Hashes');
       return;
     }
-    // Guard live text hashing against multi-MB pastes freezing the tab on pure-JS SHA-3
+    // Guard the tab against multi-MB pastes: pure-JS MD5/SHA-3 + 4 digests
+    // would freeze/OOM (AES and Encoder already cap at 1 MB).
     const inputBytes = new TextEncoder().encode(input);
-    const skipSha3 = inputBytes.length > 1024 * 1024;
+    if (inputBytes.length > 1024 * 1024) {
+      toast('Input too large (max 1 MB UTF-8) — split it or hash a file instead');
+      for (const id in hashIds) {
+        const el = $(id);
+        if (el) { el.textContent = '—'; el.classList.add('muted'); }
+      }
+      return;
+    }
     hashGenBtn.disabled = true;
     const key = hmacKeyEl.value;
+    if (key.length > 20000) {
+      toast('HMAC key too long (max 20000 chars)');
+      hashGenBtn.disabled = false;
+      return;
+    }
+    if (key.length > 0 && key.length < 8) {
+      toast('Warning: HMAC key is very short — use a longer secret');
+    }
     const isHmac = key.length > 0;
 
     for (const id in hashIds) {
@@ -281,15 +297,10 @@ export function initHashTool() {
           const v = await sha(shaAlgos[id], input);
           setHash(id, v, false);
         }
-        // SHA-3 with pure-JS fallback (skipped for huge inputs to avoid freezing the tab)
-        if (skipSha3) {
-          setHash('h-sha3_256', 'Skipped for inputs > 1 MB (pure-JS SHA-3 would freeze the tab)', true);
-          setHash('h-sha3_512', 'Skipped for inputs > 1 MB (pure-JS SHA-3 would freeze the tab)', true);
-        } else {
-          const bytes = inputBytes;
-          setHash('h-sha3_256', sha3_pure(256, bytes), false);
-          setHash('h-sha3_512', sha3_pure(512, bytes), false);
-        }
+        // Inputs are capped at 1 MB above, so pure-JS SHA-3 stays responsive.
+        const bytes = inputBytes;
+        setHash('h-sha3_256', sha3_pure(256, bytes), false);
+        setHash('h-sha3_512', sha3_pure(512, bytes), false);
       }
       // NOTE: no automatic URL sync here — input text may itself be a secret
       // (e.g. hashing a password). Sharing is explicit via the Copy Link button.
@@ -369,10 +380,11 @@ export function initHashTool() {
         cleanup();
         fn(arg);
       };
-      timer = setTimeout(() => done(reject, new Error('hash worker timed out — file may be too large for pure-JS SHA-3')), timeoutMs);
+      timer = setTimeout(() => done(reject, new Error('hash worker timed out — file may be too large')), timeoutMs);
       worker.onerror = (e) => { done(reject, new Error((e && e.message) || 'hash worker failed')); };
       worker.onmessage = (e) => {
         const d = (e && e.data) || {};
+        if (d.id !== 1) return;
         if (d.ok) done(resolve, d);
         else done(reject, new Error(d.error || 'hash worker failed'));
       };
@@ -389,6 +401,11 @@ export function initHashTool() {
       toast('File too large (max 100 MB)');
       return;
     }
+    if (hashFile._busy) {
+      toast('Already hashing a file — please wait');
+      return;
+    }
+    hashFile._busy = true;
     if (hashGenBtn) hashGenBtn.disabled = true;
     const hi = $('hashInput');
     const hk = $('hmacKey');
@@ -441,14 +458,14 @@ export function initHashTool() {
         // string copy, so it is skipped for very large files to avoid OOM.
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (bytes.length > 10 * 1024 * 1024) {
-          setBg('h-sha3_256', 'Skipped for files > 10 MB (pure-JS SHA-3 would freeze the tab)');
-          setBg('h-sha3_512', 'Skipped for files > 10 MB (pure-JS SHA-3 would freeze the tab)');
+          setBg('h-sha3_256', 'Skipped for files > 10 MB to keep the page responsive.');
+          setBg('h-sha3_512', 'Skipped for files > 10 MB to keep the page responsive.');
         } else {
           setDone('h-sha3_256', sha3_pure(256, bytes));
           setDone('h-sha3_512', sha3_pure(512, bytes));
         }
         if (bytes.length > 25 * 1024 * 1024) {
-          setBg('h-md5', 'Skipped for files > 25 MB in fallback mode (Web Worker unavailable)');
+          setBg('h-md5', 'Skipped for files > 25 MB to keep the page responsive.');
         } else {
           setDone('h-md5', md5RawBytes(bytes));
         }
@@ -463,11 +480,12 @@ export function initHashTool() {
       }
     } finally {
       if (hashGenBtn) hashGenBtn.disabled = false;
+      hashFile._busy = false;
     }
   }
 
   if (hashDropZone && hashFileInput) {
-    hashDropZone.addEventListener('click', () => hashFileInput.click());
+    hashDropZone.addEventListener('click', () => { if (!hashFile._busy) hashFileInput.click(); });
     hashDropZone.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -482,7 +500,8 @@ export function initHashTool() {
     hashDropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       hashDropZone.classList.remove('dragover');
-      if (e.dataTransfer.files.length) {
+      if (hashFile._busy) { toast('Already hashing a file — please wait'); return; }
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
         if (e.dataTransfer.files.length > 1) toast('Multiple files dropped — hashing the first one only');
         hashFile(e.dataTransfer.files[0]);
       }
@@ -513,9 +532,12 @@ export function initHashTool() {
   // Compare hashes (constant-time to avoid early-exit timing signal)
   if ($('cmpBtn')) {
     $('cmpBtn').addEventListener('click', () => {
-      const a = $('cmpA').value.trim().toLowerCase();
-      const b = $('cmpB').value.trim().toLowerCase();
+      const aEl = $('cmpA');
+      const bEl = $('cmpB');
       const r = $('cmpResult');
+      if (!aEl || !bEl || !r) return;
+      const a = aEl.value.trim().toLowerCase();
+      const b = bEl.value.trim().toLowerCase();
       clearChildren(r);
       if (!a || !b) {
         r.appendChild(makeMuted('Enter both hashes to compare.'));
@@ -527,10 +549,10 @@ export function initHashTool() {
         diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
       }
       if (diff === 0) {
-        r.appendChild(makeBadge('ok', 'MATCH'));
+        r.appendChild(makeBadge('ok', 'Match'));
         r.appendChild(document.createTextNode(' The two hashes are identical.'));
       } else {
-        r.appendChild(makeBadge('err', 'NO MATCH'));
+        r.appendChild(makeBadge('err', 'No match'));
         r.appendChild(document.createTextNode(' The hashes differ.'));
       }
     });

@@ -15,22 +15,38 @@
     {
       "name": "Encoder / Decoder",
       "url": "/encoder/",
-      "description": "Encode and decode Base64, URL, Hex and more"
+      "description": "Encode and decode Base64, URL, Hex and more",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Hash Generator",
       "url": "/hash/",
-      "description": "Generate MD5, SHA-2 and SHA-3 hashes"
+      "description": "Generate MD5, SHA-2 and SHA-3 hashes",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Password Generator",
       "url": "/pwgen/",
-      "description": "Generate secure random passwords"
+      "description": "Generate secure random passwords",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "IP / DNS Lookup",
       "url": "/ipdns/",
-      "description": "Look up IP geolocation and DNS records"
+      "description": "Look up IP geolocation and DNS records",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "JWT Debugger",
+      "url": "/jwt/",
+      "description": "Decode and verify JSON Web Tokens",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "JSON Parser",
+      "url": "/json/",
+      "description": "Format and validate JSON",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ],
   "background_color": "#0D1117",

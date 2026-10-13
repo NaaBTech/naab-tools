@@ -12,9 +12,16 @@ import { getRootPath } from './utils.js';
 function currentTab() {
   try {
     const segs = String(window.location.pathname || '').split('/').filter(Boolean);
-    const last = segs.length ? decodeURIComponent(segs[segs.length - 1]) : '';
-    if (!last || last === 'index.html') return 'home';
-    return last;
+    if (!segs.length) return 'home';
+    let last = decodeURIComponent(segs[segs.length - 1]);
+    // /encoder/index.html -> encoder (nested index.html deploys)
+    if (last.toLowerCase() === 'index.html' || last.toLowerCase() === 'index.htm') {
+      if (segs.length >= 2) return decodeURIComponent(segs[segs.length - 2]).toLowerCase().replace(/\.html?$/i, '');
+      return 'home';
+    }
+    if (!last) return 'home';
+    // Normalize case + extension so /Encoder/, /HASH/, /encoder.html match.
+    return last.toLowerCase().replace(/\.html?$/i, '');
   } catch {
     return 'home';
   }

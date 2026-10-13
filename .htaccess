@@ -107,6 +107,10 @@ ErrorDocument 403 /404.html
   <FilesMatch "\.(html)$">
     Header always set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
+  # Service Worker must never cache (update checks run on every navigation).
+  <Files "sw.js">
+    Header always set Cache-Control "no-cache, must-revalidate"
+  </Files>
   # Data/discovery files: short TTL so sitemap, manifest and policies propagate fast
   <FilesMatch "\.(json|webmanifest|xml|txt)$">
     Header always set Cache-Control "public, max-age=3600, must-revalidate"

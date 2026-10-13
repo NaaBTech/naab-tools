@@ -16,6 +16,10 @@ function isValidContactEmail(email) {
   if (domain.startsWith('.') || domain.startsWith('-') || domain.endsWith('.')) return false;
   // Reject per-label leading/trailing hyphens (e.g. user@b-.com, user@-b.com)
   if (domain.split('.').some((lbl) => !lbl || lbl.startsWith('-') || lbl.endsWith('-'))) return false;
+  // TLD must hold letters (incl. Unicode IDN) or punycode — a numeric TLD
+  // (user@example.123) is an IP-shaped string, not a domain.
+  const tld = domain.split('.').pop();
+  if (!/^(?:[a-z\u00a1-\uffff]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/iu.test(tld)) return false;
   return true;
 }
 
@@ -47,13 +51,15 @@ export function initContactTool() {
       clearChildren(status);
       status.appendChild(makeBadge('err', 'Missing fields'));
       status.appendChild(document.createTextNode(' Please fill out all fields.'));
+      const target = (els.nameEl && !name ? els.nameEl : els.emailEl && !email ? els.emailEl : els.subjEl && !subj ? els.subjEl : els.msgEl);
+      if (target && typeof target.focus === 'function') target.focus();
       return;
     }
 
     if (name.length > 100 || email.length > 254 || subj.length > 200 || msg.length > 10000) {
       clearChildren(status);
       status.appendChild(makeBadge('err', 'Field too long'));
-      status.appendChild(document.createTextNode(' Name ≤100, email ≤254, subject ≤200, message ≤10000 characters.'));
+      status.appendChild(document.createTextNode(' Name ≤ 100 chars, Email ≤ 254 chars, Subject ≤ 200 chars, Message ≤ 10,000 chars.'));
       return;
     }
 
@@ -66,10 +72,18 @@ export function initContactTool() {
     }
 
     const body = `Name: ${name}\nEmail: ${email}\n\nMessage:\n${msg}`;
-    const mailto = `mailto:tools@naabtech.ir?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+    let mailto;
+    try {
+      mailto = `mailto:tools@naabtech.ir?subject=${encodeURIComponent(subj.replace(/\s+/g, ' '))}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+    } catch {
+      clearChildren(status);
+      status.appendChild(makeBadge('err', 'Invalid characters'));
+      status.appendChild(document.createTextNode(' Message contains invalid characters — please remove them and try again.'));
+      return;
+    }
     if (mailto.length > 2000) {
       clearChildren(status);
-      status.appendChild(makeBadge('warn', 'Message too long'));
+      status.appendChild(makeBadge('err', 'Message too long'));
       status.appendChild(document.createTextNode(' Your message is too long for a mailto: link — please shorten it, use Copy Message below, or email tools@naabtech.ir directly.'));
       return;
     }
@@ -77,7 +91,7 @@ export function initContactTool() {
 
     clearChildren(status);
     status.appendChild(makeBadge('ok', 'Email client opened'));
-    status.appendChild(document.createTextNode(' If your email client did not open, use Copy Message below and email us directly at tools@naabtech.ir'));
+    status.appendChild(document.createTextNode(' If your email client did not open, use Copy Message below and email us directly at tools@naabtech.ir.'));
   });
 
   // Fallback for users without a configured email client: copy the composed
@@ -87,7 +101,7 @@ export function initContactTool() {
     copyBtn.addEventListener('click', async () => {
       const { els, name, email, subj, msg } = readContactFields();
       const status = $('contactStatus');
-      if (!status) { toast('Copy failed — please reload the page'); return; }
+      if (!status) { toast('Copy failed — please reload the page.'); return; }
       if (!name || !email || !subj || !msg) {
         toast('Fill out all fields first');
         const target = (els.nameEl && !name ? els.nameEl : els.emailEl && !email ? els.emailEl : els.subjEl && !subj ? els.subjEl : els.msgEl);
@@ -99,10 +113,17 @@ export function initContactTool() {
         if (els.emailEl) els.emailEl.focus();
         return;
       }
+      // Same length caps as Submit — Copy must not bypass them.
+      if (name.length > 100 || email.length > 254 || subj.length > 200 || msg.length > 10000) {
+        clearChildren(status);
+        status.appendChild(makeBadge('err', 'Field too long'));
+        status.appendChild(document.createTextNode(' Name ≤ 100 chars, Email ≤ 254 chars, Subject ≤ 200 chars, Message ≤ 10,000 chars.'));
+        return;
+      }
       const text = `To: tools@naabtech.ir\nSubject: ${subj}\nFrom: ${name} <${email}>\n\n${msg}`;
       if (text.length > 50000) {
         clearChildren(status);
-        status.appendChild(makeBadge('warn', 'Message too long'));
+        status.appendChild(makeBadge('err', 'Message too long'));
         status.appendChild(document.createTextNode(' Please shorten your message before copying.'));
         return;
       }

@@ -1,38 +1,38 @@
 # NaaB Tools — Free Developer & Security Tools
 
-> **Fast. Private. Browser-native.**  
+> **Fast. Private. Browser-native.** 
 > A high-performance collection of 15 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
 ---
 
-## 🌟 Key Highlights
+## Key Highlights
 
-- **🔒 100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Search on Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
-- **⚡ Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
-- **🛡️ NIST-Compliant Cryptography**:
-  - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
-  - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback.
-  - **RFC 9562** compliant **UUIDv4** and time-ordered **UUIDv7** generators using `crypto.getRandomValues()`.
-- **🌐 Resilient Network Tools**:
-  - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **Quad9** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
-  - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
-- **🎨 Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
-- **🔍 SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication plus per-tool FAQ), and an XML sitemap.
-- **🔗 Shareable Results (explicit only)**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Only clicking a per-tool **“Copy Link with Results”** (or **“Copy Link with Settings”** for the generators) writes non-sensitive state to the hash (via `history.replaceState`, so no history spam), making results bookmarkable — secrets (passphrases, HMAC keys, tokens, ciphertexts, outputs) are never put in URLs.
-- **📤 Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL (hash stripped), so no tool state or data ever leaks through Share. Stateful links stay opt-in via each tool's own “Copy Link with Results / Settings” button.
-- **📲 Installable PWA**: `beforeinstallprompt` reveals an Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
-- **⬇️ One-click .txt downloads**: Every tool page has a Download button that saves its output (digests with labels, CIDR reports, UUID lists, decoded JWT, queries…) as a timestamped `naab-<tool>-*.txt` file — 100% client-side via Blob, placeholders never save.
-- **🖨️ Print reports**: A Print button on every tool page uses the built-in print stylesheet (navigation, FAQ, footer and buttons hidden; logo, name and copyright header injected) for clean paper/PDF reports.
-- **🔢 Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you — including values restored from shared links.
-- **📌 Pinned tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage, disclosed in the privacy policy) — no layout shift, no separate section.
-- **⚡ Live everything**: Encoder suggests the pasted format (Base64/Hex/URL/Binary/HTML) with one-click apply, regex re-tests while typing, and numeric inputs get steppers where valid.
-- **🧭 Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
-- **🖼️ Code screenshots**: Any snippet becomes a themed PNG (window chrome, line numbers, syntax colors, 2x retina) with download and image-copy — rendered on Canvas, no libraries.
-- **⌨️ Keyboard-First Results**: Explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved. Deep-link auto-runs on page load never steal focus.
+- **100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Search on Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
+- **Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
+- **NIST-Compliant Cryptography**:
+ - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
+ - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback.
+ - **RFC 9562** compliant **UUIDv4** and time-ordered **UUIDv7** generators using `crypto.getRandomValues()`.
+- **Resilient Network Tools**:
+ - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **Quad9** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
+ - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
+- **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
+- **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication plus per-tool FAQ), and an XML sitemap.
+- **Shareable Results (explicit only)**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Only clicking a per-tool **“Copy Link with Results”** (or **“Copy Link with Settings”** for the generators) writes non-sensitive state to the hash (via `history.replaceState`, so no history spam), making results bookmarkable — secrets (passphrases, HMAC keys, tokens, ciphertexts, outputs) are never put in URLs.
+- **Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL (hash stripped), so no tool state or data ever leaks through Share. Stateful links stay opt-in via each tool's own “Copy Link with Results / Settings” button.
+- **Installable PWA**: offline Service Worker (`sw.js`, cache-first app shell) + `beforeinstallprompt` Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
+- **One-click .txt downloads**: Every tool page has a Download button that saves its output (digests with labels, CIDR reports, UUID lists, decoded JWT, queries…) as a timestamped `naab-<tool>-*.txt` file — 100% client-side via Blob, placeholders never save.
+- **Print reports**: A Print button on every tool page uses the built-in print stylesheet (navigation, FAQ, footer and buttons hidden; logo, name and copyright header injected) for clean paper/PDF reports.
+- **Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you — including values restored from shared links.
+- **Pinned tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage, disclosed in the privacy policy) — no layout shift, no separate section.
+- **Live everything**: Encoder suggests the pasted format (Base64/Hex/URL/Binary/HTML) with one-click apply, regex re-tests while typing, and numeric inputs get steppers where valid.
+- **Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
+- **Code screenshots**: Any snippet becomes a themed PNG (window chrome, line numbers, syntax colors, 2x retina) with download and image-copy — rendered on Canvas, no libraries.
+- **Keyboard-First Results**: Explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved. Deep-link auto-runs on page load never steal focus.
 
 ---
 
-## 🛠️ Tool Inventory
+## Tool Inventory
 
 | Tool | Route | Description |
 | :--- | :--- | :--- |
@@ -54,97 +54,98 @@
 
 ---
 
-## 📁 Architecture & Directory Layout
+## Architecture & Directory Layout
 
 ```text
 NaaBTools/
-├── index.html                  # Homepage (Hero, tool categories, stats, quick search)
-├── 404.html                    # Error page (root-absolute asset paths so it works at any URL depth)
-├── favicon.ico                 # Legacy favicon fallback (modern browsers use assets/favicon.svg + icon-192.png)
-├── .htaccess                   # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching, method guard
-├── sitemap.xml                 # XML Sitemap for search engines
-├── robots.txt                  # Robots exclusion standard file
-├── README.md                   # Repository documentation
-├── LICENSE                     # Proprietary license (All rights reserved)
-├── SECURITY.md                 # Security reporting policy
-├── .nojekyll                   # GitHub Pages: disable Jekyll processing
+├── index.html # Homepage (Hero, tool categories, stats, quick search)
+├── 404.html # Error page (root-absolute asset paths so it works at any URL depth)
+├── favicon.ico # Legacy favicon fallback (modern browsers use assets/favicon.svg + icon-192.png)
+├── sw.js # Offline Service Worker (cache-first app shell, network-first navigations)
+├── .htaccess # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching, method guard
+├── sitemap.xml # XML Sitemap for search engines
+├── robots.txt # Robots exclusion standard file
+├── README.md # Repository documentation
+├── LICENSE # Proprietary license (All rights reserved)
+├── SECURITY.md # Security reporting policy
+├── .nojekyll # GitHub Pages: disable Jekyll processing
 ├── .well-known/
-│   └── security.txt            # Contact point for security reports (RFC 9116)
+│ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
-│   └── workflows/ci.yml        # CI: node --check + scripts/validate.py on push/PR
+│ └── workflows/ci.yml # CI: node --check + scripts/validate.py on push/PR
 ├── scripts/
-│   └── validate.py             # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene)
+│ └── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene)
 ├── assets/
-│   ├── favicon.svg             # Favicon SVG
-│   ├── logo.svg                # Brand logo SVG
-│   ├── manifest.webmanifest    # PWA install manifest (standalone, theme colors)
-│   ├── apple-touch-icon.png    # iOS home-screen icon (180×180 PNG)
-│   ├── icon-192.png            # PWA install icon (192×192 PNG, transparent)
-│   ├── icon-512.png            # PWA install icon (512×512 PNG, transparent)
-│   ├── icon-maskable-512.png   # PWA maskable icon (512×512 PNG, opaque full-bleed)
-│   └── og-image.png            # 1200×630 social sharing image (PNG for X/Facebook/LinkedIn)
+│ ├── favicon.svg # Favicon SVG
+│ ├── logo.svg # Brand logo SVG
+│ ├── manifest.webmanifest # PWA install manifest (standalone, theme colors)
+│ ├── apple-touch-icon.png # iOS home-screen icon (180×180 PNG)
+│ ├── icon-192.png # PWA install icon (192×192 PNG, transparent)
+│ ├── icon-512.png # PWA install icon (512×512 PNG, transparent)
+│ ├── icon-maskable-512.png # PWA maskable icon (512×512 PNG, opaque full-bleed)
+│ └── og-image.png # 1200×630 social sharing image (PNG for X/Facebook/LinkedIn)
 ├── css/
-│   └── style.css               # Consolidated design tokens, layouts, and component styles
+│ └── style.css # Consolidated design tokens, layouts, and component styles
 ├── js/
-│   ├── app.js                  # Master application ES module coordinator (lazy per-page tool loading)
-│   ├── core/
-│   │   ├── init.js             # Synchronous <head> pre-hydration (theme + banner + JS flag, prevents FOUC)
-│   │   ├── utils.js            # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
-│   │   ├── validators.js       # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
-│   │   ├── deeplink.js         # URL-hash deep-link helpers (shareable state, secrets excluded)
-│   │   ├── theme.js            # Dark/light theme management with View Transitions
-│   │   ├── search.js           # Ctrl+K / ⌘K quick switcher and search indexing
-│   │   ├── share.js            # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
-│   │   ├── download.js         # data-download buttons → timestamped .txt via Blob (labelled rows, empty-guards)
-│   │   ├── print.js            # data-action=print buttons → window.print() + print-only brand header
-│   │   ├── counters.js         # data-count-for live chars/size readouts
-│   │   ├── pins.js             # Opt-in sidebar pinning (naab_pinned localStorage)
-│   │   ├── toolnav.js          # Injected breadcrumb trail from toolMeta
-│   │   ├── pwa.js              # beforeinstallprompt capture + Install button reveal
-│   │   └── navigation.js       # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
-│   ├── workers/
-│   │   └── hash-worker.js      # Background MD5/SHA-3 computation for file hashing
-│   ├── tools/
-│       ├── encoder.js          # Encoder / Decoder logic (pure codecs at module scope)
-│       ├── hash.js             # Hash & HMAC with NIST SHA-3 (pure MD5/SHA-3 shared with worker)
-│       ├── aes.js              # AES-256-GCM & PBKDF2 logic (pure v1 payload codec)
-│       ├── revshell.js         # Reverse Shell template builder
-│       ├── dork.js             # Google Dork library and query builder (pure build/parse helpers)
-│       ├── jwt.js              # JWT parser, claims analyzer, and countdown (pure time helpers)
-│       ├── ipdns.js            # DoH and IP geolocation client
-│       ├── cidr.js             # IPv4 CIDR calculator and subnet splitter (pure math helpers)
-│       ├── json.js             # JSON validator, highlighter, and tree view
-│       ├── ts.js               # Unix timestamp and date-time picker
-│       ├── regex.js            # Live regex matcher with highlight + groups (pure findMatches)
-│       ├── diff.js             # Line-based unified diff (pure LCS diffLines)
-│       ├── codeshot.js         # Code-to-PNG exporter (pure tokenizer + layout, Canvas raster)
-│       ├── pwgen.js            # Secure password generation & entropy
-│       ├── uuid.js             # UUIDv4 & UUIDv7 generation
-│       └── contact.js          # Client-side mailto contact handler (+ copy-message fallback)
-├── encoder/index.html          # Standalone tool page
-├── hash/index.html             # Standalone tool page
-├── aes/index.html              # Standalone tool page
-├── revshell/index.html         # Standalone tool page
-├── dork/index.html             # Standalone tool page
-├── jwt/index.html              # Standalone tool page
-├── ipdns/index.html            # Standalone tool page
-├── cidr/index.html             # Standalone tool page
-├── json/index.html             # Standalone tool page
-├── ts/index.html               # Standalone tool page
-├── regex/index.html            # Standalone tool page
-├── diff/index.html             # Standalone tool page
-├── codeshot/index.html         # Standalone tool page
-├── pwgen/index.html            # Standalone tool page
-├── uuid/index.html             # Standalone tool page
-├── privacy/index.html          # Legal page
-├── terms/index.html            # Legal page
-├── contact/index.html          # Contact page
-└── disclaimer/index.html       # Disclaimer page
+│ ├── app.js # Master application ES module coordinator (lazy per-page tool loading)
+│ ├── core/
+│ │ ├── init.js # Synchronous <head> pre-hydration (theme + banner + JS flag, prevents FOUC)
+│ │ ├── utils.js # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
+│ │ ├── validators.js # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
+│ │ ├── deeplink.js # URL-hash deep-link helpers (shareable state, secrets excluded)
+│ │ ├── theme.js # Dark/light theme management with View Transitions
+│   │   ├── search.js           # Ctrl+K / Cmd+K quick switcher and search indexing
+│ │ ├── share.js # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
+│ │ ├── download.js # data-download buttons → timestamped .txt via Blob (labelled rows, empty-guards)
+│ │ ├── print.js # data-action=print buttons → window.print() + print-only brand header
+│ │ ├── counters.js # data-count-for live chars/size readouts
+│ │ ├── pins.js # Opt-in sidebar pinning (naab_pinned localStorage)
+│ │ ├── toolnav.js # Injected breadcrumb trail from toolMeta
+│ │ ├── pwa.js # beforeinstallprompt capture + Install button reveal
+│ │ └── navigation.js # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
+│ ├── workers/
+│ │ └── hash-worker.js # Background MD5/SHA-3 computation for file hashing
+│ ├── tools/
+│ ├── encoder.js # Encoder / Decoder logic (pure codecs at module scope)
+│ ├── hash.js # Hash & HMAC with NIST SHA-3 (pure MD5/SHA-3 shared with worker)
+│ ├── aes.js # AES-256-GCM & PBKDF2 logic (pure v1 payload codec)
+│ ├── revshell.js # Reverse Shell template builder
+│ ├── dork.js # Google Dork library and query builder (pure build/parse helpers)
+│ ├── jwt.js # JWT parser, claims analyzer, and countdown (pure time helpers)
+│ ├── ipdns.js # DoH and IP geolocation client
+│ ├── cidr.js # IPv4 CIDR calculator and subnet splitter (pure math helpers)
+│ ├── json.js # JSON validator, highlighter, and tree view
+│ ├── ts.js # Unix timestamp and date-time picker
+│ ├── regex.js # Live regex matcher with highlight + groups (pure findMatches)
+│ ├── diff.js # Line-based unified diff (pure LCS diffLines)
+│ ├── codeshot.js # Code-to-PNG exporter (pure tokenizer + layout, Canvas raster)
+│ ├── pwgen.js # Secure password generation & entropy
+│ ├── uuid.js # UUIDv4 & UUIDv7 generation
+│ └── contact.js # Client-side mailto contact handler (+ copy-message fallback)
+├── encoder/index.html # Standalone tool page
+├── hash/index.html # Standalone tool page
+├── aes/index.html # Standalone tool page
+├── revshell/index.html # Standalone tool page
+├── dork/index.html # Standalone tool page
+├── jwt/index.html # Standalone tool page
+├── ipdns/index.html # Standalone tool page
+├── cidr/index.html # Standalone tool page
+├── json/index.html # Standalone tool page
+├── ts/index.html # Standalone tool page
+├── regex/index.html # Standalone tool page
+├── diff/index.html # Standalone tool page
+├── codeshot/index.html # Standalone tool page
+├── pwgen/index.html # Standalone tool page
+├── uuid/index.html # Standalone tool page
+├── privacy/index.html # Legal page
+├── terms/index.html # Legal page
+├── contact/index.html # Contact page
+└── disclaimer/index.html # Disclaimer page
 ```
 
 ---
 
-## 🚀 Deployment & Local Testing
+## Deployment & Local Testing
 
 ### Local Development
 
@@ -168,8 +169,8 @@ Visit `http://localhost:8080` in your web browser.
 Every push/PR runs `.github/workflows/ci.yml`:
 
 ```bash
-# JS syntax (all modules)
-node --check js/app.js  # repeat per file, or loop js/**/*.js
+# JS syntax (all modules + service worker)
+node --check js/app.js # repeat per file, or loop js/**/*.js sw.js
 
 # Full static-site checks: links, CSP, manifest, sitemap,
 # JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
@@ -188,18 +189,18 @@ Tools write their shareable, non-sensitive state to the URL hash **only when you
 
 ---
 
-## 🔒 Security & Privacy Policy
+## Security & Privacy Policy
 
-1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference and ethical-banner dismissal). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Search on Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
+1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
 2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `dns.quad9.net`, `api.hackertarget.com`, `cloudflare-dns.com`). The Apache layer (`.htaccess`) enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS.
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.
 
 ---
 
-## 📄 License & Attribution
+## License & Attribution
 
-&copy; 2026 **NaaB Tools**. All rights reserved. See [LICENSE](./LICENSE).  
+&copy; 2026 **NaaB Tools**. All rights reserved. See [LICENSE](./LICENSE). 
 Developed and owned by [NaaB Tech](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/naabtech)
 
 Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).

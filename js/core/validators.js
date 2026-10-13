@@ -25,12 +25,16 @@ export function isIPv6(str) {
   let addr = s;
   const pct = s.indexOf('%');
   if (pct >= 0) {
-    const zone = s.slice(pct + 1);
+    let zone = s.slice(pct + 1);
+    // RFC 6874: "%25eth0" in URLs decodes to zone "eth0".
+    if (zone.startsWith('25') && zone.length > 2) zone = zone.slice(2);
     addr = s.slice(0, pct);
-    if (!addr || !/^[A-Za-z0-9._-]{1,16}$/.test(zone)) return false;
+    if (!addr || !/^[A-Za-z0-9._-]{1,64}$/.test(zone)) return false;
   }
-  // Standard RFC 4291 / RFC 5952 IPv6 regex pattern
-  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/;
+  // Standard RFC 4291 / RFC 5952 IPv6 regex pattern.
+  // NOTE: no fe80-specific shortcut — truncated forms like "fe80:1" must not
+  // validate; full link-local addresses match the generic branches below.
+  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/;
   return ipv6Regex.test(addr);
 }
 
@@ -47,9 +51,10 @@ export function isDomain(str) {
   if (labels.length < 2) return false;
   const labelOk = (lbl) => {
     if (!lbl || lbl.length > 63) return false;
-    // Unicode IDN labels (e.g. münchen) + classic ASCII/punycode
-    if (!/^(?:[a-z0-9\u00a1-\uffff-]+)$/u.test(lbl)) return false;
-    if (lbl.startsWith('-') || lbl.endsWith('-')) return false;
+    // Unicode IDN labels (e.g. münchen) + classic ASCII/punycode + underscore
+    // service labels (e.g. _dmarc, _acme-challenge for DNS TXT lookups).
+    if (!/^(?:[a-z0-9_\u00a1-\uffff-]+)$/u.test(lbl)) return false;
+    if (lbl.startsWith('-') || lbl.endsWith('-') || lbl.endsWith('_')) return false;
     return true;
   };
   if (!labels.every(labelOk)) return false;

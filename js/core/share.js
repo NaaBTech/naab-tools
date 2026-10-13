@@ -14,12 +14,19 @@ import { $, toast, copyText } from './utils.js';
 
 const enc = (s) => encodeURIComponent(String(s));
 
-// Canonical share URL: everything before '#' (works on https, localhost and file://)
+// Canonical share URL: origin + pathname only (hash AND query stripped —
+// UTM/future ? params must never leak into Share; stateful links stay opt-in
+// via each tool's Copy Link button). Works on https, localhost and file://.
 export function cleanShareUrl() {
   try {
-    return String(window.location.href.split('#')[0]);
+    const u = new URL(window.location.href);
+    return u.origin + u.pathname;
   } catch {
-    return String((window.location && window.location.href) || '');
+    try {
+      return String(window.location.href.split('#')[0].split('?')[0]);
+    } catch {
+      return String((window.location && window.location.href) || '');
+    }
   }
 }
 
@@ -75,7 +82,7 @@ function openFallbackMenu(btn) {
     a.setAttribute('role', 'menuitem');
     a.href = t.href;
     a.target = '_blank';
-    a.rel = 'noopener';
+    a.rel = 'noopener noreferrer';
     a.textContent = t.name;
     a.addEventListener('click', () => closeMenu(btn, menu));
     menu.appendChild(a);

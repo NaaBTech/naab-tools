@@ -3,7 +3,10 @@
  * Live matching with highlighted hits, capture-group listing, and flags.
  * Pure matcher lives at module scope (exported for reuse); DOM wiring
  * stays inside init. Guards: pattern/text length caps, match count cap,
- * and an exec-step budget so hostile patterns cannot hang the tab.
+ * an exec-step budget bounding match *count*, plus a nested-quantifier
+ * heuristic that refuses catastrophic patterns on long text (a single
+ * RegExp.exec can otherwise hang the tab before any step budget applies —
+ * including via crafted deep-link auto-runs).
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
@@ -13,10 +16,137 @@ export const RX_MAX_PATTERN = 500;
 export const RX_MAX_TEXT = 100000;
 export const RX_MAX_MATCHES = 200;
 export const RX_MAX_STEPS = 20000;
+// Catastrophic-backtracking guard: measured (a+)+$ vs 25 chars hangs ~6s,
+// (a|aa)+$ vs 40 chars hangs ~74s — a single exec() cannot be interrupted,
+// so risky patterns are refused above this text length with a clear error.
+export const RX_RISKY_TEXT = 20;
+// Matches shown in highlight/list are truncated so one 100 KB `.*` hit
+// cannot become a 100 KB DOM node.
+export const RX_DISPLAY_MAX = 200;
 const RX_FLAGS = ['g', 'i', 'm', 's', 'u', 'y', 'd'];
 
 export function sanitizeFlags(flags) {
   return String(flags || '').split('').filter((c, i, a) => RX_FLAGS.includes(c) && a.indexOf(c) === i).join('');
+}
+
+// Escape/class-aware group-span parser: returns [open, close] index pairs
+// for real groups only (escaped parens and [...] contents never count).
+// No lookbehind (Safari <16.4 would fail parsing the whole module).
+function groupSpans(s) {
+  const spans = [];
+  const stack = [];
+  const str = String(s);
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '[') {
+      let j = i + 1;
+      if (str[j] === '^') j++;
+      if (str[j] === ']') j++;
+      while (j < str.length && str[j] !== ']') { if (str[j] === '\\') j++; j++; }
+      i = j;
+      continue;
+    }
+    if (c === '(') stack.push(i);
+    else if (c === ')' && stack.length) spans.push([stack.pop(), i]);
+  }
+  return spans;
+}
+
+// Variable-repetition inside a group body: + * ? or an open {m,}/{m,n}
+// (an exact {m} alone is deterministic and safe).
+function hasInnerVariable(inner) {
+  return /(?:^|[^\\])[+*?]|\{\d+\s*,/.test(inner);
+}
+
+function isOuterQuant(s, closeIdx) {
+  const nx = s[closeIdx + 1] || '';
+  return nx === '+' || nx === '*' || nx === '?' || nx === '{';
+}
+
+// Split a group body on top-level | only (nested groups/classes skipped).
+function splitTopLevel(inner) {
+  const parts = [];
+  let depth = 0;
+  let cur = '';
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i];
+    if (c === '\\') { cur += c + (inner[i + 1] || ''); i++; continue; }
+    if (c === '[') {
+      let j = i + 1;
+      if (inner[j] === '^') j++;
+      if (inner[j] === ']') j++;
+      while (j < inner.length && inner[j] !== ']') { if (inner[j] === '\\') j++; j++; }
+      cur += inner.slice(i, j + 1);
+      i = j;
+      continue;
+    }
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    if (c === '|' && depth === 0) { parts.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts;
+}
+
+// First-token classifier for alternation branches: literals compare by
+// value (case-insensitive); escapes, dots, sets and nested groups are opaque
+// classes that conservatively overlap anything (e.g. \w covers \d).
+function branchFirst(branch) {
+  const b = String(branch || '').trim();
+  if (!b) return '';
+  const c = b[0];
+  if (c === '\\') return 'CLASS:' + (b[1] || '').toLowerCase();
+  if (c === '.' || c === '[' || c === '(') return 'CLASS:' + c;
+  if (c === '^' && b.length > 1) return branchFirst(b.slice(1));
+  return 'LIT:' + c.toLowerCase();
+}
+
+// Heuristic (testable): nested/overlapping quantifiers like (a+)+, (.*)*,
+// (x+){2,}, ((a+))+ or (a|aa)+$ can cause exponential backtracking —
+// a single exec() then hangs the tab and no per-match step budget can
+// interrupt it. Deliberately narrow: disjoint alternation such as
+// (cat|dog)+, exact repeats like (ab){2}, and bare backreferences such as
+// (a)\1 are linear and never flagged. The depth parser sees through nesting
+// and ignores escaped parens and character classes.
+export function hasNestedQuantifier(pat) {
+  const s = String(pat == null ? '' : pat);
+  const spans = groupSpans(s);
+  for (const [l, r] of spans) {
+    if (!isOuterQuant(s, r)) continue;
+    const inner = s.slice(l + 1, r);
+    // Variable repetition inside + quantifier outside: (a+)+, ((a+))+,
+    // (a{2,})+, (a+|b)+ — each ambiguous split point doubles the search.
+    if (hasInnerVariable(inner)) return true;
+    // Overlapping alternation under a quantifier: (a|aa)+, (\w|\d)*.
+    const branches = splitTopLevel(inner);
+    if (branches.length > 1) {
+      // An empty alternative matches empty and always overlaps.
+      if (branches.some((b) => b.trim() === '')) return true;
+      const firsts = branches.map((b) => branchFirst(b.trim()));
+      for (let i = 0; i < firsts.length; i++) {
+        for (let j = i + 1; j < firsts.length; j++) {
+          const a = firsts[i];
+          const b = firsts[j];
+          if (!a || !b) continue;
+          if (a === b || a.startsWith('CLASS:') || b.startsWith('CLASS:')) return true;
+        }
+      }
+    }
+  }
+  // Quantified backreference (\1+), or a backreference combined with a
+  // variable group elsewhere: (a+)\1 (a bare (a)\1 is linear).
+  if (/\\[1-9]\s*[+*{?]/.test(s)) return true;
+  if (/\\[1-9]/.test(s) && spans.some(([l, r]) => isOuterQuant(s, r) && hasInnerVariable(s.slice(l + 1, r)))) return true;
+  // Adjacent overlapping quantifiers without grouping (a+a+, \d+\d+, .*.*):
+  // strip classes/escapes, then flag two variable repetitions in a row on
+  // overlapping atoms. Single exec() is uninterruptible, so be conservative.
+  try {
+    const stripped = s.replace(/\\./g, '').replace(/\[[^\]]*\]/g, '□');
+    if (/(?:[+*?]|\{\d+\s*,[^}]*\})\s*[□\w.)]\s*(?:[+*?]|\{\d+\s*,[^}]*\})/.test(stripped)) return true;
+  } catch { /* heuristic is best-effort */ }
+  return false;
 }
 
 // Pure matcher (testable): pattern + flags + text -> matches or error
@@ -26,6 +156,12 @@ export function findMatches(pattern, flags, text) {
   if (!pat) return { ok: false, error: 'Pattern is empty' };
   if (pat.length > RX_MAX_PATTERN) return { ok: false, error: `Pattern too long (max ${RX_MAX_PATTERN} chars)` };
   if (src.length > RX_MAX_TEXT) return { ok: false, error: `Text too long (max ${RX_MAX_TEXT} chars)` };
+  // Block deep-link / paste triggered ReDoS: risky patterns are fine on tiny
+  // texts but a single exec() on longer input hangs the tab before any step
+  // budget applies (measured: (a+)+$ vs 25 chars hangs ~6s, uninterruptible).
+  if (src.length > RX_RISKY_TEXT && hasNestedQuantifier(pat)) {
+    return { ok: false, error: `Risky pattern (nested/overlapping quantifier) with ${src.length.toLocaleString('en-US')}-char text — keep the text to 20 chars or fewer, or simplify the pattern (e.g. (a+)+ to (a+))` };
+  }
   const fl = sanitizeFlags(flags);
   let re;
   try {
@@ -35,9 +171,18 @@ export function findMatches(pattern, flags, text) {
   }
   const matches = [];
   let truncated = false;
+  const wantIndices = fl.includes('d');
+  const pack = (m) => ({
+    index: m.index,
+    full: m[0],
+    groups: m.slice(1),
+    named: m.groups ? { ...m.groups } : null,
+    // d-flag match indices ([start,end] per group); absent without the flag.
+    indices: wantIndices && m.indices ? Array.from(m.indices, (r) => (r ? [r[0], r[1]] : null)) : null,
+  });
   if (!fl.includes('g') && !fl.includes('y')) {
     const m = re.exec(src);
-    if (m) matches.push({ index: m.index, full: m[0], groups: m.slice(1), named: m.groups ? { ...m.groups } : null });
+    if (m) matches.push(pack(m));
   } else {
     re.lastIndex = 0;
     let steps = 0;
@@ -47,7 +192,7 @@ export function findMatches(pattern, flags, text) {
         truncated = true;
         break;
       }
-      matches.push({ index: m.index, full: m[0], groups: m.slice(1), named: m.groups ? { ...m.groups } : null });
+      matches.push(pack(m));
       // Zero-length matches would loop forever — always advance
       if (m[0] === '') {
         re.lastIndex++;
@@ -88,6 +233,8 @@ export function initRegexTool() {
       if (m.index > pos) pre.appendChild(document.createTextNode(src.slice(pos, m.index)));
       const mark = document.createElement('mark');
       mark.className = 'rx-hit';
+      // Full fidelity here: the highlight must reproduce src exactly, so the
+      // mark keeps the whole hit (truncation lives in the match list below).
       mark.textContent = m.full === '' ? '(empty)' : m.full;
       pre.appendChild(mark);
       pos = m.index + m.full.length;
@@ -111,17 +258,33 @@ export function initRegexTool() {
         const li = document.createElement('li');
         const head = document.createElement('div');
         head.className = 'rx-item-head';
-        head.textContent = `#${i + 1} at ${m.index}: ${m.full === '' ? '(empty match)' : m.full}`;
+        const end = m.index + m.full.length;
+        const shown = m.full === '' ? '(empty match)' : (m.full.length > RX_DISPLAY_MAX ? m.full.slice(0, RX_DISPLAY_MAX) + '… [truncated]' : m.full);
+        head.textContent = `#${i + 1} ${m.index}–${end}: ${shown}`;
         li.appendChild(head);
         const gs = (m.groups || []).filter((g) => g !== undefined);
         const named = m.named && typeof m.named === 'object'
           ? Object.keys(m.named).filter((k) => m.named[k] !== undefined)
           : [];
-        if (gs.length || named.length) {
+        const parts = gs.map((g, gi) => {
+          const gv = String(g);
+          return `$${gi + 1}=${gv.length > RX_DISPLAY_MAX ? gv.slice(0, RX_DISPLAY_MAX) + '…' : gv}`;
+        });
+        for (const k of named) {
+          const nv = String(m.named[k]);
+          parts.push(`${k}=${nv.length > RX_DISPLAY_MAX ? nv.slice(0, RX_DISPLAY_MAX) + '…' : nv}`);
+        }
+        // d-flag indices: per-group [start,end] ranges the engine reported.
+        if (m.indices) {
+          const idx = m.indices
+            .map((r, gi) => (r ? `$${gi}=${r[0]}–${r[1]}` : null))
+            .filter(Boolean)
+            .join(' ');
+          if (idx) parts.push(`[${idx}]`);
+        }
+        if (parts.length) {
           const gdiv = document.createElement('div');
           gdiv.className = 'rx-groups';
-          const parts = gs.map((g, gi) => `$${gi + 1}=${g}`);
-          for (const k of named) parts.push(`${k}=${m.named[k]}`);
           gdiv.textContent = parts.join(' · ');
           li.appendChild(gdiv);
         }
@@ -150,7 +313,7 @@ export function initRegexTool() {
       err.className = 'json-error';
       err.textContent = res.error;
       rxError.appendChild(err);
-      rxStatus.appendChild(makeBadge('err', 'Invalid'));
+      rxStatus.appendChild(makeBadge('err', 'Invalid pattern'));
       rxStatus.appendChild(document.createTextNode(' Fix the pattern and try again.'));
       if (rxCount) rxCount.textContent = '';
       renderHighlight('', []);
@@ -158,8 +321,8 @@ export function initRegexTool() {
     }
     renderHighlight(src, res.matches);
     rxStatus.appendChild(makeBadge(res.matches.length ? 'ok' : 'warn', res.matches.length ? 'Matched' : 'No matches'));
-    if (res.truncated) rxStatus.appendChild(document.createTextNode(` Showing first ${RX_MAX_MATCHES} — refine the pattern or text.`));
-    if (rxCount) rxCount.textContent = res.matches.length ? `(${res.matches.length})` : '';
+    if (res.truncated) rxStatus.appendChild(document.createTextNode(` Showing first ${RX_MAX_MATCHES} matches — refine the pattern or text.`));
+    if (rxCount) rxCount.textContent = res.matches.length ? `${res.matches.length} matches` : '';
     // NOTE: no automatic URL sync — patterns and test text may be sensitive.
     // Sharing is explicit via the Copy Link button.
     if (!skipFocus && rxResults) focusResult(rxResults);
@@ -198,12 +361,13 @@ export function initRegexTool() {
 
   if ($('rxCopy')) {
     $('rxCopy').addEventListener('click', async () => {
-      const items = rxResults ? rxResults.querySelectorAll('.rx-item-head') : [];
+      const items = rxResults ? rxResults.querySelectorAll('.rx-list > li') : [];
       if (!items.length) {
         toast('Nothing to copy — run a test with matches first');
         return;
       }
-      const txt = Array.from(items).map((el) => el.textContent).join('\n');
+      // Copy head + groups per match (heads alone dropped capture groups).
+      const txt = Array.from(items).map((li) => li.textContent).join('\n');
       const ok = await copyText(txt);
       toast(ok ? 'Matches copied!' : 'Copy failed');
     });
@@ -214,6 +378,10 @@ export function initRegexTool() {
       const pat = rxPattern ? rxPattern.value : '';
       if (!pat.trim()) { toast('Nothing to share yet'); return; }
       const tx = rxText ? rxText.value : '';
+      // Test text often holds logs/secrets — warn before it lands in a URL.
+      if (/password|passwd|secret|api[_-]?key|bearer\s+[A-Za-z0-9\-._~+/=]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+/.test(pat + '\n' + tx)) {
+        toast('This looks like it contains secrets — share this link carefully');
+      }
       const params = { pattern: pat, flags: readFlags() };
       if (tx && tx.length <= 2000) params.text = tx;
       writeHashParams(params);
@@ -222,9 +390,13 @@ export function initRegexTool() {
   }
 
   // Deep-link restore: #pattern=..&flags=..&text=.. (auto-tests)
+  // A crafted link must never hang the tab on load: risky pattern + text
+  // over the guard is restored visibly but NOT auto-run (same rule as
+  // findMatches — explicit clicks stay guarded too).
   try {
     const hp = readHashParams();
     let touched = false;
+    let autoText = '';
     if (typeof hp.pattern === 'string' && hp.pattern) {
       rxPattern.value = hp.pattern.slice(0, RX_MAX_PATTERN);
       touched = true;
@@ -237,8 +409,16 @@ export function initRegexTool() {
       touched = true;
     }
     if (typeof hp.text === 'string' && hp.text) {
-      rxText.value = hp.text.slice(0, RX_MAX_TEXT);
-      touched = true;
+      autoText = hp.text.slice(0, RX_MAX_TEXT);
+      rxText.value = autoText;
+      // Risky + long: show the fields, hold back the run.
+      if (autoText.length > RX_RISKY_TEXT && hasNestedQuantifier(rxPattern.value)) {
+        touched = false;
+        rxStatus.appendChild(makeBadge('warn', 'Link held back'));
+        rxStatus.appendChild(document.createTextNode(` Shared pattern looks catastrophic with this text — fields restored, shorten under ${RX_RISKY_TEXT} chars or simplify the pattern, then click Test.`));
+      } else {
+        touched = true;
+      }
     }
     if (touched) runRegex(true);
   } catch {

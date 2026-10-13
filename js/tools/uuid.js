@@ -53,16 +53,19 @@ export function initUuidTool() {
       // Increment in effective 74-bit space (version/variant bits excluded):
       // incrementing the raw bytes could wrap a masked nibble (e.g. rand[0]
       // 0x0F -> 0x10, whose top nibble is discarded on output) and break
-      // ordering. Mask first, then increment, so output order is guaranteed.
+      // ordering. Mask first, then increment with carry that flows THROUGH
+      // the masked positions (byte 0 caps at 0x0f, byte 2 at 0x3f), so output
+      // order is guaranteed even on a full-counter burst.
       const eff = Uint8Array.from(lastRand);
       eff[0] &= 0x0f;
       eff[2] &= 0x3f;
       // Increment previous random section by 1 (big-endian) instead of fresh random
       let carry = 1;
       for (let i = 9; i >= 0 && carry; i--) {
+        const cap = i === 0 ? 0x0f : (i === 2 ? 0x3f : 0xff);
         const s = eff[i] + carry;
-        eff[i] = s & 0xff;
-        carry = s > 0xff ? 1 : 0;
+        if (s > cap) { eff[i] = 0; carry = 1; }
+        else { eff[i] = s; carry = 0; }
       }
       if (carry) {
         // 74-bit counter overflow (needs 2^74 IDs in 1ms — unreachable in practice):
@@ -104,7 +107,7 @@ export function initUuidTool() {
     const countEl = $('uuidCount');
     const out = $('uuidOutput');
     if (!verEl || !countEl || !out) {
-      toast('Tool failed to initialize — please reload the page');
+      toast('Tool failed to initialize — please reload the page.');
       return;
     }
     const rawVer = verEl.value;
@@ -113,7 +116,7 @@ export function initUuidTool() {
       toast('Unknown UUID version selected');
       return;
     }
-    const count = parseInt(countEl.value, 10) || 1;
+    const count = /^\d+$/.test(String(countEl.value).trim()) ? parseInt(countEl.value, 10) : 1;
     const clamped = Math.min(Math.max(count, 1), 100);
     const results = [];
 
@@ -142,8 +145,10 @@ export function initUuidTool() {
 
   if ($('uuidCopy')) {
     $('uuidCopy').addEventListener('click', async () => {
-      const v = $('uuidOutput').textContent;
-      if (!v || $('uuidOutput').classList.contains('empty')) {
+      const outEl = $('uuidOutput');
+      if (!outEl) return;
+      const v = outEl.textContent;
+      if (!v || outEl.classList.contains('empty')) {
         toast('Nothing to copy — click Generate UUIDs first');
         return;
       }
@@ -155,7 +160,9 @@ export function initUuidTool() {
   if ($('uuidLink')) {
     $('uuidLink').addEventListener('click', async () => {
       // Clamp like generateUUIDs so the shared link is always valid
-      const n = parseInt($('uuidCount').value, 10);
+      const countNode = $('uuidCount');
+      const raw = countNode ? String(countNode.value).trim() : '';
+      const n = /^\d+$/.test(raw) ? parseInt(raw, 10) : 1;
       const clamped = Number.isFinite(n) ? String(Math.min(Math.max(n, 1), 100)) : '1';
       const rawVer = $('uuidVer') ? $('uuidVer').value : 'v4';
       const ver = rawVer === 'v7' || rawVer === 'v4' ? rawVer : 'v4';
@@ -171,14 +178,13 @@ export function initUuidTool() {
     const hp = readHashParams();
     let applied = 0;
     if (hp.ver === 'v7' || hp.ver === 'v4') {
-      $('uuidVer').value = hp.ver;
-      $('uuidVer').dispatchEvent(new Event('change', { bubbles: true }));
-      applied++;
+      const verEl = $('uuidVer');
+      if (verEl) { verEl.value = hp.ver; verEl.dispatchEvent(new Event('change', { bubbles: true })); applied++; }
     }
-    const n = parseInt(hp.count, 10);
+    const n = /^\d+$/.test(String(hp.count || '').trim()) ? parseInt(hp.count, 10) : NaN;
     if (Number.isFinite(n)) {
-      $('uuidCount').value = String(Math.min(Math.max(n, 1), 100));
-      applied++;
+      const cntEl = $('uuidCount');
+      if (cntEl) { cntEl.value = String(Math.min(Math.max(n, 1), 100)); applied++; }
     }
     if (applied > 0) generateUUIDs(true);
   } catch {

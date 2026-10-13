@@ -41,7 +41,7 @@ export function initPwgenTool() {
     if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
       throw new Error('Secure random generation is unavailable — use HTTPS or localhost (secure context).');
     }
-    if (max <= 0) return 0;
+    if (!Number.isInteger(max) || max <= 0) throw new Error('Generation failed — secure random is unavailable in this browser.');
     if (max <= 256) {
       const range = 256 - (256 % max);
       // Batch random bytes (up to 256 at once) instead of one syscall per char
@@ -103,11 +103,13 @@ export function initPwgenTool() {
   function generatePassword(skipFocus = false) {
     // Defensive: HTML guarantees these nodes, but never crash if the DOM was edited
     if (!pwOut || !pwLen) {
-      toast('Tool failed to initialize — please reload the page');
+      toast('Tool failed to initialize — please reload the page.');
       return;
     }
     try {
-    let len = parseInt(pwLen.value, 10) || 16;
+    let rawLen = String(pwLen.value).trim();
+    let len = /^\d+$/.test(rawLen) ? parseInt(rawLen, 10) : 16;
+    if (!Number.isFinite(len)) len = 16;
     // Clamp in JS too (DOM can be tampered to 1000000 and freeze the tab)
     len = Math.min(Math.max(len, 4), 256);
     if (pwLen) pwLen.value = String(len);
@@ -207,6 +209,7 @@ export function initPwgenTool() {
 
   if ($('pwCopy')) {
     $('pwCopy').addEventListener('click', async () => {
+      if (!pwOut) return;
       const v = pwOut.textContent;
       if (!v || pwOut.classList.contains('empty')) {
         toast('Nothing to copy — click Generate Password first');
@@ -219,14 +222,18 @@ export function initPwgenTool() {
 
   if ($('pwLink')) {
     $('pwLink').addEventListener('click', async () => {
+      if (!pwOut || !pwLen) return;
       if (pwOut.classList.contains('empty')) {
         // Nothing valid yet — generate first (shares settings, never the password).
         // Skip focus: the user clicked a link button, not Generate.
         generatePassword(true);
         if (pwOut.classList.contains('empty')) return; // generatePassword already toasted the reason
       }
-      // Explicit share: sync current settings (never the password), then copy
-      syncPwHash(parseInt(pwLen.value, 10) || 16);
+      // Explicit share: sync current settings clamped like generatePassword
+      // (never the password), then copy
+      const raw = String(pwLen.value).trim();
+      const n = /^\d+$/.test(raw) ? parseInt(raw, 10) : 16;
+      syncPwHash(Math.min(Math.max(Number.isFinite(n) ? n : 16, 4), 256));
       await copyShareLink();
     });
   }
@@ -235,7 +242,8 @@ export function initPwgenTool() {
   try {
     const hp = readHashParams();
     if (hp.len || hp.upper || hp.lower || hp.nums || hp.syms || hp.similar) {
-      const n = parseInt(hp.len, 10);
+      const rawLen = String(hp.len || '').trim();
+      const n = /^\d+$/.test(rawLen) ? parseInt(rawLen, 10) : NaN;
       if (Number.isFinite(n)) {
         const clamped = Math.min(Math.max(n, 4), 256);
         if (pwLen) pwLen.value = String(clamped);

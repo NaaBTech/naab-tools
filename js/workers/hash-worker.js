@@ -10,7 +10,9 @@ import { md5RawBytes, sha3_pure } from '../tools/hash.js';
 self.onmessage = (e) => {
   const { id, buffer } = (e && e.data) || {};
   try {
+    if (!Number.isInteger(id)) throw new Error('expected integer message id');
     if (!(buffer instanceof ArrayBuffer)) throw new Error('expected a transferred ArrayBuffer');
+    if (!buffer.byteLength || buffer.byteLength > 100 * 1024 * 1024) throw new Error('buffer size out of range (max 100 MB)');
     const bytes = new Uint8Array(buffer);
     self.postMessage({
       id,

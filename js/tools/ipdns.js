@@ -11,33 +11,73 @@ import { readHashParams, writeHashParams, clearHashParams, copyShareLink } from 
 // Kept as a pure helper so both the auto hash-sync and the explicit
 // Copy Link path enforce the same privacy rule.
 export function isPrivateIpTarget(v) {
-  const s = String(v == null ? '' : v).trim();
+  let s = String(v == null ? '' : v).trim();
   if (!s) return false;
-  // IPv6 special ranges: loopback ::1, unspecified ::, ULA fc00::/7,
-  // link-local fe80::/10, documentation 2001:db8::/32, IPv4-mapped private.
+  // Strip RFC 4007 zone id ("%eth0") before checks so fe80::1%eth0 and
+  // ::1%lo0 are still recognised as private/link-local.
+  const pct = s.indexOf('%');
+  if (pct >= 0) s = s.slice(0, pct);
+  if (!s) return false;
+  // IPv6 special ranges: loopback ::1 (incl. 0:0:0:0:0:0:0:1, 0::1),
+  // unspecified ::, ULA fc00::/7, link-local fe80::/10,
+  // documentation 2001:db8::/32 (incl. 2001:0db8::), IPv4-mapped private.
   if (isIPv6(s)) {
     const low = s.toLowerCase();
-    if (low === '::1' || low === '::' || low === '::ffff:127.0.0.1') return true;
-    if (low.startsWith('fc') || low.startsWith('fd')) return true; // fc00::/7 ULA
+    if (low === '::1' || low === '::' || low === '0:0:0:0:0:0:0:1' || low === '0::1' ||
+        low === '::ffff:127.0.0.1' || low === '::ffff:7f00:1' || low === '::ffff:0:127.0.0.1') return true;
+    // ULA fc00::/7: parse first hextet numerically (string prefix 'fc' would
+    // false-positive on 'fc::1' which is 00fc::1, not ULA).
+    const h0 = parseInt((low.split(':')[0] || ''), 16);
+    if (Number.isFinite(h0) && h0 >= 0xfc00 && h0 <= 0xfdff) return true;
     const firstHextet = low.split(':')[0] || '';
     if (/^fe[89ab][0-9a-f]{0,2}$/i.test(firstHextet)) return true; // fe80::/10
-    if (low.startsWith('2001:db8:')) return true; // documentation
+    if (low.startsWith('2001:db8:') || low.startsWith('2001:0db8:') || low.startsWith('2001:db8::') || low === '2001:db8::') return true; // documentation
     // IPv4-mapped/compatible: ::ffff:10.x, ::ffff:192.168.x, etc.
     const m = low.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (m) return isPrivateIpTarget(m[1]);
+    // Hex-form IPv4-mapped tails: ::ffff:c0a8:101 (=192.168.1.1), ::ffff:a00:1, etc.
+    if (low.startsWith('::ffff:')) {
+      const hexTail = low.match(/:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+      if (hexTail) {
+        const n = ((parseInt(hexTail[1], 16) << 16) | parseInt(hexTail[2], 16)) >>> 0;
+        const b0 = (n >>> 24) & 255, b1 = (n >>> 16) & 255, b2 = (n >>> 8) & 255, b3 = n & 255;
+        if (isPrivateIpTarget(`${b0}.${b1}.${b2}.${b3}`)) return true;
+      }
+    }
     // Any other IPv6 containing a private IPv4 tail (e.g. ::10.0.0.1)
     const tail = low.match(/(\d+\.\d+\.\d+\.\d+)$/);
     if (tail && isIPv4(tail[1]) && isPrivateIpTarget(tail[1])) return true;
     return false;
   }
-  if (!isIPv4(s)) return false;
+  if (!isIPv4(s)) {
+    // Internal-only hostnames identify local networks just like RFC 1918
+    // addresses do — localhost, mDNS (.local), corp (.internal/.lan),
+    // residential (home.arpa, RFC 8375) and non-resolvable (.invalid).
+    // Also blocks middle-label internals (db.internal.example.com), single-label
+    // intranet names, RFC 2606 .test/.example, and known wildcard-DNS rebinding
+    // suffixes (nip.io/sslip.io/xip.io/localtest.me/lvh.me).
+    const host = s.toLowerCase().replace(/\.+$/, '');
+    if (!host || /\s/.test(host)) return false;
+    if (host === 'localhost' || host === 'home.arpa' || host === 'invalid') return true;
+    if (host.endsWith('.localhost') || host.endsWith('.local') ||
+      host.endsWith('.internal') || host.endsWith('.lan') ||
+      host.endsWith('.home.arpa') || host.endsWith('.invalid')) return true;
+    const labels = host.split('.');
+    const INTERNAL_LABELS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid']);
+    if (labels.some((lb) => INTERNAL_LABELS.has(lb))) return true;
+    const WILD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me'];
+    if (WILD_DNS.some((suf) => host === suf || host.endsWith('.' + suf))) return true;
+    return false;
+  }
   return (
     s.startsWith('10.') || s.startsWith('192.168.') || s.startsWith('127.') ||
     s.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(s) || s === '0.0.0.0' ||
+    s === '255.255.255.255' || s.startsWith('240.') || /^24[0-9]\./.test(s) || /^25[0-5]\./.test(s) ||
     // CGNAT shared space 100.64.0.0/10 (100.64–100.127)
     /^100\.(6[4-9]|[78]\d|9\d|1[01]\d|12[0-7])\./.test(s) ||
-    // TEST-NET documentation ranges (RFC 5737) + benchmarking + reserved
+    // TEST-NET documentation ranges (RFC 5737) + benchmarking (RFC 2544 198.18/15) + reserved
     s.startsWith('192.0.2.') || s.startsWith('198.51.100.') || s.startsWith('203.0.113.') ||
+    /^198\.(1[89])\./.test(s) ||
     s.startsWith('192.0.0.') || s.startsWith('192.88.99.') || s.startsWith('0.')
   );
 }
@@ -61,19 +101,25 @@ export function parseHackertargetDoh(text) {
 
 // Pure helper (testable): classify aggregate DoH results.
 export function summarizeDohResults(rows) {
-  const okRows = (Array.isArray(rows) ? rows : []).filter((r) => r && r.success);
-  const totalRecords = okRows.reduce((a, r) => a + (Number.isFinite(r.count) ? r.count : 0), 0);
+  const list = Array.isArray(rows) ? rows : [];
+  const okRows = list.filter((r) => r && r.success);
+  const asCount = (r) => {
+    const n = typeof r.count === 'number' ? r.count : Number(r.count);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+  };
+  const totalRecords = okRows.reduce((a, r) => a + asCount(r), 0);
   if (okRows.length === 0) return { outcome: 'noresponse', totalRecords: 0 };
   if (totalRecords > 0) return { outcome: 'done', totalRecords };
-  if (okRows.every((r) => r.dnsStatus === DNS_RCODE.NXDOMAIN)) {
-    return { outcome: 'nxdomain', totalRecords: 0 };
+  const codes = new Set(okRows.map((r) => r.dnsStatus));
+  if (codes.size === 1) {
+    if (codes.has(DNS_RCODE.NXDOMAIN)) return { outcome: 'nxdomain', totalRecords: 0 };
+    if (codes.has(DNS_RCODE.SERVFAIL)) return { outcome: 'servfail', totalRecords: 0 };
+    if (codes.has(DNS_RCODE.NOERROR)) return { outcome: 'done', totalRecords: 0 };
   }
-  if (okRows.every((r) => r.dnsStatus === DNS_RCODE.SERVFAIL)) {
-    return { outcome: 'servfail', totalRecords: 0 };
-  }
-  // Mixed NOERROR-empty + NXDOMAIN/SERVFAIL (e.g. no MX but A exists as NXDOMAIN):
-  // not proof of non-existence — report as done with 0 records so the table still shows.
-  return { outcome: 'done', totalRecords };
+  // Mixed or unrecognized statuses (e.g. NOERROR-empty + NXDOMAIN, or a
+  // provider that omitted Status): responded, but nothing conclusive —
+  // report as partial, never as a clean done or as unreachable.
+  return { outcome: 'partial', totalRecords };
 }
 
 export function initIpdnsTool() {
@@ -255,7 +301,7 @@ export function initIpdnsTool() {
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         try {
           const res = await fetch(url, { ...options, signal: ctrl.signal });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
           return await res.json();
         } finally {
           clearTimeout(timer);
@@ -295,6 +341,8 @@ export function initIpdnsTool() {
           const res = await fetch(url, { signal: ctrl.signal });
           if (!res.ok) return null;
           text = await res.text();
+          // Cap fallback payload so a huge zone dump can't blow up the DOM.
+          if (text && text.length > 50000) text = text.slice(0, 50000);
         } finally {
           clearTimeout(timer);
         }
@@ -302,6 +350,7 @@ export function initIpdnsTool() {
         const res = await fetch(url);
         if (!res.ok) return null;
         text = await res.text();
+        if (text && text.length > 50000) text = text.slice(0, 50000);
       }
     } catch {
       return null;
@@ -333,7 +382,7 @@ export function initIpdnsTool() {
         if (myIp) myIp.disabled = false;
       }
     };
-    setStatusSpinner('Resolving DNS for ' + domain + ' in parallel...');
+    setStatusSpinner('Resolving DNS for ' + domain + '...');
 
     const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
     const t0 = performance.now();
@@ -349,8 +398,13 @@ export function initIpdnsTool() {
         const count = answerArr.length;
         // TXT records legitimately contain commas — join with '; ' to stay unambiguous.
         // Guard against non-string `data` (malicious/buggy DoH) — coerce safely.
-        const answers = answerArr.map(a => (a && typeof a.data === 'string' ? a.data : String((a && a.data) ?? '')).trim()).filter(Boolean).join('; ') || '—';
-        return { type: t, answers, count, success: true, dnsStatus };
+        // Truncate attacker-controlled TXT blobs so one huge record can't blow up the DOM.
+        const answers = answerArr.map(a => {
+          const raw = (a && typeof a.data === 'string' ? a.data : String((a && a.data) ?? '')).trim();
+          return raw.length > 2000 ? raw.slice(0, 2000) + '… [truncated]' : raw;
+        }).filter(Boolean).join('; ') || '—';
+        const safeAnswers = answers.length > 8000 ? answers.slice(0, 8000) + '… [truncated]' : answers;
+        return { type: t, answers: safeAnswers, count, success: true, dnsStatus };
       } catch {
         return { type: t, answers: '—', count: 0, success: false, dnsStatus: -1 };
       }
@@ -376,7 +430,7 @@ export function initIpdnsTool() {
       let rows = parsed.map((r) => [r.type, r.answers, r.count]);
       let { outcome, totalRecords } = summarizeDohResults(parsed);
 
-      // Every DoH provider filtered → try the plain-HTTPS fallback API once.
+      // Every DoH provider filtered -> try the plain-HTTPS fallback API once.
       if (outcome === 'noresponse') {
         setStatusSpinner('DoH unreachable — trying fallback provider...');
         const fb = await tryHackertargetFallback(domain);
@@ -402,8 +456,10 @@ export function initIpdnsTool() {
         meta.textContent = `DNS lookup completed in ${elapsed} ms · The domain does not exist (NXDOMAIN) — check the spelling.`;
       } else if (outcome === 'servfail') {
         meta.textContent = `DNS lookup completed in ${elapsed} ms · Servers refused the query (SERVFAIL) — try again later.`;
+      } else if (outcome === 'partial') {
+        meta.textContent = `DNS lookup completed in ${elapsed} ms · Providers disagreed or gave incomplete answers — results below may be partial, try again to confirm.`;
       } else {
-        meta.textContent = `DNS lookup completed in ${elapsed} ms (all DNS providers unreachable — possibly blocked by adblocker, VPN, or network filtering; IP lookup uses separate providers and may still work).`;
+        meta.textContent = `DNS lookup completed in ${elapsed} ms (all DNS providers unreachable — check adblocker/VPN/network).`;
       }
       el.appendChild(meta);
 
@@ -417,14 +473,19 @@ export function initIpdnsTool() {
       else if (outcome === 'fallback') setStatusBadge('ok', 'Done', 'Fallback provider — CAA/SRV unavailable.');
       else if (outcome === 'nxdomain') setStatusBadge('warn', 'Not Found', 'Domain does not exist (NXDOMAIN).');
       else if (outcome === 'servfail') setStatusBadge('warn', 'Server Failure', 'DNS servers refused the query (SERVFAIL).');
+      else if (outcome === 'partial') setStatusBadge('warn', 'Partial', 'Providers gave mixed or incomplete answers — results may be partial.');
       else setStatusBadge('warn', 'No Response', 'All DNS providers unreachable — check adblocker/VPN/network filtering.');
     } catch (e) {
       if (mySeq !== lookupSeq) return;
       setStatusBadge('err', 'Error', e.message);
     } finally {
-      lookupBtn.disabled = false;
-      if (myIp) myIp.disabled = false;
-      if (mySeq === lookupSeq && allowFocus) focusResult($('lookupResults'));
+      // Only the latest lookup may re-enable the buttons — a stale request
+      // must never enable them while a newer lookup is still in flight.
+      if (mySeq === lookupSeq) {
+        lookupBtn.disabled = false;
+        if (myIp) myIp.disabled = false;
+        if (allowFocus) focusResult($('lookupResults'));
+      }
     }
   }
 
@@ -446,19 +507,32 @@ export function initIpdnsTool() {
       setStatusEmpty('Enter an IP or domain', 'Enter an IP address or domain name above, then click Lookup.');
       return;
     }
+    // DoS guard: unbounded pastes would run validators on megabytes.
+    if (v.length > 320) { setStatusBadge('err', 'Input too long', 'Input too long (max 320 characters).'); return; }
     // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) stay out of the
     // URL hash/history — they identify internal networks.
     // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
     const isPrivateTarget = isPrivateIpTarget(v);
     if (isPrivateTarget) clearHashParams();
-    if (isIPv4(v) || isIPv6(v)) { lookupIp(v); }
-    else if (isDomain(v)) { lookupDomain(v); }
+    if (isIPv4(v) || isIPv6(v)) {
+      // Never send RFC-1918/loopback to public geo-IP services.
+      if (isPrivateTarget) { setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
+      lookupIp(v);
+    }
+    else if (isDomain(v)) {
+      // Internal hostnames are resolved locally only in intent — never query
+      // public DoH for them and never hash them (see isPrivateIpTarget).
+      if (isPrivateTarget) { setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.'); return; }
+      lookupDomain(v);
+    }
     else setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.');
   });
 
   if ($('lookupCopy')) {
     $('lookupCopy').addEventListener('click', async () => {
-      const text = $('lookupResults').innerText;
+      const resEl = $('lookupResults');
+      if (!resEl) return;
+      const text = resEl.innerText;
       if (!text.trim()) {
         toast('Nothing to copy — run a lookup first');
         return;
@@ -470,9 +544,11 @@ export function initIpdnsTool() {
   if ($('lookupLink')) {
     $('lookupLink').addEventListener('click', async () => {
       const inputEl = $('lookupInput');
-      const v = inputEl ? inputEl.value.trim() : '';
-      if (!v) { toast('Nothing to share yet'); return; }
-      if (isPrivateIpTarget(v)) {
+      const rawV = inputEl ? inputEl.value.trim() : '';
+      if (!rawV) { toast('Nothing to share yet'); return; }
+      // Normalize like the Lookup path so '10.0.0.1.' cannot leak via raw value.
+      const v = rawV.replace(/\/+$/, '').replace(/\.+$/, '');
+      if (isPrivateIpTarget(v) || isPrivateIpTarget(rawV)) {
         clearHashParams();
         toast('Private IP addresses are never included in share links');
         await copyShareLink();
@@ -575,7 +651,7 @@ export function initIpdnsTool() {
       const btn = $('lookupMyIp');
       btn.disabled = true;
       lookupBtn.disabled = true;
-      setStatusSpinner('Fetching your public IP (trying IPv4 first)...');
+      setStatusSpinner('Fetching your public IP...');
 
       try {
         const found = await detectPublicIp();
@@ -600,7 +676,11 @@ export function initIpdnsTool() {
       // Show the normalized value so input, lookup and URL always agree
       $('lookupInput').value = q;
       if (!q) return;
-      writeHashParams({ q });
+      // Private/reserved IPs must never persist in the URL (same rule as
+      // click + Copy Link paths above) — a crafted #q=10.x link must not
+      // leave internal addresses in history after restore.
+      if (isPrivateIpTarget(q)) clearHashParams();
+      else writeHashParams({ q });
       if (isIPv4(q) || isIPv6(q)) lookupIp(q, false);
       else if (isDomain(q)) lookupDomain(q, false);
       else setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.');

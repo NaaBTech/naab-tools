@@ -21,7 +21,10 @@
     document.documentElement.classList.add('js');
   } catch (e) {}
   try {
-    var storedTheme = localStorage.getItem('naab_theme') || localStorage.getItem('psak-theme');
+    var rawStored = localStorage.getItem('naab_theme') || localStorage.getItem('psak-theme');
+    // Validate: only exact light/dark are honored; garbage falls back to OS
+    // instead of flashing the wrong theme before theme.js corrects it.
+    var storedTheme = (rawStored === 'light' || rawStored === 'dark') ? rawStored : null;
     var theme = storedTheme;
     if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
       theme = 'light';
@@ -29,12 +32,17 @@
     theme = (theme === 'light') ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.style.colorScheme = theme;
-    // Persist ONLY a legacy-key migration. Never store a fresh default here:
+    // Persist ONLY a valid legacy-key migration. Never store a fresh default here:
     // an absent 'naab_theme' must keep meaning "follow the OS" so theme.js
     // live system-preference detection keeps working for new visitors.
     try {
-      if (!localStorage.getItem('naab_theme') && localStorage.getItem('psak-theme')) {
-        localStorage.setItem('naab_theme', theme);
+      var legacy = localStorage.getItem('psak-theme');
+      if (!localStorage.getItem('naab_theme') && (legacy === 'light' || legacy === 'dark')) {
+        localStorage.setItem('naab_theme', legacy);
+      }
+      // One-way migration: never keep both keys (theme.js does the same).
+      if (localStorage.getItem('naab_theme')) {
+        try { localStorage.removeItem('psak-theme'); } catch (e2) {}
       }
     } catch (e) {}
     if (localStorage.getItem('naab_ethical_dismissed') || localStorage.getItem('psak-ethical-dismissed')) {
@@ -81,5 +89,22 @@
     setTimeout(watchdogReveal, 2500);
     window.addEventListener('scroll', watchdogRevealThrottled, { passive: true });
     window.addEventListener('resize', watchdogRevealThrottled);
+  } catch (e) {}
+  // Input-modality tracking: range sliders and checkboxes match
+  // :focus-visible on pointer focus in some browsers, leaving a stuck
+  // keyboard ring after every mouse click/drag. While body.mouse-nav is
+  // set, CSS suppresses their ring entirely; any keydown (keyboard use)
+  // removes it so Tab/Space/arrow operation keeps the full ring.
+  try {
+    document.addEventListener('pointerdown', function () {
+      try {
+        if (document.body) document.body.classList.add('mouse-nav');
+      } catch (e) {}
+    }, { passive: true, capture: true });
+    document.addEventListener('keydown', function () {
+      try {
+        if (document.body) document.body.classList.remove('mouse-nav');
+      } catch (e) {}
+    }, true);
   } catch (e) {}
 })();

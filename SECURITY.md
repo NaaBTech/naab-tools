@@ -25,5 +25,5 @@ social-engineering, or physical attacks.
 
 All tool processing runs in your browser. Only user-initiated actions
 leave the device: IP/DNS lookups (public lookup APIs), Google Dork
-"Search on Google" (query sent to Google), and the Contact form
+"Open in Google" (query sent to Google), and the Contact form
 (sent via your own email client). See `privacy/` for details.

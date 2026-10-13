@@ -59,6 +59,10 @@ function sourceText(el) {
   } catch { return ''; }
   v = String(v).trim();
   if (!v || v === '—') return '';
+  // Never download placeholder/status sentences as if they were results:
+  // bare dash runs, progress notes and tool error/status texts.
+  if (/^[—–\-‐―\s]+$/u.test(v)) return '';
+  if (/^(computing|unsupported|skipped|invalid json|json syntax error|invalid timestamp|enter digits|value too large|could not decode|\(no signature\)|\(empty query\))/i.test(v)) return '';
   return labelFor(el) + v;
 }
 
@@ -92,12 +96,12 @@ export function initDownload() {
   document.querySelectorAll('button[data-download]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const ids = String(btn.dataset.download || '').split(/\s+/).filter(Boolean);
-      const slug = String(btn.dataset.filename || 'result').replace(/[^a-z0-9-]+/gi, '-').toLowerCase() || 'result';
+      let slug = String(btn.dataset.filename || 'result').replace(/[^a-z0-9-]+/gi, '-').toLowerCase().replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/g, '') || 'result';
       // Optional readiness gate (placeholder containers must hold real results)
       const readySel = btn.dataset.downloadReady;
       if (readySel) {
         let ready = null;
-        try { ready = document.querySelector(readySel); } catch { ready = null; }
+        try { ready = document.querySelector(readySel); } catch (err) { try { console.warn('[NaaB] bad download-ready selector:', readySel); } catch { /* ignore */ } }
         if (!ready) {
           toast('Nothing to download yet');
           return;

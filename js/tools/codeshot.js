@@ -13,6 +13,8 @@ import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from 
 export const SHOT_MAX_CHARS = 20000;
 export const SHOT_MAX_LINES = 200;
 export const SHOT_MAX_WIDTH = 1100;
+// Wrapped-row guard: 200 source lines can wrap far beyond 200 rows.
+export const SHOT_MAX_ROWS = 2000;
 
 const KEYWORDS = {
   js: ['break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'return', 'super', 'switch', 'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield', 'async', 'await', 'static', 'true', 'false', 'null', 'undefined'],
@@ -88,9 +90,11 @@ export function tokenizeLine(line, lang) {
     if (last && last.cls === cls) last.text += text;
     else out.push({ text, cls });
   };
-  // HTML: tags vs comments vs text
+  // HTML: tags vs comments vs text. The tag pattern is quote-aware so a
+  // `>` inside an attribute value (e.g. <div title="a>b">) never splits
+  // the tag early and spills markup into plain text.
   if (lang === 'html') {
-    const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z][^>]*?>/g;
+    const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z][^>"']*(?:"[^"]*"|'[^']*'[^>"']*)*>/g;
     let pos = 0;
     let m;
     while ((m = re.exec(src)) !== null) {
@@ -101,11 +105,58 @@ export function tokenizeLine(line, lang) {
     push(src.slice(pos), 'plain');
     return out.length ? out : [{ text: src, cls: 'plain' }];
   }
-  if (lang === 'css') return tokenizeGeneric(src, { kws: [], ci: false, slash: false, hash: false, dashdash: false, dblQuote: false });
+  if (lang === 'css') return tokenizeCss(src);
   const kws = KEYWORDS[lang] || [];
   if (lang === 'sql') return tokenizeGeneric(src, { kws, ci: true, slash: false, hash: false, dashdash: true, dblQuote: true });
   if (lang === 'python' || lang === 'bash') return tokenizeGeneric(src, { kws, ci: false, slash: false, hash: true, dashdash: false, dblQuote: false });
   return tokenizeGeneric(src, { kws, ci: false, slash: true, hash: false, dashdash: false, dblQuote: false });
+}
+
+// CSS never highlighted (keywords were hard-coded to []): at-rules,
+// !important, hex colors and numbers now get colors; selectors and
+// property names stay plain (a full CSS grammar is out of scope).
+function tokenizeCss(src) {
+  const out = [];
+  const push = (text, cls) => {
+    if (!text) return;
+    const last = out[out.length - 1];
+    if (last && last.cls === cls) last.text += text;
+    else out.push({ text, cls });
+  };
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const rest = src.slice(i);
+    if (rest.startsWith('/*')) {
+      const end = src.indexOf('*/', i + 2);
+      if (end === -1) { push(rest, 'comment'); break; }
+      push(src.slice(i, end + 2), 'comment');
+      i = end + 2;
+      continue;
+    }
+    const q = rest[0];
+    if (q === '"' || q === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === q) { j++; break; }
+        j++;
+      }
+      push(src.slice(i, Math.min(j, n)), 'string');
+      i = Math.min(j, n);
+      continue;
+    }
+    const at = rest.match(/^@[A-Za-z-]+/);
+    if (at) { push(at[0], 'keyword'); i += at[0].length; continue; }
+    if (rest.startsWith('!important')) { push('!important', 'keyword'); i += 10; continue; }
+    const hex = rest.match(/^#[0-9a-fA-F]{3,8}\b/);
+    if (hex) { push(hex[0], 'number'); i += hex[0].length; continue; }
+    const num = rest.match(/^(-?\d+\.?\d*(?:[eE][+-]?\d+)?(?:px|r?em|%|vh|vw|vmin|vmax|s|ms|deg)?\b)/);
+    if (num && num[0] && /[0-9]/.test(num[0])) { push(num[0], 'number'); i += num[0].length; continue; }
+    push(src[i], 'plain');
+    i++;
+  }
+  return out.length ? out : [{ text: src, cls: 'plain' }];
 }
 
 function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote }) {
@@ -166,6 +217,16 @@ function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote }) {
   return out.length ? out : [{ text: src, cls: 'plain' }];
 }
 
+// Display columns: CJK wide/fullwidth blocks and emoji occupy ~2 latin
+// widths on canvas, but layout used .length (UTF-16 units), so CJK lines
+// wrapped late and overflowed the card. Wide code points count as 2.
+const WIDE_RE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE4F\uFF00-\uFFEF\u{1F000}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+export function strCols(s) {
+  let cols = 0;
+  for (const ch of String(s)) cols += WIDE_RE.test(ch) ? 2 : 1;
+  return cols;
+}
+
 // Pure layout (testable, no canvas): wraps token rows to maxCharsPerLine.
 // Returns [{ parts, line, wrap }] where line is the 1-based source number
 // and wrap marks continuation rows (gutter shows '·' for those).
@@ -185,20 +246,32 @@ export function layoutShot(tokenRows, maxCharsPerLine) {
     const list = toks.length ? toks : [{ text: '', cls: 'plain' }];
     for (const t of list) {
       if (!t.text) continue;
-      if (accLen + t.text.length > cap && accLen > 0) { pushRow(started); started = true; }
-      if (t.text.length > cap) {
+      const tCols = strCols(t.text);
+      if (accLen + tCols > cap && accLen > 0) { pushRow(started); started = true; }
+      if (tCols > cap) {
         let rest = t.text;
-        while (rest.length > 0) {
+        let restCols = tCols;
+        while (rest.length > 0 && restCols > 0) {
           const room = cap - accLen || cap;
-          const chunk = rest.slice(0, room);
+          // Grow the chunk in code points until the column budget fills.
+          const pts = Array.from(rest);
+          let take = 0;
+          let used = 0;
+          while (take < pts.length && used + (WIDE_RE.test(pts[take]) ? 2 : 1) <= room) {
+            used += WIDE_RE.test(pts[take]) ? 2 : 1;
+            take++;
+          }
+          if (take === 0) take = 1; // room < widest char: force progress
+          const chunk = pts.slice(0, take).join('');
           acc.push({ text: chunk, cls: t.cls });
-          accLen += chunk.length;
-          rest = rest.slice(chunk.length);
+          accLen += used;
+          rest = pts.slice(take).join('');
+          restCols = strCols(rest);
           if (rest) { pushRow(started); started = true; }
         }
       } else {
         acc.push({ text: t.text, cls: t.cls });
-        accLen += t.text.length;
+        accLen += tCols;
       }
     }
     if (acc.length || list.every((t) => !t.text)) pushRow(started);
@@ -233,7 +306,7 @@ export function initCodeshotTool() {
     };
   }
 
-  function render() {
+  function render(skipFocus = false) {
     if (!shotCanvas || !shotCode) return false;
     const opts = currentOpts();
     const th = SHOT_THEMES[opts.theme];
@@ -248,7 +321,7 @@ export function initCodeshotTool() {
     }
     if (raw.length > SHOT_MAX_CHARS) {
       clearChildren(shotStatus);
-      shotStatus.appendChild(makeBadge('err', 'Too large'));
+      shotStatus.appendChild(makeBadge('err', 'Input too large'));
       shotStatus.appendChild(document.createTextNode(` Keep snippets under ${SHOT_MAX_CHARS.toLocaleString('en-US')} chars.`));
       return false;
     }
@@ -261,7 +334,7 @@ export function initCodeshotTool() {
     }
     const ctx = shotCanvas.getContext('2d');
     if (!ctx) {
-      toast('Canvas is unavailable in this browser');
+      toast('Preview unavailable in this browser — try another browser');
       return false;
     }
     const fontPx = opts.fontPx;
@@ -272,11 +345,27 @@ export function initCodeshotTool() {
     const gutterW = opts.gutterOn ? Math.round(String(lines.length).length * charW + 28) : 0;
     const maxChars = Math.max(20, Math.floor((SHOT_MAX_WIDTH - pad * 4 - gutterW) / charW));
     const rows = layoutShot(lines.map((l) => tokenizeLine(l, opts.lang)), maxChars);
+    // Row-count guard: 200 source lines can wrap far beyond 200 rows and
+    // OOM the tab even at scale=1.
+    let rowsCapped = rows;
+    let rowsTruncated = false;
+    if (rows.length > SHOT_MAX_ROWS) {
+      rowsCapped = rows.slice(0, SHOT_MAX_ROWS);
+      rowsTruncated = true;
+    }
+    // Avoid spread over thousands of entries (arg-limit / stack risk).
+    // Widths use display columns so CJK/emoji lines size the card correctly.
+    let maxRowChars = 10;
+    for (const r of rowsCapped) {
+      let n = 0;
+      for (const p of r.parts) n += strCols(p.text);
+      if (n > maxRowChars) maxRowChars = n;
+    }
     const codeW = Math.min(
       SHOT_MAX_WIDTH,
       // Room for the brand footer ("© 2026 NaaB Tools … naabtools.ir")
       Math.max(
-        Math.max(...rows.map((r) => r.parts.reduce((a, p) => a + p.text.length, 0)), 10) * charW + pad * 2 + gutterW,
+        maxRowChars * charW + pad * 2 + gutterW,
         30 * charW
       )
     );
@@ -287,7 +376,15 @@ export function initCodeshotTool() {
     const cardX = outer;
     const cardY = outer;
     const cardW = codeW;
-    const cardH = chromeH + pad + rows.length * lineH + pad + footH;
+    const cardH = chromeH + pad + rowsCapped.length * lineH + pad + footH;
+    // Absolute row-count failsafe: refuse rather than OOM when even scale=1
+    // would exceed a sane canvas (~460kpx height from 20k wrapped rows).
+    if (rowsCapped.length * lineH > 60000) {
+      clearChildren(shotStatus);
+      shotStatus.appendChild(makeBadge('err', 'Image too tall'));
+      shotStatus.appendChild(document.createTextNode(' Snippet renders taller than 60,000 px — shorten it or disable line numbers.'));
+      return false;
+    }
     let scale = SHOT_EXPORT_SCALE;
     let W = Math.ceil((cardX * 2 + cardW) * scale);
     let H = Math.ceil((cardY * 2 + cardH) * scale);
@@ -298,9 +395,23 @@ export function initCodeshotTool() {
       W = Math.ceil((cardX * 2 + cardW) * scale);
       H = Math.ceil((cardY * 2 + cardH) * scale);
     }
+    // Even at scale=1 the budget can be exceeded (tall 2000-row cards ≈54M px,
+    // ~216MB RGBA — mobile Safari caps at ~16-32M). Refuse instead of OOM-crash.
+    if (W * H > SHOT_MAX_PIXELS) {
+      clearChildren(shotStatus);
+      shotStatus.appendChild(makeBadge('err', 'Image too large'));
+      shotStatus.appendChild(document.createTextNode(' Snippet needs too many pixels — shorten it or reduce line count.'));
+      return false;
+    }
     shotCanvas.width = W;
     shotCanvas.height = H;
     ctx.scale(scale, scale);
+    // Setting canvas width/height resets context state (font -> 10px sans-serif).
+    // Re-apply immediately — the chrome branch below re-sets it again, but the
+    // chrome-OFF path would otherwise draw rows in the wrong font.
+    ctx.font = `${fontPx}px ${FONT_STACK}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
     const fullW = cardX * 2 + cardW;
     const fullH = cardY * 2 + cardH;
 
@@ -366,11 +477,17 @@ export function initCodeshotTool() {
       const titleX = cardX + pad * 0.8 + 3 * fontPx * 1.1 + 6;
       if (title) {
         const titleMaxW = cardX + cardW - pad * 0.8 - chipW - 10 - titleX;
-        const shown = title.slice(0, Math.max(8, Math.floor(titleMaxW / (charW * 0.85))));
-        ctx.fillStyle = th.title;
-        ctx.font = `${Math.round(fontPx * 0.85)}px ${FONT_STACK}`;
-        ctx.textBaseline = 'middle';
-        ctx.fillText(shown, titleX, cy);
+        // Narrow card + wide chip can make room negative — hide the title
+        // instead of forcing an 8-char overlap over the chip.
+        if (titleMaxW > charW * 3) {
+          const shown = title.slice(0, Math.floor(titleMaxW / (charW * 0.85)));
+          if (shown) {
+            ctx.fillStyle = th.title;
+            ctx.font = `${Math.round(fontPx * 0.85)}px ${FONT_STACK}`;
+            ctx.textBaseline = 'middle';
+            ctx.fillText(shown, titleX, cy);
+          }
+        }
       }
       const chipX = cardX + cardW - pad * 0.8 - chipW;
       const chipY = cy - chipH / 2;
@@ -385,7 +502,7 @@ export function initCodeshotTool() {
     }
     ctx.textBaseline = 'alphabetic';
     const baseY = y + pad;
-    rows.forEach((r, ri) => {
+    rowsCapped.forEach((r, ri) => {
       const ly = baseY + ri * lineH + Math.round(lineH * 0.72);
       let x = cardX + pad;
       if (opts.gutterOn) {
@@ -401,7 +518,7 @@ export function initCodeshotTool() {
     });
 
     // Brand footer inside the card
-    const fy = y + pad + rows.length * lineH + pad;
+    const fy = y + pad + rowsCapped.length * lineH + pad;
     ctx.strokeStyle = th.cardBorder;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -430,8 +547,19 @@ export function initCodeshotTool() {
     ctx.stroke();
     // NOTE: no automatic URL sync — pasted code may itself be sensitive.
     // Sharing is explicit via the Copy Link button.
-    focusResult(shotCanvas);
-    toast('Preview rendered — download the PNG below');
+    if (rowsTruncated) {
+      shotStatus.appendChild(makeBadge('warn', 'Truncated'));
+      shotStatus.appendChild(document.createTextNode(` Showing first ${SHOT_MAX_ROWS} wrapped rows.`));
+    }
+    try {
+      const langLabel = LANG_LABELS[opts.lang] || opts.lang;
+      const themeLabel = opts.theme === 'paper' ? 'Paper' : 'Midnight';
+      shotCanvas.setAttribute('aria-label', `Rendered code screenshot preview: ${lines.length} lines, ${rowsCapped.length} rows, ${langLabel}, ${themeLabel} theme`);
+    } catch { /* label is best-effort */ }
+    // skipFocus=true on option changes / deep-link restore so dropdown use
+    // and page load never steal focus (explicit Render still moves it).
+    if (!skipFocus) focusResult(shotCanvas);
+    toast(rowsTruncated ? 'Preview rendered (truncated) — download the PNG below' : 'Preview rendered — download the PNG below');
     return true;
   }
 
@@ -439,7 +567,7 @@ export function initCodeshotTool() {
 
   if ($('shotDownload')) {
     $('shotDownload').addEventListener('click', async () => {
-      if (!render()) return;
+      if (!render(true)) return;
       try {
         const blob = await new Promise((res, rej) => {
           shotCanvas.toBlob((b) => (b ? res(b) : rej(new Error('render failed'))), 'image/png');
@@ -462,10 +590,10 @@ export function initCodeshotTool() {
 
   if ($('shotCopyPng')) {
     $('shotCopyPng').addEventListener('click', async () => {
-      if (!render()) return;
+      if (!render(true)) return;
       try {
         if (typeof ClipboardItem === 'undefined') {
-          toast('Image copy needs Chromium — use Download PNG');
+          toast('Image copy not supported here — use Download PNG');
           return;
         }
         const blob = await new Promise((res, rej) => {
@@ -505,6 +633,10 @@ export function initCodeshotTool() {
     $('shotLink').addEventListener('click', async () => {
       const v = shotCode ? shotCode.value : '';
       if (!v.trim()) { toast('Nothing to share yet'); return; }
+      // Snippets often embed secrets — warn before code lands in a URL.
+      if (/password|passwd|secret|api[_-]?key|bearer\s+[A-Za-z0-9\-._~+/=]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+/.test(v)) {
+        toast('This looks like it contains secrets — share this link carefully');
+      }
       const o = currentOpts();
       const params = { lang: o.lang, theme: o.theme };
       if (o.file) params.file = o.file;
@@ -515,38 +647,65 @@ export function initCodeshotTool() {
     });
   }
 
+  // Suppress option-driven re-renders while a deep link is being restored
+  // (values are set silently below, then rendered exactly once).
+  let restoring = false;
+  let shotRerenderTimer = null;
   for (const id of ['shotLang', 'shotTheme', 'shotLines', 'shotChrome']) {
     const el = $(id);
-    if (el) el.addEventListener('input', () => { if (shotCode && shotCode.value.trim()) render(); });
+    if (!el) continue;
+    const rerender = () => {
+      if (restoring) return;
+      if (shotCode && shotCode.value.trim()) {
+        // Debounce: tokenize+layout+canvas is heavy (up to 20k chars/2000 rows);
+        // rapid toggles otherwise jank. Matches encoder (150ms) pattern.
+        if (shotRerenderTimer) clearTimeout(shotRerenderTimer);
+        shotRerenderTimer = setTimeout(() => { shotRerenderTimer = null; render(true); }, 150);
+      }
+    };
+    // Selects fire change (all browsers) and input (most) — listen to both.
+    el.addEventListener('input', rerender);
+    el.addEventListener('change', rerender);
   }
 
   // Deep-link restore: #code=..&lang=..&theme=..&file=..
+  // Values are applied silently, then synced + rendered exactly once
+  // (naive per-field dispatches would re-render up to 3 times).
   try {
     const hp = readHashParams();
     let touched = false;
+    restoring = true;
     if (typeof hp.code === 'string' && hp.code) {
       shotCode.value = hp.code.slice(0, SHOT_MAX_CHARS);
-      shotCode.dispatchEvent(new Event('input', { bubbles: true }));
       touched = true;
     }
     if (typeof hp.lang === 'string' && SHOT_LANGS.includes(hp.lang)) {
       shotLang.value = hp.lang;
-      shotLang.dispatchEvent(new Event('change', { bubbles: true }));
       touched = true;
     }
     if (typeof hp.theme === 'string' && SHOT_THEMES[hp.theme]) {
       shotTheme.value = hp.theme;
-      shotTheme.dispatchEvent(new Event('change', { bubbles: true }));
       touched = true;
     }
     if (typeof hp.file === 'string' && hp.file) {
       shotFile.value = hp.file.slice(0, 60);
       touched = true;
     }
+    if (touched) {
+      // Sync custom dropdown labels + live counters (our own re-render
+      // stays suppressed until restoring flips back below).
+      for (const id of ['shotLang', 'shotTheme']) {
+        const el = $(id);
+        if (el) el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (shotCode) shotCode.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    restoring = false;
     // Legacy params (size/bg/pad) from older shared links are ignored —
     // studio defaults now apply to every render.
-    if (touched) render();
+    if (touched) render(true);
   } catch {
+    restoring = false;
     // Ignore malformed deep links
   }
 }

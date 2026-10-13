@@ -22,10 +22,13 @@ export function diffLines(aLines, bLines, opts = {}) {
     if (opts.ignoreCase) k = k.toLowerCase();
     return k;
   };
-  const a = Array.isArray(aLines) ? aLines : [];
-  const b = Array.isArray(bLines) ? bLines : [];
-  const n = Math.min(a.length, DIFF_MAX_LINES);
-  const m = Math.min(b.length, DIFF_MAX_LINES);
+  // Slice before mapping so giant pastes never build full key arrays.
+  const a = (Array.isArray(aLines) ? aLines : []).slice(0, DIFF_MAX_LINES);
+  const b = (Array.isArray(bLines) ? bLines : []).slice(0, DIFF_MAX_LINES);
+  const truncated = (Array.isArray(aLines) ? aLines.length : 0) > a.length ||
+    (Array.isArray(bLines) ? bLines.length : 0) > b.length;
+  const n = a.length;
+  const m = b.length;
   const ka = a.map(key);
   const kb = b.map(key);
   // (n+1)*(m+1) Uint32 table; caps keep it ≤ ~4 MB
@@ -56,7 +59,7 @@ export function diffLines(aLines, bLines, opts = {}) {
   }
   while (i < n) ops.push({ type: 'del', text: a[i++] });
   while (j < m) ops.push({ type: 'add', text: b[j++] });
-  return { ops, truncated: a.length > n || b.length > m };
+  return { ops, truncated };
 }
 
 export function splitLines(s) {
@@ -69,12 +72,22 @@ export function splitLines(s) {
 
 export const WORD_DIFF_MAX_TOKENS = 200;
 
+// Unicode-aware word splitter (letters/numbers/marks incl. Persian, Arabic, CJK)
+// with a legacy fallback for engines without Unicode property escapes.
+function splitWords(s) {
+  const str = String(s);
+  try {
+    return str.match(/[\p{L}\p{N}\p{M}_]+|[^\p{L}\p{N}\p{M}\s]+|\s+/gu) || [];
+  } catch {
+    return str.match(/\w+|[^\w\s]+|\s+/g) || [];
+  }
+}
+
 // Pure word diff (testable): tokenizes two lines and marks changed token
 // indexes on each side. Returns null when inputs are too big to bother.
 export function wordDiff(a, b) {
-  const tok = (s) => String(s).match(/\w+|[^\w\s]+|\s+/g) || [];
-  const ta = tok(a);
-  const tb = tok(b);
+  const ta = splitWords(a);
+  const tb = splitWords(b);
   if (ta.length > WORD_DIFF_MAX_TOKENS || tb.length > WORD_DIFF_MAX_TOKENS) return null;
   const w = tb.length + 1;
   const dp = new Uint32Array((ta.length + 1) * w);
@@ -126,6 +139,7 @@ export function initDiffTool() {
 
   // skipFocus=true on deep-link auto-run so page load never steals focus
   function runDiff(skipFocus = false) {
+    if (!diffStatus || !diffOutput) return;
     clearChildren(diffStatus);
     const aText = diffA ? diffA.value : '';
     const bText = diffB ? diffB.value : '';
@@ -158,6 +172,11 @@ export function initDiffTool() {
       const addPair = new Map();
       {
         let k = 0;
+        // Cap word-level highlighting: each wordDiff is up to ~40k DP cells,
+        // so 1000 paired lines would be ~40M ops synchronously (incl. deep-link
+        // auto-runs). Beyond the cap, lines still render as plain add/del.
+        const WORD_PAIR_BUDGET = 200;
+        let wordPairs = 0;
         while (k < ops.length) {
           if (ops[k].type !== 'del') { k++; continue; }
           let d = 0;
@@ -166,11 +185,13 @@ export function initDiffTool() {
           for (let q = k + d; q < ops.length && ops[q].type === 'add'; q++) adds.push(q);
           const pairs = Math.min(d, adds.length);
           for (let p = 0; p < pairs; p++) {
+            if (wordPairs >= WORD_PAIR_BUDGET) break;
             const di = k + p;
             const ai = adds[p];
             if (!ops[di].text || !ops[ai].text) continue;
             const wd = wordDiff(ops[di].text, ops[ai].text);
             if (!wd) continue;
+            wordPairs++;
             delPair.set(di, { changed: wd.changedA, tokens: wd.tokensA });
             addPair.set(ai, { changed: wd.changedB, tokens: wd.tokensB });
           }
@@ -189,7 +210,11 @@ export function initDiffTool() {
         gutter.className = 'diff-gutter';
         gutter.setAttribute('aria-hidden', 'true');
         gutter.setAttribute('data-export', 'skip');
-        gutter.textContent = op.type === 'add' ? String(newLine + 1) : String(oldLine + 1);
+        // Context lines exist in both files: show old:new once they diverge
+        // (e.g. after an insertion above), otherwise a single number.
+        if (op.type === 'add') gutter.textContent = String(newLine + 1);
+        else if (op.type === 'del') gutter.textContent = String(oldLine + 1);
+        else gutter.textContent = (oldLine === newLine) ? String(oldLine + 1) : `${oldLine + 1}:${newLine + 1}`;
         const sign = document.createElement('span');
         sign.className = 'diff-sign';
         sign.setAttribute('aria-hidden', 'true');
@@ -311,7 +336,12 @@ export function initDiffTool() {
       if (b && b.length <= 2000) params.b = b;
       if (diffIgnoreCase && diffIgnoreCase.checked) params.ic = '1';
       if (diffIgnoreWs && diffIgnoreWs.checked) params.iw = '1';
-      if (!params.a && !params.b) { toast('Texts too long to share via URL'); return; }
+      if (!params.a && !params.b) {
+        // Clear any previous hash so Copy Link never shares stale text.
+        clearHashParams();
+        toast('Texts too long to share via URL');
+        return;
+      }
       writeHashParams(params);
       await copyShareLink();
     });
@@ -322,12 +352,10 @@ export function initDiffTool() {
     const hp = readHashParams();
     let touched = false;
     if (typeof hp.a === 'string' && hp.a) {
-      diffA.value = hp.a.slice(0, DIFF_MAX_CHARS);
-      touched = true;
+      if (diffA) { diffA.value = hp.a.slice(0, DIFF_MAX_CHARS); touched = true; }
     }
     if (typeof hp.b === 'string' && hp.b) {
-      diffB.value = hp.b.slice(0, DIFF_MAX_CHARS);
-      touched = true;
+      if (diffB) { diffB.value = hp.b.slice(0, DIFF_MAX_CHARS); touched = true; }
     }
     if (hp.ic === '1' && diffIgnoreCase) {
       diffIgnoreCase.checked = true;
@@ -341,7 +369,7 @@ export function initDiffTool() {
   } catch {
     // Ignore malformed deep links
   }
-  if (!diffA.value && !diffB.value) {
+  if (diffA && diffB && diffOutput && !diffA.value && !diffB.value) {
     clearChildren(diffOutput);
     const hint = document.createElement('div');
     hint.className = 'field-hint padded-hint';

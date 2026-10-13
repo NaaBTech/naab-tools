@@ -3,8 +3,8 @@
  * Pure codecs live at module scope (exported for reuse); DOM wiring stays inside init.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, truncateSafe, stripBom } from '../core/utils.js';
+import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export function encHtmlUnescape(s) {
   const namedEntities = {
@@ -153,9 +153,23 @@ export function detectFormat(raw) {
   if (/&(#\d{1,7}|#x[\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/.test(s)) return { format: 'html', label: 'HTML entities' };
   const nospace = s.replace(/\s+/g, '');
   if (nospace.length >= 16 && /^[01]+$/.test(nospace) && nospace.length % 8 === 0) return { format: 'bin', label: 'Binary' };
-  if (nospace.length >= 8 && /^[0-9a-fA-F]+$/.test(nospace) && nospace.length % 2 === 0) return { format: 'hex', label: 'Hexadecimal' };
+  // Hex hint needs at least one a–f letter: all-digit strings (timestamps,
+  // decimals) are ambiguous and must not suggest Hex.
+  if (nospace.length >= 8 && /^[0-9a-fA-F]+$/.test(nospace) && nospace.length % 2 === 0 && /[a-fA-F]/.test(nospace)) return { format: 'hex', label: 'Hexadecimal' };
+  // Base64URL (- and _ instead of + and /, usually unpadded) — e.g. JWT segments.
+  if (nospace.length >= 12 && /^[A-Za-z0-9\-_]*={0,2}$/.test(nospace) && /[-_]/.test(nospace) &&
+      nospace.length % 4 !== 1 && !/\s/.test(s)) {
+    return { format: 'b64url', label: 'Base64URL' };
+  }
   if (nospace.length >= 12 && /^[A-Za-z0-9+/]*={0,2}$/.test(nospace) && nospace.length % 4 === 0 &&
       (/[+/=]/.test(nospace) || (/\d/.test(nospace) && nospace.length >= 20))) {
+    return { format: 'b64', label: 'Base64' };
+  }
+  // Unpadded standard Base64 (padding stripped): single spaceless token,
+  // mixed-case, valid unpadded length (%4 of 2 or 3). Suggestion only —
+  // spaced-out prose is skipped so ordinary sentences never hint.
+  if (nospace.length >= 12 && !/\s/.test(s) && /^[A-Za-z0-9+/]+$/.test(nospace) && nospace.length % 4 !== 1 &&
+      /[A-Z]/.test(nospace) && /[a-z]/.test(nospace)) {
     return { format: 'b64', label: 'Base64' };
   }
   return null;
@@ -192,12 +206,14 @@ export function initEncoderTool() {
   };
 
   function runEnc(op) {
-    const input = encInput.value;
-    if (!input) {
+    const rawInput = encInput.value;
+    if (!rawInput) {
       encOutput.textContent = 'Enter text above, then click Encode or Decode.';
       encOutput.classList.add('empty');
       return;
     }
+    // Strip BOM pasted from files on decode paths (encode preserves it).
+    const input = op.endsWith('dec') ? stripBom(rawInput) : rawInput;
     // Guard live-mode against multi-MB pastes freezing the UI.
     // Measure UTF-8 bytes, not UTF-16 chars (emoji is ~4x larger in bytes).
     const byteLen = new TextEncoder().encode(input).length;
@@ -223,11 +239,15 @@ export function initEncoderTool() {
     return fmt + dir;
   }
 
-  // Sync shareable state to the URL (skipped for huge inputs to avoid mega-URLs)
+  // Sync shareable state to the URL (skipped for huge inputs to avoid mega-URLs).
+  // Oversize input clears any previous hash so Copy Link never shares stale state.
   function syncEncHash() {
     const v = encInput.value;
-    if (!v || v.length > 2000) return;
-    writeHashParams({ input: v, format: encFormatSel.value, dir: encLastDir });
+    if (!v || v.length > 2000) { clearHashParams(); return false; }
+    const fmt = encFormatSel ? encFormatSel.value : '';
+    if (!ENC_FORMATS.includes(fmt)) { clearHashParams(); return false; }
+    writeHashParams({ input: v, format: fmt, dir: encLastDir });
+    return true;
   }
 
   // skipFocus=true on deep-link auto-run so page load never steals focus
@@ -324,7 +344,7 @@ export function initEncoderTool() {
   if ($('encLink')) {
     $('encLink').addEventListener('click', async () => {
       if (!encInput.value.trim()) { toast('Nothing to share yet'); return; }
-      syncEncHash();
+      if (!syncEncHash()) { toast('Input too long or format invalid — cannot share via URL'); return; }
       await copyShareLink();
     });
   }
@@ -337,7 +357,7 @@ export function initEncoderTool() {
         encFormatSel.value = hp.format;
         encFormatSel.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      if (hp.input) encInput.value = String(hp.input).slice(0, 2000);
+      if (hp.input) encInput.value = truncateSafe(String(hp.input), 2000);
       if (hp.dir === 'dec' || hp.dir === 'enc') encLastDir = hp.dir;
       if (encInput.value) runExplicit(encLastDir, true);
     }

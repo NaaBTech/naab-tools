@@ -23,7 +23,8 @@ function loadPinned() {
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
     const known = new Set(toolMeta.map((t) => t.tab));
-    return arr.filter((t) => typeof t === 'string' && known.has(t));
+    // Dedupe + drop unknown tabs so crafted storage can never bloat the list.
+    return [...new Set(arr.filter((t) => typeof t === 'string' && known.has(t.toLowerCase())))].map((t) => t.toLowerCase());
   } catch {
     return [];
   }
@@ -55,19 +56,20 @@ export function initPins() {
   // One overlay pin per sidebar tool row (home excluded)
   nav.querySelectorAll('.cat-menu li').forEach((li) => {
     const a = li.querySelector('a[data-tab]');
-    if (!a || !a.dataset.tab || a.dataset.tab === 'home') return;
-    if (!byTab.has(a.dataset.tab) || li.querySelector('button.pin-btn')) return;
-    const meta = byTab.get(a.dataset.tab);
+    if (!a || !a.dataset.tab) return;
+    const tab = String(a.dataset.tab).toLowerCase();
+    if (tab === 'home') return;
+    if (!byTab.has(tab) || li.querySelector('button.pin-btn')) return;
+    const meta = byTab.get(tab);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'pin-btn';
-    paint(b, pinned.includes(a.dataset.tab), meta.name);
+    paint(b, pinned.includes(tab), meta.name);
     b.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const tab = a.dataset.tab;
       const on = !pinned.includes(tab);
-      pinned = on ? [...pinned, tab] : pinned.filter((t) => t !== tab);
+      pinned = on ? [...new Set([...pinned, tab])] : pinned.filter((t) => t !== tab);
       savePinned(pinned);
       paint(b, on, meta.name);
       toast(on ? `Pinned ${meta.name}` : `Unpinned ${meta.name}`);

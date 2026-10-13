@@ -23,6 +23,14 @@ export function storageSet(key, value) {
   }
 }
 
+export function storageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage disabled in iframe/sandbox
+  }
+}
+
 // Get root path relative to current page location.
 // Falls back to a location-derived value so search links never resolve to
 // nested duplicates (e.g. /hash/hash/) when data-root is missing.
@@ -31,7 +39,10 @@ export function getRootPath() {
          (document.documentElement && document.documentElement.dataset.root);
   if (typeof attr === 'string' && attr) return attr.endsWith('/') ? attr : attr + '/';
   try {
-    const segs = (window.location.pathname || '/').split('/').filter(Boolean);
+    let path = String(window.location.pathname || '/').replace(/\/index\.html?$/i, '');
+    const segs = path.split('/').filter(Boolean);
+    // Drop a trailing filename (e.g. /encoder.html) — only dirs count.
+    if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
     if (segs.length === 0) return './';
     return '../'.repeat(segs.length);
   } catch {
@@ -216,6 +227,9 @@ export function b64decode(str) {
   if (typeof str !== 'string') throw new Error('Invalid Base64 format or malformed padding');
   const clean = str.replace(/\s+/g, '');
   if (!clean) return '';
+  // Reject over-padding (e.g. YWI====): canonical Base64 ends with at most 2 '='.
+  const tailPad = (clean.match(/=+$/) || [''])[0].length;
+  if (tailPad > 2) throw new Error('Invalid Base64 format or malformed padding');
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format or malformed padding');
   // Normalize missing padding (accept "YWI" like Base64URL does) but reject
   // length % 4 === 1 which can never be valid Base64.
@@ -250,7 +264,10 @@ export function b64urlEncode(str) {
 
 export function b64urlDecode(str) {
   if (typeof str !== 'string') throw new Error('Invalid Base64URL');
-  let s = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+  // Strip all whitespace FIRST: padding math on the unstripped length can
+  // over-pad (e.g. 21 chars incl. a space pads to 24), which b64decode's
+  // strict = {0,2} tail check then rejects. Whitespace is never valid content.
+  let s = str.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
   while (s.length % 4) s += '=';
   return b64decode(s);
 }
@@ -258,7 +275,11 @@ export function b64urlDecode(str) {
 export function b64urlToBytes(str) {
   if (typeof str !== 'string') throw new Error('Invalid Base64URL');
   try {
-    let s = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+    // Strip all whitespace like the decode path does — pasted tokens often
+    // carry newlines, and whitespace is never valid Base64URL content.
+    let s = str.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    const noPadLen = s.replace(/=+$/, '').length;
+    if (noPadLen % 4 === 1) throw new Error('Invalid Base64URL');
     while (s.length % 4) s += '=';
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('Invalid Base64URL');
     // atob throws on length % 4 === 1 — surface as a clean error instead of uncaught SyntaxError
@@ -284,6 +305,25 @@ export function focusResult(el) {
   } catch {
     // Focus is best-effort
   }
+}
+
+// Surrogate-safe truncation: String.slice can split an emoji surrogate pair
+// (lone 0xD800 -> U+FFFD on encode). Back off one unit when cut lands inside.
+export function truncateSafe(s, n) {
+  const str = String(s == null ? '' : s);
+  if (str.length <= n) return str;
+  let cut = n;
+  const prev = str.charCodeAt(cut - 1);
+  const next = str.charCodeAt(cut);
+  if (prev >= 0xD800 && prev <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) cut -= 1;
+  return str.slice(0, cut);
+}
+
+// Strip a leading BOM pasted from files (encoder preserves it on encode but
+// must not reject it on decode; JSON already strips it separately).
+export function stripBom(s) {
+  const str = String(s == null ? '' : s);
+  return str.charCodeAt(0) === 0xFEFF ? str.slice(1) : str;
 }
 
 export * from './validators.js';

@@ -22,6 +22,14 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 errors: list[str] = []
 
+# Windows consoles default to cp1252, where validator messages containing
+# non-Latin glyphs (e.g. the arrow under test) would crash print() with
+# UnicodeEncodeError and hide the real failure. Never lose a failure to encoding.
+try:
+    sys.stdout.reconfigure(errors="replace")
+except Exception:
+    pass
+
 def fail(msg: str) -> None:
     errors.append(msg)
     print(f"FAIL: {msg}")
@@ -29,7 +37,7 @@ def fail(msg: str) -> None:
 def ok(msg: str) -> None:
     print(f"ok: {msg}")
 
-HTML_FILES = sorted(ROOT.glob("**/index.html")) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
+HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if "naab-tools-check" not in p.parts) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
 print(f"Checking {len(HTML_FILES)} HTML files...")
 
 for f in HTML_FILES:
@@ -95,6 +103,11 @@ for f in HTML_FILES:
     h1s = re.findall(r"<h1[^>]*>", t)
     if len(h1s) != 1:
         fail(f"{rel}: expected exactly 1 <h1>, found {len(h1s)}")
+    # Heading order: no h2 before the h1 (sidebar labels must be p/div, not headings)
+    h1pos = t.find("<h1")
+    h2pos = t.find("<h2")
+    if h1pos >= 0 and h2pos >= 0 and h2pos < h1pos:
+        fail(f"{rel}: <h2> appears before <h1> (sidebar labels should not be headings)")
     # A11y baseline: skip-link, live region, main landmark
     for needle, label in [("skip-link", "skip-link"), ("aria-live", "aria-live region"), ('id="main-content"', "main#main-content")]:
         if needle not in t:
@@ -221,6 +234,9 @@ for tab in _tabs:
         fail(f"search.js tab has no page: {tab}/")
 if len(_tabs) != len(set(_tabs)):
     fail("search.js has duplicate tabs")
+# Search must match URL slugs too (revshell/pwgen/ipdns/ts have no contiguous name match)
+if "t.tab" not in _search_js and "tab}" not in _search_js:
+    fail("search.js haystack excludes tab slug (revshell/pwgen/ipdns/ts unsearchable)")
 ok(f"search index routes ({len(_tabs)} tools)")
 
 # Each tool page must highlight its own category (catches copy-paste drift)
@@ -256,6 +272,16 @@ _app_js = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
 for mod in re.findall(r"from '(\./core/[^']+)'", _app_js):
     if not (ROOT / "js" / mod[2:]).exists():
         fail(f"app.js imports missing module: {mod}")
+# Lazy tool routes (dynamic import paths) must resolve to real files
+for _route in re.findall(r"\['[^']+',\s*'(\./tools/[^']+)'", _app_js):
+    if not (ROOT / "js" / _route[2:]).exists():
+        fail(f"app.js TOOL_ROUTES missing file: {_route}")
+# Hash Web Worker referenced via import.meta.url must exist
+if not (ROOT / "js" / "workers" / "hash-worker.js").exists():
+    fail("js/workers/hash-worker.js missing (referenced by hash.js)")
+# PWA Service Worker must exist (registered by pwa.js)
+if not (ROOT / "sw.js").exists():
+    fail("sw.js missing (registered by js/core/pwa.js)")
 ok("app.js core imports resolve")
 
 # Manifest + icons
@@ -265,11 +291,33 @@ try:
     for ic in md.get("icons", []):
         if not (ROOT / "assets" / ic["src"]).exists():
             fail(f"manifest icon missing: {ic['src']}")
+    for sc in md.get("shortcuts", []):
+        if "icons" not in sc or not sc["icons"]:
+            fail(f"manifest shortcut missing icons: {sc.get('name', sc.get('url'))}")
+        for sic in sc.get("icons", []):
+            if not (ROOT / "assets" / sic["src"]).exists():
+                fail(f"manifest shortcut icon missing: {sic['src']}")
+        url = sc.get("url", "")
+        if url.startswith("/"):
+            fp = ROOT / url.lstrip("/") / "index.html" if url != "/" else ROOT / "index.html"
+            if not fp.exists():
+                fail(f"manifest shortcut has no page: {url}")
     ok("manifest + icons")
 except Exception as e:
     fail(f"manifest invalid: {e}")
 if not (ROOT / "assets" / "og-image.png").exists():
     fail("assets/og-image.png missing")
+# SW precache entries must resolve to real files (catches stale APP_SHELL drift)
+try:
+    _sw = (ROOT / "sw.js").read_text(encoding="utf-8")
+    for _u in re.findall(r"'(\./[^']+/?)'", _sw):
+        if _u.endswith("/"):
+            if not (ROOT / _u[2:].rstrip("/") / "index.html").exists():
+                fail(f"sw.js precache dir has no page: {_u}")
+        elif not (ROOT / _u[2:]).exists():
+            fail(f"sw.js precache file missing: {_u}")
+except Exception as e:
+    fail(f"sw.js precache check failed: {e}")
 
 # Sitemap
 try:
@@ -299,7 +347,7 @@ if "Sitemap: https://naabtools.ir/sitemap.xml" not in rob:
 
 # JS hygiene
 bad = 0
-for jf in sorted((ROOT / "js").rglob("*.js")):
+for jf in sorted(list((ROOT / "js").rglob("*.js")) + ([ROOT / "sw.js"] if (ROOT / "sw.js").exists() else [])):
     t = jf.read_text(encoding="utf-8")
     rel = jf.relative_to(ROOT).as_posix()
     for pat, label in [(r"console\.log", "console.log"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),

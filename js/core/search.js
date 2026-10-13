@@ -1,6 +1,6 @@
 /**
  * NaaB Tools — Core Search Module
- * Provides Ctrl+K / ⌘K quick switcher combobox, filtering, and keyboard navigation.
+ * Provides Ctrl+K / Cmd+K quick switcher combobox, filtering, and keyboard navigation.
  */
 
 import { $, escapeHtml, getRootPath } from './utils.js';
@@ -36,12 +36,13 @@ export function initSearch() {
   let searchMatches = [];
 
   function renderSearchResults(q) {
-    const norm = (q || '').toLowerCase().trim();
-    searchMatches = norm ? toolMeta.filter(t =>
-      t.name.toLowerCase().includes(norm) ||
-      t.cat.toLowerCase().includes(norm) ||
-      t.keywords.includes(norm)
-    ) : toolMeta;
+    const tokens = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    searchMatches = tokens.length ? toolMeta.filter(t => {
+      // Include tab (URL slug) so queries like revshell/pwgen/ipdns/ts find tools
+      // whose display names contain spaces or slashes (Reverse Shell, IP / DNS…).
+      const hay = `${t.tab} ${t.name} ${t.cat} ${t.keywords}`.toLowerCase();
+      return tokens.every(tok => hay.includes(tok));
+    }) : toolMeta;
     searchSelected = -1;
     searchInput.setAttribute('aria-expanded', 'true');
 
@@ -56,6 +57,12 @@ export function initSearch() {
     searchMatches.forEach(t => {
       (groups[t.cat] = groups[t.cat] || []).push(t);
     });
+    // Flatten back in display order: results render grouped by category, so
+    // the flat filter order and the on-screen order can differ (e.g. the 2nd
+    // match renders 5th). Keyboard selection, aria-activedescendant and Enter
+    // all index by position — they must share the display order, otherwise
+    // Enter opens a different tool than the highlighted one.
+    searchMatches = Object.keys(groups).flatMap(cat => groups[cat]);
 
     let html = '', idx = 0;
     Object.keys(groups).forEach(cat => {

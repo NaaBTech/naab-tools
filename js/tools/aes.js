@@ -13,7 +13,7 @@ import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner,
 export const AES_V1_MAGIC = 'NAL1';
 export const AES_DEFAULT_ITERATIONS = 600000;
 export const AES_MIN_ITERATIONS = 50000; // decrypt-compat floor (legacy payloads); new encrypts always use DEFAULT (600k, OWASP)
-export const AES_MAX_ITERATIONS = 2000000;
+export const AES_MAX_ITERATIONS = 1000000;
 export const AES_SALT_LEN = 16;
 export const AES_IV_LEN = 12;
 export const AES_TAG_LEN = 16;
@@ -33,7 +33,7 @@ export async function deriveAesKey(passphrase, salt, iterations = AES_DEFAULT_IT
     throw new Error('Passphrase required');
   }
   if (!Number.isInteger(iterations) || iterations < AES_MIN_ITERATIONS || iterations > AES_MAX_ITERATIONS) {
-    throw new Error('PBKDF2 iteration count out of range');
+    throw new Error('PBKDF2 iterations must be 50,000–1,000,000.');
   }
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
@@ -54,7 +54,7 @@ export function buildV1Payload(salt, iv, ct, iterations = AES_DEFAULT_ITERATIONS
   if (s.length !== AES_SALT_LEN) throw new Error('Salt must be 16 bytes');
   if (v.length !== AES_IV_LEN) throw new Error('IV must be 12 bytes');
   if (!Number.isInteger(iterations) || iterations < AES_MIN_ITERATIONS || iterations > AES_MAX_ITERATIONS) {
-    throw new Error('PBKDF2 iteration count out of range');
+    throw new Error('PBKDF2 iterations must be 50,000–1,000,000.');
   }
   const header = new Uint8Array(8);
   for (let i = 0; i < 4; i++) header[i] = AES_V1_MAGIC.charCodeAt(i);
@@ -142,7 +142,7 @@ export function initAesTool() {
     const pairs = [
       ['Format', formatLabel, false],
       ['Salt (16 B, Base64)', bufToB64(saltBytes), true],
-      ['IV / Nonce (12 B, Base64)', bufToB64(ivBytes), true]
+      ['IV (12 B, Base64)', bufToB64(ivBytes), true]
     ];
     for (const [label, val, copyable] of pairs) {
       const row = document.createElement('div');
@@ -182,10 +182,10 @@ export function initAesTool() {
     const status = $('aesStatus');
     // Defensive: IDs are verified in HTML, but never crash on a missing node
     if (!modeEl || !passEl || !inputEl || !out || !status) {
-      toast('Tool failed to initialize — please reload the page');
+      toast('Tool failed to initialize — please reload the page.');
       return;
     }
-    const mode = modeEl.value;
+    const mode = modeEl.value === 'encrypt' ? 'encrypt' : 'decrypt';
     const pass = passEl.value;
     const input = inputEl.value;
 
@@ -198,10 +198,10 @@ export function initAesTool() {
     }
     if (pass.length < 8 && mode === 'encrypt') {
       status.appendChild(makeBadge('warn', 'Weak passphrase'));
-      status.appendChild(document.createTextNode(' Passphrase is shorter than 8 characters — use a longer, high-entropy passphrase for real protection. Continuing anyway…'));
+      status.appendChild(document.createTextNode(' Passphrase is shorter than 8 characters — use a longer, high-entropy passphrase for real protection.'));
     }
     if (!input) {
-      status.appendChild(makeBadge('warn', 'Input required'));
+      status.appendChild(makeBadge('err', 'Input required'));
       status.appendChild(document.createTextNode(
         mode === 'encrypt'
           ? ' Enter text to encrypt above, then click Execute Operation.'
@@ -214,7 +214,7 @@ export function initAesTool() {
     const inputBytesLen = new TextEncoder().encode(input).length;
     if (inputBytesLen > 1024 * 1024) {
       status.appendChild(makeBadge('err', 'Input too large'));
-      status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again. Controls below stay enabled so you can edit and retry.'));
+      status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again.'));
       return;
     }
     if (pass.length > 1024) {
@@ -245,22 +245,22 @@ export function initAesTool() {
         out.textContent = bufToB64(combined);
         clearChildren(status);
         status.appendChild(makeBadge('ok', 'Encrypted · AES-256-GCM · v1'));
-        status.appendChild(document.createTextNode(' Versioned payload (salt + IV + iteration count embedded) shown below.'));
+        status.appendChild(document.createTextNode(' Encrypted with AES-256-GCM. Salt and IV shown below.'));
         renderAesMeta(salt, iv, `NAL1 · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         focusResult(out);
       } else {
         const parsed = parseAesPayload(b64ToBuf(input));
-        if (parsed.iterations > 1000000) {
+        if (parsed.iterations > AES_DEFAULT_ITERATIONS) {
           clearChildren(status);
           status.appendChild(makeBadge('warn', 'High iteration count'));
-          status.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may freeze the tab for several seconds…`));
+          status.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may take several seconds.`));
         }
         const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
         let pt;
         try {
           pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
         } catch (decryptErr) {
-          throw new Error('Decryption failed: Incorrect passphrase or corrupted ciphertext (authentication tag mismatch).');
+          throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
         }
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
         try {
@@ -269,8 +269,8 @@ export function initAesTool() {
           throw new Error('Decryption produced non-UTF-8 bytes — this tool only supports UTF-8 text payloads.');
         }
         clearChildren(status);
-        status.appendChild(makeBadge('ok', 'Decrypted successfully'));
-        status.appendChild(document.createTextNode(` Auth tag verified; format ${parsed.version} · PBKDF2 ${parsed.iterations.toLocaleString('en-US')}×.`));
+        status.appendChild(makeBadge('ok', 'Decrypted'));
+        status.appendChild(document.createTextNode(` Decrypted and verified · format ${parsed.version} · PBKDF2 ${parsed.iterations.toLocaleString('en-US')}×.`));
         renderAesMeta(parsed.salt, parsed.iv, parsed.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${parsed.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         focusResult(out);
       }
@@ -286,7 +286,7 @@ export function initAesTool() {
   });
 
   // Switching modes invalidates any previous output — clear it (keeping the
-  // input, so encrypt → switch → Run is still one smooth flow) so a stale
+  // input, so encrypt -> switch -> Run is still one smooth flow) so a stale
   // ciphertext can never be mistaken for, or copied as, the other mode's result
   if ($('aesMode')) {
     $('aesMode').addEventListener('change', () => {
@@ -300,20 +300,26 @@ export function initAesTool() {
 
   if ($('aesClear')) {
     $('aesClear').addEventListener('click', () => {
-      $('aesInput').value = '';
-      $('aesInput').dispatchEvent(new Event('input', { bubbles: true }));
-      $('aesOutput').textContent = 'Output will appear here.';
-      $('aesOutput').classList.add('empty');
-      clearChildren($('aesStatus'));
+      const inEl = $('aesInput');
+      const outEl = $('aesOutput');
+      if (!inEl || !outEl) return;
+      inEl.value = '';
+      inEl.dispatchEvent(new Event('input', { bubbles: true }));
+      outEl.textContent = 'Output will appear here.';
+      outEl.classList.add('empty');
+      const stEl = $('aesStatus');
+      if (stEl) clearChildren(stEl);
       clearAesMeta();
-      $('aesInput').focus();
+      inEl.focus();
     });
   }
 
   if ($('aesCopy')) {
     $('aesCopy').addEventListener('click', async () => {
-      const t = $('aesOutput').textContent;
-      if (!t || t === 'Output will appear here.' || $('aesOutput').classList.contains('empty')) {
+      const outEl = $('aesOutput');
+      if (!outEl) return;
+      const t = outEl.textContent;
+      if (!t || t === 'Output will appear here.' || outEl.classList.contains('empty')) {
         toast('Nothing to copy — encrypt or decrypt first');
         return;
       }
