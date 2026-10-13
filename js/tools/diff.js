@@ -342,6 +342,10 @@ export function initDiffTool() {
         toast('Texts too long to share via URL');
         return;
       }
+      // Diffs often hold configs/logs with secrets — warn before text lands in a URL.
+      if (/password|passwd|secret|api[_-]?key|bearer\s+[A-Za-z0-9\-._~+/=]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+/.test(a + '\n' + b)) {
+        toast('This looks like it contains secrets — share this link carefully');
+      }
       writeHashParams(params);
       await copyShareLink();
     });

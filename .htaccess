@@ -1,5 +1,9 @@
 # NaaB Tools — Apache / DirectAdmin Production Configuration
 # NOTE: this file assumes the site is served from the domain root (/).
+# NOTE: GitHub Pages (the production host) ignores this file entirely — there
+# is no Apache there. Production enforcement on Pages is the meta CSP in each
+# HTML file plus the synchronous frame-bust in js/core/init.js. Keep this file
+# accurate for Apache/DirectAdmin mirrors.
 # For a subfolder install (e.g. example.com/tools/):
 #   ErrorDocument /tools/404.html
 #   RewriteBase /tools/

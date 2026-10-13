@@ -277,6 +277,13 @@ export function initNavigation() {
     sidebar.classList.add('open');
     sidebarOverlay.classList.add('show');
     hamburger.setAttribute('aria-expanded', 'true');
+    // Announce the open drawer as a modal dialog (mobile only — on desktop
+    // the sidebar is a persistent landmark, so these are removed on close).
+    try {
+      sidebar.setAttribute('role', 'dialog');
+      sidebar.setAttribute('aria-modal', 'true');
+      sidebar.setAttribute('aria-label', 'Tools navigation');
+    } catch { /* best-effort */ }
     try { document.body.classList.add('drawer-open'); } catch { /* ignore */ }
     try { sidebar.removeAttribute('inert'); } catch { /* ignore */ }
     try {
@@ -300,6 +307,11 @@ export function initNavigation() {
     sidebar.classList.remove('open');
     sidebarOverlay.classList.remove('show');
     hamburger.setAttribute('aria-expanded', 'false');
+    try {
+      sidebar.removeAttribute('role');
+      sidebar.removeAttribute('aria-modal');
+      sidebar.removeAttribute('aria-label');
+    } catch { /* best-effort */ }
     try { document.body.classList.remove('drawer-open'); } catch { /* ignore */ }
     try {
       const prev = document.body.dataset.prevOverflow;

@@ -393,5 +393,30 @@ for needle in ["Content-Security-Policy", "frame-ancestors 'none'", "ErrorDocume
         pass
 ok(".htaccess headers") if all(n in ht for n in ["Content-Security-Policy", "frame-ancestors"]) else None
 
+# CSP-vs-fetch drift guard: ipdns is the only page allowed a widened
+# connect-src, so every https:// host its module fetches must be allow-listed
+# in both the page meta CSP and the .htaccess header CSP — otherwise CI stays
+# green while the tool breaks at runtime. (window.open navigations such as
+# dork.js -> google.com are not fetch() and need no connect-src entry.)
+try:
+    _ij = (ROOT / "js" / "tools" / "ipdns.js").read_text(encoding="utf-8")
+    _ij = re.sub(r"(?m)^\s*//.*$", "", _ij)  # drop full-line comments (e.g. the 1.1.1.1 note)
+    # Hosts only (no path/query); require a letter so IP literals can never match.
+    _fetch_hosts = {h for h in re.findall(r"https://([A-Za-z0-9.-]+)", _ij)
+                    if "." in h and re.search(r"[A-Za-z]", h)}
+    _ipdns_html = (ROOT / "ipdns" / "index.html").read_text(encoding="utf-8")
+    _pm = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', _ipdns_html)
+    _page_csp = _pm.group(1) if _pm else ""
+    if not _fetch_hosts:
+        fail("CSP-vs-fetch check found no hosts in js/tools/ipdns.js (regex drift?)")
+    for _h in sorted(_fetch_hosts):
+        if _h not in _page_csp:
+            fail(f"ipdns CSP drift: js/tools/ipdns.js fetches {_h} but ipdns/index.html connect-src lacks it")
+        if _h not in ht:
+            fail(f".htaccess CSP drift: js/tools/ipdns.js fetches {_h} but .htaccess CSP lacks it")
+    ok(f"ipdns CSP covers fetch hosts ({len(_fetch_hosts)})")
+except Exception as e:
+    fail(f"CSP-vs-fetch check failed: {e}")
+
 print(f"\n{len(errors)} error(s)")
 sys.exit(1 if errors else 0)

@@ -279,9 +279,14 @@ export function initIpdnsTool() {
       if (mySeq !== lookupSeq) return;
       setStatusBadge('err', 'Error', e.message + ' (IP services may be unreachable)');
     } finally {
-      lookupBtn.disabled = false;
-      if (myIp) myIp.disabled = false;
-      if (mySeq === lookupSeq && allowFocus) focusResult($('lookupResults'));
+      // Only the latest lookup may re-enable the buttons — a stale IP
+      // request must never enable them while a newer lookup is in flight
+      // (mirrors the guarded lookupDomain finally below).
+      if (mySeq === lookupSeq) {
+        lookupBtn.disabled = false;
+        if (myIp) myIp.disabled = false;
+        if (allowFocus) focusResult($('lookupResults'));
+      }
     }
   }
 

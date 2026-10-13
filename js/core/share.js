@@ -3,9 +3,9 @@
  * Web Share API with a privacy-safe fallback menu (copy link + social intents).
  *
  * Always shares the CLEAN canonical page URL (origin + pathname, hash stripped).
- * Some tools auto-sync non-sensitive settings into location.hash on every run,
- * and Copy Link writes state there explicitly — Share must never leak any of
- * that. Stateful links stay opt-in via each tool's own Copy Link button.
+ * No tool writes state to location.hash except through its explicit "Copy Link
+ * with Results/Settings" button — Share must never leak any of that. Stateful
+ * links stay opt-in via each tool's own Copy Link button.
  * All targets are user-initiated outbound navigations (no tracking,
  * no third-party scripts) — same model as the Dork "Search on Google" button.
  */

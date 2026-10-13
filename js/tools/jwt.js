@@ -161,6 +161,15 @@ export function initJwtTool() {
       jwtTimer = null;
     }
   }
+  // Full stop: clears the interval AND drops the retained update callback.
+  // Used when the countdown's DOM is discarded (new decode / Clear) so a
+  // later tab hidden->visible cycle cannot resurrect a zombie interval on a
+  // detached node. Background-tab pausing keeps using jwtClearTimer() so the
+  // live countdown can resume.
+  function jwtStopTimer() {
+    jwtClearTimer();
+    jwtCountdownUpdate = null;
+  }
   function jwtStartTimer(updateFn) {
     jwtClearTimer();
     jwtCountdownUpdate = typeof updateFn === 'function' ? updateFn : null;
@@ -238,7 +247,7 @@ export function initJwtTool() {
     sEl.textContent = '—';
     clearChildren(status);
     jwtResetMeta();
-    jwtClearTimer();
+    jwtStopTimer();
     parsedHeader = null;
 
     if (!token) {
@@ -572,7 +581,7 @@ export function initJwtTool() {
       if (sEl) sEl.textContent = '—';
       clearChildren($('jwtStatus'));
       jwtResetMeta();
-      jwtClearTimer();
+      jwtStopTimer();
       parsedHeader = null;
     });
   }

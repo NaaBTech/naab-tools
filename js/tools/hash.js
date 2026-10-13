@@ -358,9 +358,12 @@ export function initHashTool() {
   const hashFileInput = $('hashFileInput');
 
   // Heavy pure-JS digests (MD5 + SHA-3) run in a Web Worker so the tab stays
-  // responsive. The buffer is transferred (zero-copy). Resolves to hex strings.
+  // responsive. The buffer is transferred (zero-copy). Returns a
+  // { promise, cancel } handle so a long file hash can be aborted by the
+  // user (cancel terminates the worker and rejects with 'cancelled by user').
   function hashInWorker(buffer, timeoutMs = 120000) {
-    return new Promise((resolve, reject) => {
+    let cancelFn = null;
+    const promise = new Promise((resolve, reject) => {
       let worker = null;
       let settled = false;
       let timer = null;
@@ -380,6 +383,7 @@ export function initHashTool() {
         cleanup();
         fn(arg);
       };
+      cancelFn = () => done(reject, new Error('cancelled by user'));
       timer = setTimeout(() => done(reject, new Error('hash worker timed out — file may be too large')), timeoutMs);
       worker.onerror = (e) => { done(reject, new Error((e && e.message) || 'hash worker failed')); };
       worker.onmessage = (e) => {
@@ -394,6 +398,10 @@ export function initHashTool() {
         done(reject, err);
       }
     });
+    return {
+      promise,
+      cancel() { try { if (cancelFn) cancelFn(); } catch { /* ignore */ } }
+    };
   }
 
   async function hashFile(file) {
@@ -439,6 +447,19 @@ export function initHashTool() {
       // for the main-thread fallback instead of holding 2x memory upfront.
       const setBg = (id, t) => { const el = $(id); if (el) el.textContent = t; };
       const setDone = (id, t) => { const el = $(id); if (el) { el.textContent = t; el.classList.remove('muted'); } };
+      const resetRows = () => {
+        for (const id in hashIds) {
+          const el = $(id);
+          if (el) { el.textContent = '—'; el.classList.add('muted'); }
+        }
+      };
+      // Cancel button: visible only while the worker job is in flight.
+      const cancelBtn = $('hashCancel');
+      let workerHandle = null;
+      const hideCancel = () => {
+        workerHandle = null;
+        if (cancelBtn) { cancelBtn.classList.add('is-hidden'); cancelBtn.onclick = null; }
+      };
       try {
         setBg('h-md5', 'computing in background...');
         setBg('h-sha3_256', 'computing in background...');
@@ -447,11 +468,29 @@ export function initHashTool() {
         // but cap it so a hung worker can never block for hours.
         const mb = buf.byteLength / (1024 * 1024);
         const scaledTimeout = Math.min(600000, 120000 + mb * 15000);
-        const res = await hashInWorker(buf, scaledTimeout);
+        workerHandle = hashInWorker(buf, scaledTimeout);
+        if (cancelBtn) {
+          cancelBtn.classList.remove('is-hidden');
+          cancelBtn.onclick = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
+        }
+        let res;
+        try {
+          res = await workerHandle.promise;
+        } finally {
+          hideCancel();
+        }
         setDone('h-md5', res.md5);
         setDone('h-sha3_256', res.sha3_256);
         setDone('h-sha3_512', res.sha3_512);
-      } catch {
+      } catch (e) {
+        hideCancel();
+        if (e && /cancelled by user/i.test(e.message || '')) {
+          // User abort: reset rows and stop — never run the main-thread
+          // fallback after an explicit cancel (the outer finally clears busy).
+          resetRows();
+          toast('File hashing cancelled');
+          return;
+        }
         // Worker unavailable — fall back to the main thread. Pure-JS SHA-3
         // runs at a few MB/s, so it is skipped for large files to avoid
         // freezing the tab for tens of seconds. MD5 builds a full in-memory

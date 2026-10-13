@@ -31,6 +31,10 @@ export function initSearch() {
   const searchResults = $('searchResults');
   if (!searchInput || !searchResults) return;
 
+  // The listbox is rendered by JS on every page, so its accessible name is
+  // assigned here instead of duplicating it across all HTML files.
+  try { searchResults.setAttribute('aria-label', 'Tool suggestions'); } catch { /* best-effort */ }
+
   const rootPath = getRootPath();
   let searchSelected = -1;
   let searchMatches = [];
@@ -70,7 +74,10 @@ export function initSearch() {
       groups[cat].forEach(t => {
         const url = escapeHtml(rootPath + t.tab + '/');
         const tab = escapeHtml(t.tab);
-        html += `<a href="${url}" class="search-item" id="search-item-${idx}" role="option" aria-selected="false" data-tab="${tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></a>`;
+        // tabindex -1: with the aria-activedescendant pattern focus stays in
+        // the input and Arrow/Enter is the keyboard path — Tab must not walk
+        // every result. Links remain clickable and reachable in browse mode.
+        html += `<a href="${url}" class="search-item" id="search-item-${idx}" role="option" aria-selected="false" tabindex="-1" data-tab="${tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></a>`;
         idx++;
       });
     });
