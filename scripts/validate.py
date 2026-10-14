@@ -13,6 +13,7 @@ Checks (all offline, no network):
 Exit non-zero on any failure.
 """
 from __future__ import annotations
+import html as _html
 import json, os, re, sys
 from collections import Counter
 from datetime import date
@@ -94,11 +95,30 @@ for f in HTML_FILES:
         if "noopener" not in tag.group(0):
             fail(f"{rel}: target=_blank without rel=noopener")
     # JSON-LD
+    _ld_q: list[str] = []
+    _ld_a: list[str] = []
     for m2 in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', t, re.S):
         try:
-            json.loads(m2.group(1))
+            _d = json.loads(m2.group(1))
         except Exception as e:
             fail(f"{rel}: invalid JSON-LD: {e}")
+            continue
+        for _e in (_d.get("mainEntity", []) if isinstance(_d, dict) else []):
+            if isinstance(_e, dict) and _e.get("@type") == "Question":
+                _ld_q.append(" ".join(str(_e.get("name", "")).split()))
+                try:
+                    _ld_a.append(" ".join(str(_e["acceptedAnswer"]["text"]).split()))
+                except Exception:
+                    pass
+    # Visible FAQ must match its JSON-LD word-for-word (modulo markup and
+    # HTML entities): rich results that differ from the page are a lie.
+    _norm = lambda s: " ".join(_html.unescape(re.sub(r"<[^>]+>", "", s)).split())
+    for _q in re.findall(r"<summary>(.*?)</summary>", t, re.S):
+        if " ".join(_q.split()) not in _ld_q:
+            fail(f"{rel}: visible FAQ question missing in JSON-LD: {_q.strip()[:60]}")
+    for _a in re.findall(r"</summary>\s*<p>(.*?)</p>", t, re.S):
+        if _norm(_a) not in _ld_a:
+            fail(f"{rel}: visible FAQ answer differs from JSON-LD: {_norm(_a)[:60]}")
     # SEO: exactly one h1 per page
     h1s = re.findall(r"<h1[^>]*>", t)
     if len(h1s) != 1:
@@ -141,16 +161,18 @@ for f in HTML_FILES:
     for m in re.finditer(r"[←→▼▶›]|&(rarr|larr|uarr|darr|harr|rArr|lArr|rsaquo|lsaquo);", t):
         fail(f"{rel}: text glyph {m.group(0)!r} in markup — use an inline SVG icon")
     # Every select must expose an accessible name (explicit aria-label
-    # wins in enhanceSelect; otherwise the wrapping label's text is used)
+    # wins in enhanceSelect; otherwise the wrapping label's text is used).
+    # NOTE: name= is deliberately NOT accepted — it is a form-submission
+    # handle, not an accessible name.
     for sm in re.finditer(r"<select([^>]*)>", t):
         attrs = sm.group(1)
-        if 'aria-label=' in attrs or 'aria-labelledby=' in attrs or 'name=' in attrs:
+        if 'aria-label=' in attrs or 'aria-labelledby=' in attrs:
             continue
         start = t.rfind('<label', 0, sm.start())
         endlabel = t.find('</label>', sm.end())
         ok_wrap = False
         if start >= 0 and endlabel > sm.end():
-            ok_wrap = bool(re.search(r"<span>[^<]*[A-Za-z][^<]*</span>", t[start:endlabel]))
+            ok_wrap = bool(re.search(r"<span[^>]*>[^<]*[A-Za-z][^<]*</span>", t[start:endlabel]))
         if not ok_wrap:
             fail(f"{rel}: select without accessible name: <select{attrs}>")
     # Machine-text inputs must not get spellcheck noise (contactMessage is
@@ -169,8 +191,9 @@ for f in HTML_FILES:
     # Stateful-link buttons must carry a distinguishing label so users never
     # confuse them with the topbar Share (clean page URL): generators share
     # settings only, every other tool shares results.
-    for mm in re.finditer(r'<button[^>]*id="([a-zA-Z]*Link)"[^>]*>(.*?)</button>', t, re.S):
-        label = re.sub(r"\s+", " ", mm.group(2)).strip()
+    for mm in re.finditer(r'<button[^>]*id="([a-zA-Z-]*Link)"[^>]*>(.*?)</button>', t, re.S):
+        # Strip inner markup first: icon-bearing labels (<svg>) must not fail.
+        label = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", mm.group(2))).strip()
         if label == "Copy Link":
             fail(f"{rel}: #{mm.group(1)} uses the bare 'Copy Link' label — use 'Copy Link with Results/Settings'")
         elif label not in ("Copy Link with Results", "Copy Link with Settings"):
@@ -276,6 +299,36 @@ for mod in re.findall(r"from '(\./core/[^']+)'", _app_js):
 for _route in re.findall(r"\['[^']+',\s*'(\./tools/[^']+)'", _app_js):
     if not (ROOT / "js" / _route[2:]).exists():
         fail(f"app.js TOOL_ROUTES missing file: {_route}")
+# Lazy tool inits must actually be exported: a renamed export breaks one tool
+# at runtime while file-existence checks stay green.
+for _sentinel, _route, _fn in re.findall(r"\['([^']+)',\s*'(\./tools/[^']+)',\s*'([^']+)'", _app_js):
+    _fp = ROOT / "js" / _route[2:]
+    if _fp.exists():
+        _jt = re.sub(r"(?m)^\s*//.*$", "", _fp.read_text(encoding="utf-8"))
+        if not re.search(r"export\s+(?:async\s+)?function\s+" + re.escape(_fn) + r"\b", _jt) \
+           and not re.search(r"export\s+(?:const|let|var)\s+" + re.escape(_fn) + r"\b", _jt) \
+           and not re.search(r"export\s*\{[^}]*\b" + re.escape(_fn) + r"\b", _jt):
+            fail(f"{_route} does not export {_fn} (sentinel {_sentinel})")
+# writeHashParams call sites must not name sensitive keys: the runtime filter
+# would drop them, but naming one signals an intent bug worth failing on.
+_SENS_EXACT = {"pass", "passphrase", "password", "passwd", "pwd", "secret",
+               "key", "hmac", "token", "jwt", "cipher", "ciphertext",
+               "plaintext", "private", "privkey", "output", "result",
+               "message", "msg"}
+_SENS_RE = re.compile(r"(pass|passwd|pwd|secret|hmac|token|jwt|cipher|private|privkey|authtoken|authorization|api[_-]?key|eddsa|ecdsa|pem|jwk)", re.I)
+for _jf in sorted((ROOT / "js" / "tools").glob("*.js")):
+    _jt = _jf.read_text(encoding="utf-8")
+    _jt_nc = re.sub(r"(?m)^\s*//.*$", "", _jt)  # ignore full-line comments
+    for _wm in re.finditer(r"writeHashParams\(\{([^}]*)\}", _jt_nc):
+        for _kk in re.findall(r"(\w+)\s*:", _wm.group(1)):
+            if _kk.lower() in _SENS_EXACT or _SENS_RE.search(_kk):
+                fail(f"{_jf.name}: writeHashParams stores sensitive-looking key '{_kk}'")
+    # Dynamic (non-literal) calls can't be statically audited — surface them
+    # for human review instead of silently passing (runtime filter drops
+    # secrets, but a dynamic call is where a leak would hide).
+    for _wm in re.finditer(r"writeHashParams\((?!\s*\{)", _jt_nc):
+        print(f"note: {_jf.name}: dynamic writeHashParams call (manual review, line ~{_jt_nc[:_wm.start()].count(chr(10)) + 1})")
+ok("tool exports + share-link keys")
 # Hash Web Worker referenced via import.meta.url must exist
 if not (ROOT / "js" / "workers" / "hash-worker.js").exists():
     fail("js/workers/hash-worker.js missing (referenced by hash.js)")
@@ -320,11 +373,11 @@ except Exception as e:
     fail(f"sw.js precache check failed: {e}")
 
 # Sitemap
+_today = date.today()
 try:
     tree = ET.parse(ROOT / "sitemap.xml")
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     urls = [u.find("s:loc", ns).text for u in tree.getroot().findall("s:url", ns)]
-    today = date.today()
     for u in urls:
         path = u.replace("https://naabtools.ir/", "")
         fp = ROOT / "index.html" if path == "" else ROOT / path.rstrip("/") / "index.html"
@@ -333,7 +386,7 @@ try:
     for lm in tree.getroot().findall("s:url/s:lastmod", ns):
         try:
             d = date.fromisoformat(lm.text.strip())
-            if (today - d).days > 120:
+            if (_today - d).days > 120:
                 fail(f"sitemap lastmod stale: {lm.text} (>120 days)")
         except ValueError:
             fail(f"sitemap bad lastmod: {lm.text}")
@@ -345,15 +398,17 @@ rob = (ROOT / "robots.txt").read_text(encoding="utf-8")
 if "Sitemap: https://naabtools.ir/sitemap.xml" not in rob:
     fail("robots.txt missing sitemap pointer")
 
-# JS hygiene
+# JS hygiene (full-line // comments stripped: documenting the ban must not
+# fail the build; inline code still scanned)
 bad = 0
 for jf in sorted(list((ROOT / "js").rglob("*.js")) + ([ROOT / "sw.js"] if (ROOT / "sw.js").exists() else [])):
     t = jf.read_text(encoding="utf-8")
     rel = jf.relative_to(ROOT).as_posix()
+    t_nc = re.sub(r"(?m)^\s*//.*$", "", t)
     for pat, label in [(r"console\.log", "console.log"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
                        (r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function"),
                        (r"document\.write\s*\(", "document.write")]:
-        if re.search(pat, t):
+        if re.search(pat, t_nc):
             fail(f"{rel}: contains {label}")
             bad += 1
 if bad == 0:
@@ -369,7 +424,7 @@ else:
     if m:
         try:
             d = date.fromisoformat(m.group(1))
-            delta = (d - today).days
+            delta = (d - _today).days
             if delta < 0:
                 fail("security.txt Expires is in the past")
             elif delta > 366:
@@ -417,6 +472,49 @@ try:
     ok(f"ipdns CSP covers fetch hosts ({len(_fetch_hosts)})")
 except Exception as e:
     fail(f"CSP-vs-fetch check failed: {e}")
+
+# Only ipdns.js may perform network calls: every other tool page ships
+# connect-src 'self', so a new fetch()/XHR/WebSocket there would break at
+# runtime while CI stays green.
+for _jf in sorted((ROOT / "js").rglob("*.js")):
+    if _jf.name in ("ipdns.js",):
+        continue
+    _jt = _jf.read_text(encoding="utf-8")
+    _jt_nc = re.sub(r"(?m)^\s*//.*$", "", _jt)  # ignore full-line comments
+    for _pat, _label in [(r"(?<![\w$])fetch\s*\(", "fetch("),
+                         (r"(?<![\w$])XMLHttpRequest", "XMLHttpRequest"),
+                         (r"(?<![\w$])WebSocket\s*\(", "WebSocket("),
+                         (r"(?<![\w$])EventSource\s*\(", "EventSource(")]:
+        if re.search(_pat, _jt_nc):
+            fail(f"{_jf.relative_to(ROOT).as_posix()}: uses {_label} outside ipdns.js (needs CSP connect-src update)")
+ok("no off-origin calls outside ipdns.js")
+
+# Sitemap completeness: every routable directory must be listed (404 stays out).
+try:
+    tree = ET.parse(ROOT / "sitemap.xml")
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    _locs = {u.find("s:loc", ns).text for u in tree.getroot().findall("s:url", ns)}
+    _routed = {"https://naabtools.ir/"}
+    for _idx in ROOT.glob("*/index.html"):
+        _routed.add("https://naabtools.ir/" + _idx.parent.name + "/")
+    for _u in sorted(_routed - _locs):
+        fail(f"sitemap missing routable page: {_u}")
+    ok(f"sitemap covers all pages ({len(_routed)})")
+except Exception as e:
+    fail(f"sitemap completeness check failed: {e}")
+
+# Social image must be exactly the advertised 1200x630 (parsed IHDR, stdlib).
+try:
+    import struct as _struct
+    _og = ROOT / "assets" / "og-image.png"
+    _head = _og.read_bytes()[:33]
+    _wh = _struct.unpack(">II", _head[16:24]) if _head[:8] == b"\x89PNG\r\n\x1a\n" else (0, 0)
+    if _wh != (1200, 630):
+        fail(f"assets/og-image.png is {_wh[0]}x{_wh[1]}, want 1200x630")
+    else:
+        ok("og-image.png is 1200x630")
+except Exception as e:
+    fail(f"og-image check failed: {e}")
 
 print(f"\n{len(errors)} error(s)")
 sys.exit(1 if errors else 0)

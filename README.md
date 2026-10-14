@@ -7,7 +7,7 @@
 
 ## Key Highlights
 
-- **100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Search on Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
+- **100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Open in Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
 - **Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
 - **NIST-Compliant Cryptography**:
  - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
@@ -37,10 +37,10 @@
 | Tool | Route | Description |
 | :--- | :--- | :--- |
 | **Encoder / Decoder** | [`/encoder/`](./encoder/) | Base64, Base64URL, URL, Hex, HTML Entities, ROT13, Binary, Octal, and Decimal converters with UTF-8 support. |
-| **Hash Generator** | [`/hash/`](./hash/) | On-demand MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512 and HMAC computation, file hashing up to 100 MB (pure-JS MD5/SHA-3 run in a cancellable background Web Worker; main-thread fallback skips SHA-3 for files over 10 MB), and constant-time comparison. |
+| **Hash Generator** | [`/hash/`](./hash/) | On-demand MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512 and HMAC computation, file hashing up to 100 MB (pure-JS MD5/SHA-3 run in a cancellable background Web Worker; main-thread fallback skips SHA-3 for files over 10 MB and MD5 over 25 MB), and constant-time comparison. |
 | **AES Encrypt / Decrypt** | [`/aes/`](./aes/) | AES-256-GCM symmetric encryption with 16-byte salt, 12-byte IV, PBKDF2 (600k rounds), versioned v1 payloads with legacy-payload backward compatibility, weak-passphrase warning, and explicit wrong passphrase / corrupted ciphertext detection. |
 | **Reverse Shell Generator** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
-| **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Footholds, Passwords, Config leaks, SQL dumps, Admin panels, IoT/Webcams, CVEs) with live filter and Google Search launch. |
+| **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Directory Listings, Config Files, DB Backups, Login Panels, IoT/Cameras, Vulnerabilities…) with live filter and Google Search launch. |
 | **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and Quad9 for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
 | **Subnet / CIDR Calculator** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
@@ -178,6 +178,8 @@ python scripts/validate.py
 ```
 
 Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — CI fails on stale dates.
+Bump `SW_VERSION` in `sw.js` on any release that changes `css/`/`js` (a monthly
+scheduled CI run also guards staleness between pushes).
 
 ### Static Hosting
 
@@ -191,7 +193,7 @@ Tools write their shareable, non-sensitive state to the URL hash **only when you
 
 ## Security & Privacy Policy
 
-1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
+1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools — plus the offline Service-Worker cache and opt-in URL-hash share links, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
 2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `dns.quad9.net`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.

@@ -211,8 +211,11 @@ export function initAesTool() {
     }
     // Guard the tab against multi-MB pastes + 600k PBKDF2 freezing the UI.
     // Measure UTF-8 bytes (not UTF-16 chars): emoji input is ~4x larger in bytes.
+    // Encrypt measures the raw text; decrypt measures DECODED bytes below
+    // (Base64 inflates ~33%, so a raw-text cap would reject payloads this
+    // tool itself produced near the boundary).
     const inputBytesLen = new TextEncoder().encode(input).length;
-    if (inputBytesLen > 1024 * 1024) {
+    if (mode === 'encrypt' && inputBytesLen > 1024 * 1024) {
       status.appendChild(makeBadge('err', 'Input too large'));
       status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again.'));
       return;
@@ -249,11 +252,24 @@ export function initAesTool() {
         renderAesMeta(salt, iv, `NAL1 · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         focusResult(out);
       } else {
-        const parsed = parseAesPayload(b64ToBuf(input));
+        let rawBytes;
+        try {
+          rawBytes = b64ToBuf(input);
+        } catch {
+          throw new Error('Invalid Base64 ciphertext — check the pasted payload.');
+        }
+        if (rawBytes.length > 1024 * 1024) {
+          throw new Error('Decoded payload exceeds 1 MB — split it and try again.');
+        }
+        const parsed = parseAesPayload(rawBytes);
         if (parsed.iterations > AES_DEFAULT_ITERATIONS) {
           clearChildren(status);
           status.appendChild(makeBadge('warn', 'High iteration count'));
           status.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may take several seconds.`));
+        } else if (parsed.iterations < AES_DEFAULT_ITERATIONS) {
+          clearChildren(status);
+          status.appendChild(makeBadge('warn', 'Weak key derivation'));
+          status.appendChild(document.createTextNode(` Payload uses only ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 (below the ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}× default) — brute-force resistance is reduced.`));
         }
         const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
         let pt;
@@ -307,6 +323,10 @@ export function initAesTool() {
       inEl.dispatchEvent(new Event('input', { bubbles: true }));
       outEl.textContent = 'Output will appear here.';
       outEl.classList.add('empty');
+      // Clear is a privacy boundary too: never leave the passphrase behind
+      // for the next user of this tab (hash/jwt clear their secrets the same way).
+      const passEl = $('aesPass');
+      if (passEl) passEl.value = '';
       const stEl = $('aesStatus');
       if (stEl) clearChildren(stEl);
       clearAesMeta();

@@ -7,6 +7,85 @@
 import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
 import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
+// Pure (testable): true when a bare integer literal outside strings has 16+
+// significant digits. float64 JSON.parse rounds such values silently, so the
+// tool warns instead of displaying/coping corrupted digits. String contents
+// (hashes, UUIDs, phone numbers) are skipped — only real number tokens count.
+export function hasUnsafeIntegers(src) {
+  const s = String(src == null ? '' : src);
+  const n = s.length;
+  let i = 0;
+  let inStr = false;
+  let esc = false;
+  while (i < n) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; i++; continue; }
+    if ((c >= '0' && c <= '9') || c === '-') {
+      let j = i;
+      if (s[j] === '-') j++;
+      while (j < n && s[j] >= '0' && s[j] <= '9') j++;
+      // Fractions/exponents are visibly approximate anyway — only plain ints.
+      const next = s[j] || '';
+      if (next !== '.' && next !== 'e' && next !== 'E') {
+        const sig = s.slice(i, j).replace(/^-/, '').replace(/^0+/, '');
+        if (sig.length >= 16) return true;
+      }
+      i = j;
+      continue;
+    }
+    i++;
+  }
+  return false;
+}
+
+// Pure (testable): first duplicate object key, or null. JSON.parse applies
+// last-wins silently, so a formatter should surface it. String-aware scan
+// (escapes honored); differently-escaped spellings of one key may miss —
+// acceptable, the document is still valid JSON either way.
+export function findDuplicateKey(src) {
+  const s = String(src == null ? '' : src);
+  const n = s.length;
+  const stack = []; // parallel to open braces: Set of keys, or null for arrays
+  let i = 0;
+  let inStr = false;
+  let esc = false;
+  let strStart = 0;
+  while (i < n) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') {
+        inStr = false;
+        // A string is a key iff the next non-space char is ':'.
+        let j = i + 1;
+        while (j < n && (s[j] === ' ' || s[j] === '\t' || s[j] === '\n' || s[j] === '\r')) j++;
+        if (j < n && s[j] === ':' && stack.length && stack[stack.length - 1]) {
+          const key = s.slice(strStart, i);
+          const set = stack[stack.length - 1];
+          if (set.has(key)) return key.slice(0, 64);
+          set.add(key);
+        }
+      }
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; esc = false; strStart = i + 1; i++; continue; }
+    if (c === '{') stack.push(new Set());
+    else if (c === '[') stack.push(null);
+    else if (c === '}' || c === ']') stack.pop();
+    i++;
+  }
+  return null;
+}
+
 export function initJsonTool() {
   const jsonParseBtn = $('jsonParse');
   if (!jsonParseBtn) return;
@@ -365,6 +444,19 @@ export function initJsonTool() {
     jsonStatus.appendChild(makeBadge('ok', 'Valid JSON'));
     const count = Array.isArray(parsed) ? parsed.length : (parsed !== null && typeof parsed === 'object' ? Object.keys(parsed).length : 1);
     jsonStatus.appendChild(document.createTextNode(Array.isArray(parsed) ? ` (${count} items)` : (parsed !== null && typeof parsed === 'object' ? ` (${count} keys)` : ' (primitive value)')));
+    // float64 parses silently rounds integers with 16+ digits — flag the
+    // document instead of displaying/coping corrupted digits.
+    if (hasUnsafeIntegers(src)) {
+      jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
+      jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the display and copies.'));
+    }
+    // JSON.parse applies last-wins to duplicate keys without a word — a
+    // formatter pasting configs should say so.
+    const dupKey = findDuplicateKey(src);
+    if (dupKey !== null) {
+      jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
+      jsonStatus.appendChild(document.createTextNode(` Key "${dupKey}" appears more than once — the last value wins.`));
+    }
     // NOTE: no automatic URL sync — JSON often contains secrets (tokens, passwords).
     // Sharing is explicit via the Copy Link button.
     if (!skipFocus) focusResult(jsonFormatted);
@@ -377,6 +469,16 @@ export function initJsonTool() {
       const raw = jsonInput.value;
       if (!raw.trim()) {
         toast('Nothing to minify');
+        return;
+      }
+      // Same 5 MB budget as parseAndDisplay: minify builds the full object
+      // model plus a second rendered tree, so unbounded input would freeze
+      // the tab exactly like an oversized Format would.
+      if (raw.length > 5 * 1024 * 1024) {
+        clearChildren(jsonStatus);
+        jsonStatus.appendChild(makeBadge('err', 'Input too large'));
+        jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
+        toast('JSON too large (max 5,000,000 characters)');
         return;
       }
       try {
@@ -397,6 +499,15 @@ export function initJsonTool() {
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('ok', 'Minified'));
         jsonStatus.appendChild(document.createTextNode(` (${minified.length} chars)`));
+        if (hasUnsafeIntegers(src)) {
+          jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
+          jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output.'));
+        }
+        const dupKeyMin = findDuplicateKey(src);
+        if (dupKeyMin !== null) {
+          jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
+          jsonStatus.appendChild(document.createTextNode(` Key "${dupKeyMin}" appears more than once — the last value wins.`));
+        }
         // NOTE: no automatic URL sync — see parseAndDisplay above.
         focusResult(jsonFormatted);
         toast('JSON minified!');
@@ -425,9 +536,12 @@ export function initJsonTool() {
 
   if ($('jsonCopy')) {
     $('jsonCopy').addEventListener('click', async () => {
-      const txt = lastValidJsonText || (jsonOutput ? jsonOutput.textContent : '');
+      // lastValidJsonText is the single source of truth: after a failed
+      // parse it is '' while jsonOutput holds the "Invalid JSON:..." error
+      // text — copying that with a success toast would be a lie.
+      const txt = lastValidJsonText;
       if (!txt) {
-        toast('Nothing to copy — format JSON first');
+        toast('Nothing to copy — format valid JSON first');
         return;
       }
       toast(await copyText(txt) ? 'JSON copied!' : 'Copy failed');
@@ -444,7 +558,12 @@ export function initJsonTool() {
         toast('This looks like it contains secrets — share this link carefully');
       }
       if (raw.length <= 4000) writeHashParams({ json: raw });
-      else clearHashParams();
+      else {
+        // Never share stale text, and say so: copying a link whose hash
+        // silently omits the document (like diff/dork warn) is data loss.
+        clearHashParams();
+        toast('JSON too long to share via URL — link omits the document');
+      }
       await copyShareLink();
     });
   }
@@ -498,7 +617,7 @@ export function initJsonTool() {
   function loadJsonFile(file) {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      toast('File too large (max 5,000,000 characters)');
+      toast('File too large (max 5 MB)');
       return;
     }
     const reader = new FileReader();

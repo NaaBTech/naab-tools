@@ -16,37 +16,49 @@
       try { window.top.location = window.self.location; } catch (e) { /* cross-origin: cannot bust */ }
       try { document.documentElement.style.display = 'none'; } catch (e) { /* best-effort hiding */ }
     }
-  } catch (e) {}
+  } catch (e) {
+    // Fail closed: if even evaluating the framing check throws (locked-down
+    // WebView/sandbox), hiding is safer than rendering framed. Normal browsers
+    // never take this path — the comparison itself cannot throw there.
+    try { document.documentElement.style.display = 'none'; } catch (e2) {}
+  }
   try {
     document.documentElement.classList.add('js');
   } catch (e) {}
+  // Per-call safe storage: one throwing getItem (private mode / sandboxed
+  // iframe / cookies blocked) must not abort theme + banner pre-hydration.
+  function safeGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function safeSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+  function safeDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
   try {
-    var rawStored = localStorage.getItem('naab_theme') || localStorage.getItem('psak-theme');
+    var rawStored = safeGet('naab_theme') || safeGet('psak-theme');
     // Validate: only exact light/dark are honored; garbage falls back to OS
     // instead of flashing the wrong theme before theme.js corrects it.
     var storedTheme = (rawStored === 'light' || rawStored === 'dark') ? rawStored : null;
     var theme = storedTheme;
-    if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-      theme = 'light';
-    }
+    try {
+      if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        theme = 'light';
+      }
+    } catch (e) {}
     theme = (theme === 'light') ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.style.colorScheme = theme;
+    try {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.style.colorScheme = theme;
+    } catch (e) {}
     // Persist ONLY a valid legacy-key migration. Never store a fresh default here:
     // an absent 'naab_theme' must keep meaning "follow the OS" so theme.js
     // live system-preference detection keeps working for new visitors.
-    try {
-      var legacy = localStorage.getItem('psak-theme');
-      if (!localStorage.getItem('naab_theme') && (legacy === 'light' || legacy === 'dark')) {
-        localStorage.setItem('naab_theme', legacy);
-      }
-      // One-way migration: never keep both keys (theme.js does the same).
-      if (localStorage.getItem('naab_theme')) {
-        try { localStorage.removeItem('psak-theme'); } catch (e2) {}
-      }
-    } catch (e) {}
-    if (localStorage.getItem('naab_ethical_dismissed') || localStorage.getItem('psak-ethical-dismissed')) {
-      document.documentElement.classList.add('banner-dismissed');
+    var legacy = safeGet('psak-theme');
+    if (!safeGet('naab_theme') && (legacy === 'light' || legacy === 'dark')) {
+      safeSet('naab_theme', legacy);
+    }
+    // One-way migration: never keep both keys (theme.js does the same).
+    if (safeGet('naab_theme')) {
+      safeDel('psak-theme');
+    }
+    if (safeGet('naab_ethical_dismissed') === '1' || safeGet('psak-ethical-dismissed') === '1') {
+      try { document.documentElement.classList.add('banner-dismissed'); } catch (e) {}
     }
   } catch (e) {}
   // Watchdog: if the app module never boots (blocked module script on
@@ -89,6 +101,15 @@
     setTimeout(watchdogReveal, 2500);
     window.addEventListener('scroll', watchdogRevealThrottled, { passive: true });
     window.addEventListener('resize', watchdogRevealThrottled);
+  } catch (e) {}
+  // Capture beforeinstallprompt at the earliest possible moment: Chromium can
+  // fire it during initial parse, before deferred module scripts (and pwa.js)
+  // attach their listener. initPwa() consumes the stashed event.
+  try {
+    window.addEventListener('beforeinstallprompt', function (e) {
+      try { e.preventDefault(); } catch (err) {}
+      try { window.__naab_bip = e; } catch (err) {}
+    });
   } catch (e) {}
   // Input-modality tracking: range sliders and checkboxes match
   // :focus-visible on pointer focus in some browsers, leaving a stuck

@@ -90,7 +90,7 @@ export function initContactTool() {
     window.location.href = mailto;
 
     clearChildren(status);
-    status.appendChild(makeBadge('ok', 'Email client opened'));
+    status.appendChild(makeBadge('ok', 'Opening email client'));
     status.appendChild(document.createTextNode(' If your email client did not open, use Copy Message below and email us directly at tools@naabtech.ir.'));
   });
 

@@ -185,6 +185,18 @@ export function initJwtTool() {
     }
   });
   window.addEventListener('pagehide', jwtClearTimer);
+  // Restart a live countdown after bfcache restore: pagehide stops the
+  // interval and the init guard blocks re-init, so Back-navigation would
+  // otherwise freeze the countdown. Dropped timers (decode/Clear) stay
+  // dropped because jwtStopTimer nulls the callback.
+  window.addEventListener('pageshow', () => {
+    try {
+      if (!document.hidden && jwtCountdownUpdate && !jwtTimer) {
+        jwtCountdownUpdate();
+        jwtTimer = setInterval(jwtCountdownUpdate, 1000);
+      }
+    } catch { /* timer restart is best-effort */ }
+  });
 
   function prettyJson(obj) {
     return JSON.stringify(obj, null, 2);

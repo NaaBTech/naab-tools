@@ -7,7 +7,7 @@
  * with Results/Settings" button — Share must never leak any of that. Stateful
  * links stay opt-in via each tool's own Copy Link button.
  * All targets are user-initiated outbound navigations (no tracking,
- * no third-party scripts) — same model as the Dork "Search on Google" button.
+ * no third-party scripts) — same model as the Dork "Open in Google" button.
  */
 
 import { $, toast, copyText } from './utils.js';
@@ -20,13 +20,16 @@ const enc = (s) => encodeURIComponent(String(s));
 export function cleanShareUrl() {
   try {
     const u = new URL(window.location.href);
-    return u.origin + u.pathname;
-  } catch {
-    try {
-      return String(window.location.href.split('#')[0].split('?')[0]);
-    } catch {
-      return String((window.location && window.location.href) || '');
+    // file:// has no real origin ("null" string): fall through to the
+    // path-only form instead of sharing garbage like "null/D:/...".
+    if (u.protocol !== 'file:' && u.origin && u.origin !== 'null') {
+      return u.origin + u.pathname;
     }
+  } catch { /* fall through to the path-only form */ }
+  try {
+    return String(window.location.href.split('#')[0].split('?')[0]);
+  } catch {
+    return String((window.location && window.location.href) || '');
   }
 }
 
@@ -108,6 +111,14 @@ function openFallbackMenu(btn) {
       try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
     }
   };
+  // Keyboard Tab-out orphans the floating menu (click/Escape are not the
+  // only ways out): close when focus leaves both the menu and the button.
+  menu.addEventListener('focusout', (e) => {
+    try {
+      const to = e.relatedTarget;
+      if (!to || (!menu.contains(to) && to !== btn && !btn.contains(to))) closeMenu(btn, menu);
+    } catch { /* best-effort */ }
+  });
   try {
     document.addEventListener('click', closeMenu._onDoc, true);
     document.addEventListener('keydown', closeMenu._onKey, true);

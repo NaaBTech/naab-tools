@@ -121,7 +121,7 @@
       "name": "Why can SHA-3 be skipped for very large files?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Pure-JavaScript SHA-3 normally runs in a background worker; only when workers are unavailable does the fallback skip files over 10 MB to avoid freezing the tab."
+        "text": "Pure-JavaScript SHA-3 normally runs in a background worker; only when workers are unavailable does the fallback skip SHA-3 for files over 10 MB and MD5 for files over 25 MB to avoid freezing the tab."
       }
     }
   ]
@@ -328,7 +328,7 @@
         </details>
         <details class="faq">
           <summary>Why can SHA-3 be skipped for very large files?</summary>
-          <p>Pure-JavaScript SHA-3 normally runs in a background worker; only when workers are unavailable does the fallback skip files over 10 MB to avoid freezing the tab.</p>
+          <p>Pure-JavaScript SHA-3 normally runs in a background worker; only when workers are unavailable does the fallback skip SHA-3 for files over 10 MB and MD5 for files over 25 MB to avoid freezing the tab.</p>
         </details>
       </div>
     </section>

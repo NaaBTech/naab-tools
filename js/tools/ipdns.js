@@ -162,6 +162,19 @@ export function initIpdnsTool() {
     el.appendChild(renderTableSafe(rows));
   }
 
+  // Clear stale output whenever a lookup cannot run or fails: a previous
+  // target's table + Copy/Download/Print/Link buttons must never linger
+  // next to an error badge for the new input (copying them would leak the
+  // old target's data under the new target's context).
+  function resetLookupView() {
+    const res = $('lookupResults');
+    if (res) clearChildren(res);
+    for (const id of ['lookupCopy', 'lookupDownload', 'lookupPrint', 'lookupLink']) {
+      const b = $(id);
+      if (b) b.style.display = 'none';
+    }
+  }
+
   async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
     let lastErr = new Error('All service endpoints failed to respond');
     if (typeof AbortController === 'undefined') {
@@ -277,6 +290,7 @@ export function initIpdnsTool() {
       setStatusBadge('ok', 'Done');
     } catch (e) {
       if (mySeq !== lookupSeq) return;
+      resetLookupView();
       setStatusBadge('err', 'Error', e.message + ' (IP services may be unreachable)');
     } finally {
       // Only the latest lookup may re-enable the buttons — a stale IP
@@ -482,6 +496,7 @@ export function initIpdnsTool() {
       else setStatusBadge('warn', 'No Response', 'All DNS providers unreachable — check adblocker/VPN/network filtering.');
     } catch (e) {
       if (mySeq !== lookupSeq) return;
+      resetLookupView();
       setStatusBadge('err', 'Error', e.message);
     } finally {
       // Only the latest lookup may re-enable the buttons — a stale request
@@ -509,11 +524,12 @@ export function initIpdnsTool() {
     // Tolerate FQDN trailing dots ("example.com.") and stray slashes/spaces
     const v = inputEl.value.trim().replace(/\/+$/, '').replace(/\.+$/, '');
     if (!v) {
+      resetLookupView();
       setStatusEmpty('Enter an IP or domain', 'Enter an IP address or domain name above, then click Lookup.');
       return;
     }
     // DoS guard: unbounded pastes would run validators on megabytes.
-    if (v.length > 320) { setStatusBadge('err', 'Input too long', 'Input too long (max 320 characters).'); return; }
+    if (v.length > 320) { resetLookupView(); setStatusBadge('err', 'Input too long', 'Input too long (max 320 characters).'); return; }
     // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) stay out of the
     // URL hash/history — they identify internal networks.
     // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
@@ -521,16 +537,16 @@ export function initIpdnsTool() {
     if (isPrivateTarget) clearHashParams();
     if (isIPv4(v) || isIPv6(v)) {
       // Never send RFC-1918/loopback to public geo-IP services.
-      if (isPrivateTarget) { setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
+      if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
       lookupIp(v);
     }
     else if (isDomain(v)) {
       // Internal hostnames are resolved locally only in intent — never query
       // public DoH for them and never hash them (see isPrivateIpTarget).
-      if (isPrivateTarget) { setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.'); return; }
+      if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.'); return; }
       lookupDomain(v);
     }
-    else setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.');
+    else { resetLookupView(); setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.'); }
   });
 
   if ($('lookupCopy')) {

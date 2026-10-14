@@ -14,12 +14,26 @@ function fmtSize(bytes) {
 
 // Grapheme-aware length: emoji/ZWJ sequences count as users see them.
 // Falls back to code points (still better than UTF-16 units) where
-// Intl.Segmenter is unavailable.
+// Intl.Segmenter is unavailable. The instance is cached: constructing one
+// per keystroke plus a full re-encode/re-segment of multi-MB pastes would
+// jank the main thread.
+let segCache = null;
+let segTried = false;
+function getSegmenter() {
+  if (!segTried) {
+    segTried = true;
+    try {
+      if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+        segCache = new Intl.Segmenter('en', { granularity: 'grapheme' });
+      }
+    } catch { /* fall through to code points */ }
+  }
+  return segCache;
+}
 function charCount(s) {
   try {
-    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-      return [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length;
-    }
+    const seg = getSegmenter();
+    if (seg) return [...seg.segment(s)].length;
   } catch { /* fall through */ }
   return [...s].length;
 }
@@ -42,10 +56,23 @@ export function initCounters() {
   document.querySelectorAll('[data-count-for]').forEach((out) => {
     const target = document.getElementById(out.dataset.countFor);
     if (!target) return;
+    // rAF-throttled: a multi-MB paste fires input events in bursts, and each
+    // update re-encodes + re-segments the whole value. Trailing-edge only —
+    // the readout always converges to the latest value.
+    let queued = false;
     const update = () => {
+      if (queued) return;
+      queued = true;
+      const run = () => {
+        queued = false;
+        try {
+          out.textContent = countText(target.value);
+        } catch { /* best-effort */ }
+      };
       try {
-        out.textContent = countText(target.value);
-      } catch { /* best-effort */ }
+        if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+        else run();
+      } catch { run(); }
     };
     target.addEventListener('input', update);
     update();

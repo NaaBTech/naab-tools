@@ -38,6 +38,16 @@ export function initPwa() {
 
   let deferred = null;
 
+  // Race cover: init.js (synchronous <head>) stashes the event when Chromium
+  // fires it before this deferred module executes.
+  try {
+    if (window.__naab_bip) {
+      deferred = window.__naab_bip;
+      window.__naab_bip = null;
+      btn.hidden = false;
+    }
+  } catch { /* best-effort */ }
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferred = e;

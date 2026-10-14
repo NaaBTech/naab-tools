@@ -19,7 +19,12 @@ let themeTransitioning = false;
 
 function getStoredTheme() {
   const newKey = storageGet(NEW_THEME_KEY);
-  if (newKey === 'light' || newKey === 'dark') return newKey;
+  if (newKey === 'light' || newKey === 'dark') {
+    // Enforce the single-source invariant even on paths where init.js did
+    // not run first (module-only entry, inter-tab timing).
+    storageRemove(OLD_THEME_KEY);
+    return newKey;
+  }
   const oldKey = storageGet(OLD_THEME_KEY);
   if (oldKey === 'light' || oldKey === 'dark') {
     storageSet(NEW_THEME_KEY, oldKey);

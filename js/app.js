@@ -95,7 +95,6 @@ async function initTools() {
 
 function bootstrap() {
   if (window.__naab_bootstrapped) return;
-  window.__naab_bootstrapped = true;
 
   // Initialize Core Systems (each guarded so one failure cannot break the rest)
   safeInit(initTheme, 'theme');
@@ -108,6 +107,12 @@ function bootstrap() {
   safeInit(initCounters, 'counters');
   safeInit(initPins, 'pins');
   safeInit(initToolnav, 'toolnav');
+
+  // Flag AFTER core systems install (not before): the init.js watchdog stands
+  // down on this flag, and flagging early would strand below-fold .reveal
+  // content at opacity:0 if a core init (e.g. navigation's reveal observer)
+  // threw before installing. safeInit never throws, so this always runs.
+  window.__naab_bootstrapped = true;
 
   // Initialize only the tool(s) present on this page (async, non-blocking),
   // then re-sync counters: deep-link restore fills fields programmatically

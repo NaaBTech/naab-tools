@@ -246,6 +246,13 @@ export function initHashTool() {
       toast('Enter text to hash, then click Generate Hashes');
       return;
     }
+    // A file hash in flight owns the result rows: running a text hash now
+    // would interleave both outputs. (File start blocks text via the
+    // disabled Generate button; this covers paths where it is enabled.)
+    if (hashFile._busy) {
+      toast('Already hashing a file — please wait');
+      return;
+    }
     // Guard the tab against multi-MB pastes: pure-JS MD5/SHA-3 + 4 digests
     // would freeze/OOM (AES and Encoder already cap at 1 MB).
     const inputBytes = new TextEncoder().encode(input);
@@ -323,6 +330,10 @@ export function initHashTool() {
 
   if ($('hashClear')) {
     $('hashClear').addEventListener('click', () => {
+      // Abort a running file hash first: otherwise the worker resolves
+      // afterwards and resurrects stale digests (plus a "File hashed" toast)
+      // right after the user cleared. The cancel path resets rows itself.
+      try { if (hashFile._busy && hashFile._cancel) hashFile._cancel(); } catch { /* best-effort */ }
       Object.keys(hashIds).forEach(id => {
         const el = $(id);
         if (!el) return;
@@ -454,10 +465,13 @@ export function initHashTool() {
         }
       };
       // Cancel button: visible only while the worker job is in flight.
+      // The handle is also exposed for hashClear so clearing mid-hash aborts
+      // the worker instead of letting stale digests resurrect afterwards.
       const cancelBtn = $('hashCancel');
       let workerHandle = null;
       const hideCancel = () => {
         workerHandle = null;
+        hashFile._cancel = null;
         if (cancelBtn) { cancelBtn.classList.add('is-hidden'); cancelBtn.onclick = null; }
       };
       try {
@@ -469,6 +483,7 @@ export function initHashTool() {
         const mb = buf.byteLength / (1024 * 1024);
         const scaledTimeout = Math.min(600000, 120000 + mb * 15000);
         workerHandle = hashInWorker(buf, scaledTimeout);
+        hashFile._cancel = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
         if (cancelBtn) {
           cancelBtn.classList.remove('is-hidden');
           cancelBtn.onclick = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
@@ -549,6 +564,10 @@ export function initHashTool() {
       if (e.target.files.length) {
         if (e.target.files.length > 1) toast('Multiple files selected — hashing the first one only');
         hashFile(e.target.files[0]);
+        // Reset so re-selecting the SAME file fires change again: otherwise
+        // a regenerated file re-selects silently and stale hashes look current.
+        // The File object is already captured above, so clearing is safe.
+        e.target.value = '';
       }
     });
   }

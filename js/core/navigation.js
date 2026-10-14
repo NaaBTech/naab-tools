@@ -87,11 +87,16 @@ export function enhanceSelect(sel) {
     li.id = wrapId + '-opt-' + optEls.length;
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+    // Mirror native semantics: disabled options render but can never be
+    // chosen (no current page ships one — this is future-proofing).
+    if (opt.disabled) li.setAttribute('aria-disabled', 'true');
     li.dataset.value = opt.value;
+    li.dataset.disabled = opt.disabled ? '1' : '';
     li.innerHTML = '<span class="csel-label">' + escapeHtml(opt.textContent) + '</span><span class="csel-check"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6 L5 9 L10 3"/></svg></span>';
     optEls.push(li);
     li.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (opt.disabled) return;
       selectValue(opt.value);
     });
     return li;
@@ -183,7 +188,8 @@ export function enhanceSelect(sel) {
         updateFocus();
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        if (focusIdx >= 0) selectValue(optEls[focusIdx].dataset.value);
+        const li = focusIdx >= 0 ? optEls[focusIdx] : null;
+        if (li && li.dataset.disabled !== '1') selectValue(li.dataset.value);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -198,6 +204,7 @@ export function enhanceSelect(sel) {
         let found = -1;
         for (let i = 0; i < optEls.length; i++) {
           const idx = (start + i) % optEls.length;
+          if (optEls[idx].dataset.disabled === '1') continue;
           const txt = (optEls[idx].textContent || '').trim().toLowerCase();
           if (txt.startsWith(ch)) { found = idx; break; }
         }
@@ -378,10 +385,12 @@ export function initNavigation() {
   } catch { /* matchMedia unavailable */ }
   syncSidebarInert();
 
-  // Ethical banner dismiss logic with backward-compatible key migration
+  // Ethical banner dismiss logic with backward-compatible key migration.
+  // Explicit '1' only: truthy garbage (crafted storage) must not dismiss
+  // the banner forever — the code only ever writes '1'.
   const isBannerDismissed = () => {
     const newKey = storageGet('naab_ethical_dismissed');
-    if (newKey) {
+    if (newKey === '1') {
       document.documentElement.classList.add('banner-dismissed');
       return true;
     }

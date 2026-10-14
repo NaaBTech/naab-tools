@@ -139,7 +139,7 @@ export function initRevshellTool() {
       fail('Error: Invalid port. Must be 1-65535.');
       return;
     }
-    const tpl = rsTemplates[lang];
+    const tpl = Object.prototype.hasOwnProperty.call(rsTemplates, lang) ? rsTemplates[lang] : undefined;
     if (typeof tpl !== 'function') {
       fail('Error: Unknown language selected.');
       return;
@@ -202,7 +202,7 @@ export function initRevshellTool() {
   try {
     const hp = readHashParams();
     let touched = false;
-    if (typeof hp.lang === 'string' && rsTemplates[hp.lang]) {
+    if (typeof hp.lang === 'string' && Object.prototype.hasOwnProperty.call(rsTemplates, hp.lang)) {
       $('rsLang').value = hp.lang;
       $('rsLang').dispatchEvent(new Event('change', { bubbles: true }));
       touched = true;

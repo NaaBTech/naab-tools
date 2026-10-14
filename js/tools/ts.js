@@ -60,6 +60,16 @@ export function initTsTool() {
   window.addEventListener('pagehide', () => {
     if (nowTimer) { clearInterval(nowTimer); nowTimer = null; }
   });
+  // Restart it on bfcache restore: the init guard blocks re-init, so without
+  // this the ticker stopped by pagehide would stay frozen on Back-navigation.
+  window.addEventListener('pageshow', () => {
+    try {
+      if (!document.hidden && !nowTimer) {
+        updateNow();
+        nowTimer = setInterval(updateNow, 1000);
+      }
+    } catch { /* timer restart is best-effort */ }
+  });
 
   // ---------- Timestamp -> date ----------
   function setTsText(id, text) {
@@ -184,6 +194,16 @@ export function initTsTool() {
   let viewYear = 0, viewMonth = 0;
   let dtpHasValue = false;
 
+  // new Date(y, m, ...) maps years 0-99 to 1900+y, which would desync the
+  // displayed year from the converted timestamp (and skew grid weekdays).
+  // setFullYear treats 0-99 literally, keeping every path consistent.
+  function ymd(y, m, d) {
+    const dt = new Date(0);
+    dt.setFullYear(y, m, d);
+    dt.setHours(0, 0, 0, 0);
+    return dt;
+  }
+
   function fmtDtpText() {
     if (!dtpText) return;
     if (!dtpHasValue) {
@@ -202,9 +222,9 @@ export function initTsTool() {
 
   function renderGrid() {
     if (!dtpGrid) return;
-    const startDow = new Date(viewYear, viewMonth, 1).getDay();
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const prevDays = new Date(viewYear, viewMonth, 0).getDate();
+    const startDow = ymd(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = ymd(viewYear, viewMonth + 1, 0).getDate();
+    const prevDays = ymd(viewYear, viewMonth, 0).getDate();
     const today = new Date();
     let html = '';
     for (let i = 0; i < startDow; i++) {
@@ -245,7 +265,8 @@ export function initTsTool() {
       outEl.textContent = '—';
       return;
     }
-    const d = new Date(selYear, selMonth, selDay, selHour, selMin);
+    const d = ymd(selYear, selMonth, selDay);
+    d.setHours(selHour, selMin, 0, 0);
     if (isNaN(d.getTime())) {
       outEl.textContent = '—';
       return;
@@ -338,7 +359,7 @@ export function initTsTool() {
   // Arrow/Home/End/Page keys move FOCUS only — the value changes solely on
   // Enter/Space/click, so browsing the calendar never rewrites the timestamp.
   function dtpFocusDate(y, m, d) {
-    const last = new Date(y, m + 1, 0).getDate();
+    const last = ymd(y, m + 1, 0).getDate();
     const dd = Math.min(Math.max(d, 1), last);
     if (y !== viewYear || m !== viewMonth) {
       viewYear = y;
@@ -350,8 +371,8 @@ export function initTsTool() {
   }
 
   function pageShift(y, m, d, delta) {
-    const base = new Date(y, m + delta, 1);
-    const last = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+    const base = ymd(y, m + delta, 1);
+    const last = ymd(base.getFullYear(), base.getMonth() + 1, 0).getDate();
     dtpFocusDate(base.getFullYear(), base.getMonth(), Math.min(d, last));
   }
 
@@ -414,7 +435,7 @@ export function initTsTool() {
       const d = parseInt(btn.dataset.d, 10);
       if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return;
       const dayShift = (dy, dm) => {
-        const nd = new Date(y, m + dm, d + dy);
+        const nd = ymd(y, m + dm, d + dy);
         dtpFocusDate(nd.getFullYear(), nd.getMonth(), nd.getDate());
       };
       switch (e.key) {
@@ -423,7 +444,7 @@ export function initTsTool() {
         case 'ArrowUp': e.preventDefault(); dayShift(-7, 0); break;
         case 'ArrowDown': e.preventDefault(); dayShift(7, 0); break;
         case 'Home': e.preventDefault(); dtpFocusDate(y, m, 1); break;
-        case 'End': e.preventDefault(); dtpFocusDate(y, m, new Date(y, m + 1, 0).getDate()); break;
+        case 'End': e.preventDefault(); dtpFocusDate(y, m, ymd(y, m + 1, 0).getDate()); break;
         case 'PageUp': e.preventDefault(); pageShift(y, m, d, -1); break;
         case 'PageDown': e.preventDefault(); pageShift(y, m, d, 1); break;
         case 'Enter':
@@ -520,12 +541,21 @@ export function initTsTool() {
     $('tsCopy').addEventListener('click', async () => {
       const v = ((tsUnixInput && tsUnixInput.value) || '').trim();
       // Copy only digit input — never placeholder or invalid text
-      if (!/^-?\d+$/.test(v)) {
-        toast('Nothing to copy — enter a valid timestamp first');
+      if (/^-?\d+$/.test(v)) {
+        const ok = await copyText(v);
+        toast(ok ? 'Timestamp copied!' : 'Copy failed');
         return;
       }
-      const ok = await copyText(v);
-      toast(ok ? 'Timestamp copied!' : 'Copy failed');
+      // Fall back to the picker result: a picked date is copyable even when
+      // the top field is empty — tsFromdate holds plain Unix seconds or a
+      // non-digit placeholder, never free text.
+      const picked = (($('tsFromdate') && $('tsFromdate').textContent) || '').trim();
+      if (/^-?\d+$/.test(picked)) {
+        const ok = await copyText(picked);
+        toast(ok ? 'Timestamp copied!' : 'Copy failed');
+        return;
+      }
+      toast('Nothing to copy — enter a valid timestamp first');
     });
   }
 

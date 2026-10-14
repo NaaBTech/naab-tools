@@ -60,9 +60,11 @@ function sourceText(el) {
   v = String(v).trim();
   if (!v || v === '—') return '';
   // Never download placeholder/status sentences as if they were results:
-  // bare dash runs, progress notes and tool error/status texts.
+  // bare dash runs, progress notes and tool error/status texts. The trailing
+  // word boundary keeps genuine results that merely START with such a word
+  // (e.g. a decoded "Skipped-row-5") downloadable.
   if (/^[—–\-‐―\s]+$/u.test(v)) return '';
-  if (/^(computing|unsupported|skipped|invalid json|json syntax error|invalid timestamp|enter digits|value too large|could not decode|\(no signature\)|\(empty query\))/i.test(v)) return '';
+  if (/^(computing|unsupported|skipped|invalid json|json syntax error|invalid timestamp|enter digits|value too large|could not decode|\(no signature\)|\(empty query\))\b/i.test(v)) return '';
   return labelFor(el) + v;
 }
 

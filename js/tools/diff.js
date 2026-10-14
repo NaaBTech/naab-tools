@@ -223,7 +223,10 @@ export function initDiffTool() {
         sign.textContent = op.type === 'same' ? ' ' : (op.type === 'del' ? '- ' : '+ ');
         const code = document.createElement('code');
         if (op.text === '') {
+          // Mark blank-line placeholders explicitly: matching on the literal
+          // text would corrupt a real "(blank line)" line on copy/export.
           code.textContent = '(blank line)';
+          code.setAttribute('data-blank', '1');
         } else if (marks) {
           const cls = op.type === 'del' ? 'diff-chg-del' : 'diff-chg-add';
           marks.tokens.forEach((tok, ti) => {
@@ -316,8 +319,13 @@ export function initDiffTool() {
       const txt = Array.from(rows).map((r) => {
         const rawSign = (r.querySelector('.diff-sign') || {}).textContent || ' ';
         const codeEl = r.querySelector('code') || {};
-        // Rendered blank lines show a placeholder — copy the real empty line
-        const code = codeEl.textContent === '(blank line)' ? '' : (codeEl.textContent || '');
+        // Rendered blank lines show a placeholder — copy the real empty line.
+        // The data-blank marker (not the literal text) decides, so a genuine
+        // "(blank line)" line in the input survives copy/export untouched.
+        const isBlank = typeof codeEl.hasAttribute === 'function'
+          ? codeEl.hasAttribute('data-blank')
+          : codeEl.textContent === '(blank line)';
+        const code = isBlank ? '' : (codeEl.textContent || '');
         const s = rawSign.trimEnd();
         return (s ? `${s} ${code}` : code).trimEnd();
       }).join('\n');

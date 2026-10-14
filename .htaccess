@@ -16,9 +16,12 @@ ErrorDocument 403 /404.html
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
-  # Canonicalize /xxx/index.html -> /xxx/ (avoid duplicate content)
-  RewriteCond %{THE_REQUEST} /index\.html[\s?] [NC]
-  RewriteRule ^(.*)index\.html$ /$1 [R=301,L]
+  # Canonicalize /xxx/index.html -> /xxx/ (avoid duplicate content).
+  # The target is derived from THE_REQUEST (not an absolute /$1) so the rule
+  # stays correct on subfolder installs too — an absolute target would escape
+  # RewriteBase and 404 off the domain root (e.g. /tools/encoder/ -> /encoder/).
+  RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s(.*/)?index\.html[\s?] [NC]
+  RewriteRule ^(.*/)?index\.html$ %1 [R=301,L]
   # Enforce trailing slash for directories (portable: relative target keeps
   # subfolder installs like example.com/tools/ working)
   RewriteCond %{REQUEST_FILENAME} -d
@@ -80,8 +83,11 @@ ErrorDocument 403 /404.html
   AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/xml text/css text/javascript application/javascript application/json application/manifest+json application/xml image/svg+xml
 </IfModule>
 
-# Browser Caching — short TTL for versioned entry points so deploys propagate fast.
-# Bust with ?v= query strings on css/js when shipping breaking changes.
+# Browser Caching — short TTLs so deploys propagate fast; the Service Worker
+# revalidates the app shell in the background as a second propagation path.
+# NOTE: no ?v= busting is wired into the HTML — keep asset TTLs short instead
+# of lengthening them, or add query strings to css/js refs AND the sw.js
+# APP_SHELL list together (a mismatched pair wastes the precache).
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType image/svg+xml "access plus 1 month"
@@ -104,7 +110,6 @@ ErrorDocument 403 /404.html
   </FilesMatch>
   # NOTE: no `immutable` here — icon/logo filenames are unversioned, so a
   # 30-day immutable cache would keep stale branding after an update.
-  # Bust with ?v= query strings when shipping new artwork.
   <FilesMatch "\.(png|svg|svgz|ico)$">
     Header always set Cache-Control "public, max-age=2592000"
   </FilesMatch>
@@ -112,8 +117,12 @@ ErrorDocument 403 /404.html
     Header always set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
   # Service Worker must never cache (update checks run on every navigation).
+  # ExpiresActive Off: without it, ExpiresByType text/javascript (+1 day)
+  # would still emit Expires for sw.js and HTTP/1.0 caches would stall
+  # Service-Worker updates for a day despite the no-cache Cache-Control.
   <Files "sw.js">
     Header always set Cache-Control "no-cache, must-revalidate"
+    ExpiresActive Off
   </Files>
   # Data/discovery files: short TTL so sitemap, manifest and policies propagate fast
   <FilesMatch "\.(json|webmanifest|xml|txt)$">

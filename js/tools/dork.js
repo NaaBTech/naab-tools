@@ -35,12 +35,16 @@ function emitOp(op, v) {
 }
 
 export function buildDorkQuery({ site = '', intitle = '', inurl = '', intext = '', filetype = '', keyword = '' } = {}) {
+  // Cap every input at the single choke point (not just at the DOM call
+  // site): this runs per keystroke, and an uncapped caller — present or
+  // future — would copy megabytes across fields/freeform/preview each time.
+  const cap = (v) => String(v ?? '').slice(0, 10000);
   const parts = [];
-  for (const [op, v] of [['site', site], ['intitle', intitle], ['inurl', inurl], ['intext', intext], ['filetype', filetype]]) {
+  for (const [op, v] of [['site', cap(site)], ['intitle', cap(intitle)], ['inurl', cap(inurl)], ['intext', cap(intext)], ['filetype', cap(filetype)]]) {
     const chunk = emitOp(op, v);
     if (chunk) parts.push(chunk);
   }
-  const kw = String(keyword ?? '').trim();
+  const kw = cap(keyword).trim();
   if (kw) parts.push(kw);
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }

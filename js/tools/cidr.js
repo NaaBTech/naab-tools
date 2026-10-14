@@ -35,12 +35,20 @@ export function isPrivateCidrTarget(addr) {
   if (!s) return false;
   try {
     const n = ip2num(s);
-    const o0 = (n >>> 24) & 255, o1 = (n >>> 16) & 255;
+    const o0 = (n >>> 24) & 255, o1 = (n >>> 16) & 255, o2 = (n >>> 8) & 255;
     if (o0 === 10 || o0 === 127 || (o0 === 172 && o1 >= 16 && o1 <= 31) || (o0 === 192 && o1 === 168)) return true;
     if (o0 === 169 && o1 === 254) return true; // link-local
     if (o0 === 0 || o0 >= 240) return true; // reserved
     if (o0 === 100 && o1 >= 64 && o1 <= 127) return true; // CGNAT
-    if ((o0 === 192 && (o1 === 0 || o1 === 88)) || o0 === 198 || o0 === 203) return true; // TEST-NET/benchmarking (coarse)
+    // TEST-NET documentation (RFC 5737 /24s) + benchmarking 198.18/15
+    // (RFC 2544) + IETF special (192.0.0.0/24) and 6to4 relay (192.88.99.0/24).
+    // Precise ranges only — mirroring ipdns.js/revshell.js — so public
+    // 198.x/203.x addresses never trip the share-link guard (the display
+    // classifier likewise labels only the /24s as documentation space).
+    if ((o0 === 192 && o1 === 0 && (o2 === 0 || o2 === 2)) ||
+        (o0 === 198 && ((o1 === 51 && o2 === 100) || o1 === 18 || o1 === 19)) ||
+        (o0 === 203 && o1 === 0 && o2 === 113) ||
+        (o0 === 192 && o1 === 88 && o2 === 99)) return true;
     if (s === '0.0.0.0' || s === '255.255.255.255') return true;
     return false;
   } catch { return false; }

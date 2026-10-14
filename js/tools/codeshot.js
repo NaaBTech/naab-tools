@@ -92,9 +92,11 @@ export function tokenizeLine(line, lang) {
   };
   // HTML: tags vs comments vs text. The tag pattern is quote-aware so a
   // `>` inside an attribute value (e.g. <div title="a>b">) never splits
-  // the tag early and spills markup into plain text.
+  // the tag early and spills markup into plain text. Each repetition consumes
+  // either bare attribute text or one full quoted value, so multi-attribute
+  // tags (e.g. <div class="a" id="b">) match as one keyword token.
   if (lang === 'html') {
-    const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z][^>"']*(?:"[^"]*"|'[^']*'[^>"']*)*>/g;
+    const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/g;
     let pos = 0;
     let m;
     while ((m = re.exec(src)) !== null) {
@@ -625,6 +627,15 @@ export function initCodeshotTool() {
       }
       clearChildren(shotStatus);
       clearHashParams();
+      // Clear the rendered canvas too: otherwise the old screenshot stays
+      // visible (and right-click-saveable) for now-empty input.
+      try {
+        if (shotCanvas && typeof shotCanvas.getContext === 'function') {
+          const ctx = shotCanvas.getContext('2d');
+          if (ctx) ctx.clearRect(0, 0, shotCanvas.width, shotCanvas.height);
+          shotCanvas.removeAttribute('aria-label');
+        }
+      } catch { /* canvas reset is best-effort */ }
       if (shotCode) shotCode.focus();
     });
   }
@@ -641,7 +652,12 @@ export function initCodeshotTool() {
       const params = { lang: o.lang, theme: o.theme };
       if (o.file) params.file = o.file;
       if (v.length <= 4000) params.code = v;
-      else clearHashParams();
+      else {
+        // Never share stale code, and say so: a link whose hash silently
+        // omits the snippet (like diff/json warn) is data loss.
+        clearHashParams();
+        toast('Code too long to share via URL — link keeps settings only');
+      }
       writeHashParams(params);
       await copyShareLink();
     });

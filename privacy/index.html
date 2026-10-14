@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="manifest" href="../assets/manifest.webmanifest">
 <title>Privacy Policy — NaaB Tools</title>
-<meta name="description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
+<meta name="description" content="NaaB Tools privacy policy. 100% client-side execution with zero first-party data collection and no user tracking.">
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
@@ -22,7 +22,7 @@
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Privacy Policy — NaaB Tools">
-<meta property="og:description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
+<meta property="og:description" content="NaaB Tools privacy policy. 100% client-side execution with zero first-party data collection and no user tracking.">
 <meta property="og:site_name" content="NaaB Tools">
 <meta property="og:url" content="https://naabtools.ir/privacy/">
 <meta property="og:locale" content="en_US">
@@ -36,7 +36,7 @@
 <meta name="twitter:site" content="@naabtech">
 <meta name="twitter:creator" content="@naabtech">
 <meta name="twitter:title" content="Privacy Policy — NaaB Tools">
-<meta name="twitter:description" content="NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.">
+<meta name="twitter:description" content="NaaB Tools privacy policy. 100% client-side execution with zero first-party data collection and no user tracking.">
 <meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
 <meta name="twitter:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <script type="application/ld+json">
@@ -46,7 +46,7 @@
   "@id": "https://naabtools.ir/privacy/#page",
   "name": "Privacy Policy — NaaB Tools",
   "url": "https://naabtools.ir/privacy/",
-  "description": "NaaB Tools privacy policy. 100% client-side execution with zero data collection, no user tracking, and no server-side logging.",
+  "description": "NaaB Tools privacy policy. 100% client-side execution with zero first-party data collection and no user tracking.",
   "publisher": {
     "@type": "Organization",
     "name": "NaaB Tech",
@@ -172,7 +172,7 @@
         <div class="legal-content">
           <p>At NaaB Tools, accessible from this website, your privacy is fundamental to us. This Privacy Policy explains what information we collect — and, just as importantly, what we do not.</p>
 
-          <div class="legal-note"><strong>The short version:</strong> NaaB Tools is a client-side application. All tool operations run entirely in your browser. We do not collect, store, or transmit your input data, generated results, or usage activity to any server.</div>
+          <div class="legal-note"><strong>The short version:</strong> NaaB Tools is a client-side application. All tool operations run entirely in your browser. Except for the user-initiated requests listed below, we do not collect, store, or transmit your input data, generated results, or usage activity to any server.</div>
 
           <h2>Information We Do Not Collect</h2>
           <ul>
@@ -185,16 +185,17 @@
           <h2>External Network Requests</h2>
           <p>Almost every tool runs 100% offline in your browser. Only the following actions intentionally leave your device, always initiated directly from your browser:</p>
           <ul>
-            <li><strong>IP / DNS Lookup</strong> (including "My Public IP"): queries are sent to public services for IP geolocation and public-IP detection (ipwho.is, freeipapi.com, api.ipquery.io, api.ipify.org, api6.ipify.org) and to DNS-over-HTTPS providers (Cloudflare cloudflare-dns.com, Google dns.google, Quad9 dns.quad9.net), plus — only when every DoH provider is unreachable — a fallback DNS API (api.hackertarget.com). The query content (the IP or domain you look up) is sent to those third-party services.</li>
-            <li><strong>Google Dork Builder <svg class="inline-ico" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg> "Open in Google":</strong> clicking this button opens Google Search with your built query in a new tab (with <code>rel="noopener noreferrer"</code>). The full query text is therefore transmitted to Google. Nothing is sent until you click.</li>
-            <li><strong>Contact form:</strong> clicking Send opens your own email client with a pre-filled message to us (<code>mailto:</code>) — or copies the message so you can send it manually. The message leaves your device only via your email client.</li>
+            <li><strong>IP / DNS Lookup</strong> (including "My Public IP"): queries are sent to public services for IP geolocation and public-IP detection (ipwho.is, freeipapi.com, api.ipquery.io, api.ipify.org, api6.ipify.org) and to DNS-over-HTTPS providers (Cloudflare cloudflare-dns.com, Google dns.google, Quad9 dns.quad9.net), plus — only when every DoH provider is unreachable — a fallback DNS API (api.hackertarget.com). The query content (the IP or domain you look up) is sent to those third-party services. Private and reserved addresses and internal hostnames (localhost, .local, .internal, .lan and similar) are blocked inside your browser first: they are never transmitted and never added to share links.</li>
+            <li><strong>Google Dork Builder <svg class="inline-ico" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg> "Open in Google":</strong> clicking this button opens Google Search with your built query in a new tab (opened via <code>window.open</code> with <code>noopener,noreferrer</code>). The full query text is therefore transmitted to Google. Nothing is sent until you click.</li>
+            <li><strong>Top-bar Share:</strong> the Share button opens your operating system's share sheet or a menu (Telegram, WhatsApp, X, LinkedIn, Email, copy link). Choosing a target transmits the clean page URL and page title to that service — never any tool state or input. Nothing is sent until you pick a target.</li>
+            <li><strong>Contact form:</strong> clicking Send Message opens your own email client with a pre-filled message to us (<code>mailto:</code>) — or copies the message so you can send it manually. The message leaves your device only via your email client.</li>
           </ul>
           <p>These third-party services have their own privacy policies. We encourage you to review them. We have no control over how these services handle data they receive.</p>
 
           <h2>Local Storage</h2>
-          <p>We use your browser's local storage to remember your theme preference (dark or light), whether you dismissed the ethical-use notice, and — only if you use it — your pinned sidebar tools. This data never leaves your device. You can clear it at any time by clearing your browser's site data.</p>
+          <p>We use your browser's local storage to remember your theme preference (dark or light), whether you dismissed the ethical-use notice, and — only if you use it — your pinned sidebar tools. This data never leaves your device. You can clear it at any time by clearing your browser's site data. (Older <code>psak-*</code> keys from a previous version are read once for migration and then removed.)</p>
           <p>For offline support and installability, a service worker caches the application's own files (pages, styles, scripts, icons) in your browser's Cache Storage — no tool inputs or results are ever cached. Clearing your browser's site data removes this cache as well.</p>
-          <p>If you use a tool's “Copy Link with Results” (or “Copy Link with Settings”) button, the non-sensitive tool settings are encoded into the link URL itself so the page can be bookmarked or shared — passphrases, keys, tokens, ciphertexts and generated outputs are never put in URLs. Only share such links deliberately, as anyone with the link sees the encoded settings.</p>
+          <p>If you use a tool's “Copy Link with Results” (or “Copy Link with Settings”) button, the current input or non-sensitive tool settings are encoded into the link URL itself so the page can be bookmarked or shared — passphrases, keys, tokens, ciphertexts and generated outputs are never put in URLs. The link still contains whatever else was in the input, so only share such links deliberately: anyone with the link sees the encoded content.</p>
 
           <h2>Children's Privacy</h2>
           <p>NaaB Tools is intended for developers, security researchers, and IT professionals. We do not knowingly collect any information from children under 13. As we do not collect personal information from anyone, this section is included for completeness.</p>
