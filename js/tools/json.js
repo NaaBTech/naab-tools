@@ -5,7 +5,6 @@
  */
 
 import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 // Pure (testable): true when a bare integer literal outside strings has 16+
 // significant digits. float64 JSON.parse rounds such values silently, so the
@@ -330,7 +329,7 @@ export function initJsonTool() {
     if (entry.row) entry.row.classList.add('json-hl');
   }
 
-  // skipFocus=true on deep-link auto-run so page load never steals focus
+  // skipFocus=true keeps programmatic parses from stealing focus
   function parseAndDisplay(raw, skipFocus = false) {
     clearChildren(jsonStatus);
     resetNodeBudget();
@@ -508,7 +507,6 @@ export function initJsonTool() {
           jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
           jsonStatus.appendChild(document.createTextNode(` Key "${dupKeyMin}" appears more than once — the last value wins.`));
         }
-        // NOTE: no automatic URL sync — see parseAndDisplay above.
         focusResult(jsonFormatted);
         toast('JSON minified!');
       } catch (e) {
@@ -529,7 +527,6 @@ export function initJsonTool() {
       clearChildren(jsonStatus);
       lastValidJsonText = '';
       pathMap.clear();
-      clearHashParams();
       jsonInput.focus();
     });
   }
@@ -545,26 +542,6 @@ export function initJsonTool() {
         return;
       }
       toast(await copyText(txt) ? 'JSON copied!' : 'Copy failed');
-    });
-  }
-
-  if ($('jsonLink')) {
-    $('jsonLink').addEventListener('click', async () => {
-      const raw = jsonInput.value;
-      if (!raw.trim()) { toast('Nothing to share yet'); return; }
-      // Privacy: JSON often embeds secrets (passwords, tokens, api keys).
-      // Sharing is explicit, but warn so the link isn't forwarded blindly.
-      if (/"?(password|passwd|pwd|secret|token|api[_-]?key|authorization|private[_-]?key|client[_-]?secret)"?\s*:/i.test(raw)) {
-        toast('This looks like it contains secrets — share this link carefully');
-      }
-      if (raw.length <= 4000) writeHashParams({ json: raw });
-      else {
-        // Never share stale text, and say so: copying a link whose hash
-        // silently omits the document (like diff/dork warn) is data loss.
-        clearHashParams();
-        toast('JSON too long to share via URL — link omits the document');
-      }
-      await copyShareLink();
     });
   }
 
@@ -606,7 +583,10 @@ export function initJsonTool() {
     jsonDropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       jsonDropZone.classList.remove('dragover');
-      if (e.dataTransfer.files.length) loadJsonFile(e.dataTransfer.files[0]);
+      if (e.dataTransfer.files.length) {
+        if (e.dataTransfer.files.length > 1) toast('Multiple files dropped — loading the first one only');
+        loadJsonFile(e.dataTransfer.files[0]);
+      }
     });
     jsonFileInput.addEventListener('change', (e) => {
       if (e.target.files.length) loadJsonFile(e.target.files[0]);
@@ -629,16 +609,5 @@ export function initJsonTool() {
     };
     reader.onerror = () => toast('Failed to read file');
     reader.readAsText(file);
-  }
-
-  // Deep-link restore: #json=... (auto-parses)
-  try {
-    const hp = readHashParams();
-    if (hp.json) {
-      jsonInput.value = String(hp.json).slice(0, 4000);
-      parseAndDisplay(jsonInput.value, true);
-    }
-  } catch {
-    // Ignore malformed deep links
   }
 }

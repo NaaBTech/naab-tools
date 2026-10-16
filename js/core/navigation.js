@@ -14,7 +14,13 @@ function prefersReducedMotion() {
 }
 
 export function enhanceSelect(sel) {
-  if (!sel || sel.dataset.enhanced) return;
+  if (!sel) return;
+  // Allow re-entry when a select was skipped as disabled but later enabled:
+  // the 'disabled' marker is a skip-note, not a completed enhancement.
+  if (sel.dataset.enhanced === 'disabled' && !sel.disabled) {
+    delete sel.dataset.enhanced;
+  }
+  if (sel.dataset.enhanced) return;
   // A disabled native select must stay non-interactive after enhancement
   if (sel.disabled) { sel.dataset.enhanced = 'disabled'; return; }
   sel.dataset.enhanced = '1';
@@ -42,6 +48,13 @@ export function enhanceSelect(sel) {
     if (wrapLabel) {
       const lbl = wrapLabel.querySelector('span');
       if (lbl && lbl.textContent.trim()) wrap.setAttribute('aria-label', lbl.textContent.trim());
+    }
+    // External <label for="id"> association (select not wrapped in the label).
+    if (!wrap.hasAttribute('aria-label') && sel.id) {
+      try {
+        const ext = document.querySelector(`label[for="${CSS.escape(sel.id)}"]`);
+        if (ext && ext.textContent.trim()) wrap.setAttribute('aria-label', ext.textContent.trim().slice(0, 120));
+      } catch { /* CSS.escape unavailable — fall through to name/id */ }
     }
   }
   // Fallback label so the control is never unnamed (e.g. selects without a wrapping label).
@@ -106,6 +119,9 @@ export function enhanceSelect(sel) {
     if (child.tagName === 'OPTGROUP') {
       const gLabel = document.createElement('li');
       gLabel.className = 'csel-group';
+      // Group headers are presentational — never expose them as options.
+      gLabel.setAttribute('role', 'presentation');
+      gLabel.setAttribute('aria-hidden', 'true');
       gLabel.textContent = child.label;
       list.appendChild(gLabel);
       Array.from(child.children).forEach(opt => {
@@ -126,6 +142,9 @@ export function enhanceSelect(sel) {
     });
     updateLabel();
     close();
+    // Native selects fire both input and change — mirror both so live
+    // listeners attached to either event follow programmatic selection.
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
@@ -170,14 +189,22 @@ export function enhanceSelect(sel) {
 
   wrap.addEventListener('keydown', (e) => {
     if (wrap.classList.contains('open')) {
+      const stepFocus = (dir) => {
+        // Skip disabled options when arrowing — mirrors native select behavior.
+        let idx = focusIdx;
+        for (let i = 0; i < optEls.length; i++) {
+          idx += dir;
+          if (idx < 0 || idx >= optEls.length) break;
+          if (optEls[idx].dataset.disabled !== '1') { focusIdx = idx; break; }
+        }
+        updateFocus();
+      };
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        focusIdx = Math.min(focusIdx + 1, optEls.length - 1);
-        updateFocus();
+        stepFocus(1);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        focusIdx = Math.max(focusIdx - 1, 0);
-        updateFocus();
+        stepFocus(-1);
       } else if (e.key === 'Home') {
         e.preventDefault();
         focusIdx = 0;
@@ -198,15 +225,33 @@ export function enhanceSelect(sel) {
       } else if (e.key === 'Tab') {
         close();
       } else if (e.key && e.key.length === 1) {
-        // Type-ahead: jump to the next option starting with the typed letter.
-        const ch = e.key.toLowerCase();
+        // Type-ahead: ignore Ctrl/Meta/Alt combos (e.g. Ctrl+F) so browser
+        // shortcuts keep working while the custom dropdown has focus.
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        // Multi-char buffer (500ms window): typing "da" matches "Danish"
+        // rather than jumping to "d" then "a" separately (native behavior).
+        const now = Date.now();
+        if (now - (wrap._typeTime || 0) > 500) wrap._typeBuf = '';
+        wrap._typeBuf = (wrap._typeBuf || '') + e.key.toLowerCase();
+        wrap._typeTime = now;
+        const buf = wrap._typeBuf;
         const start = focusIdx >= 0 ? focusIdx + 1 : 0;
         let found = -1;
         for (let i = 0; i < optEls.length; i++) {
           const idx = (start + i) % optEls.length;
           if (optEls[idx].dataset.disabled === '1') continue;
           const txt = (optEls[idx].textContent || '').trim().toLowerCase();
-          if (txt.startsWith(ch)) { found = idx; break; }
+          if (txt.startsWith(buf)) { found = idx; break; }
+        }
+        // Fall back to the single char so "ddd" still cycles d-options.
+        if (found < 0 && buf.length > 1) {
+          const ch = e.key.toLowerCase();
+          for (let i = 0; i < optEls.length; i++) {
+            const idx = (start + i) % optEls.length;
+            if (optEls[idx].dataset.disabled === '1') continue;
+            const txt = (optEls[idx].textContent || '').trim().toLowerCase();
+            if (txt.startsWith(ch)) { found = idx; break; }
+          }
         }
         if (found >= 0) {
           e.preventDefault();
@@ -333,12 +378,38 @@ export function initNavigation() {
   }
 
   // Hidden drawer must not be keyboard-focusable on mobile.
+  // Exported as resyncSidebarInert so late enhancements (pins.js) can
+  // re-apply the hidden-drawer tab order after injecting new buttons.
   function syncSidebarInert() {
     try {
       if (!sidebar) return;
       const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
-      if (isMobile && !sidebar.classList.contains('open')) sidebar.setAttribute('inert', '');
-      else sidebar.removeAttribute('inert');
+      const hidden = isMobile && !sidebar.classList.contains('open');
+      if ('inert' in sidebar) {
+        if (hidden) sidebar.setAttribute('inert', '');
+        else sidebar.removeAttribute('inert');
+      }
+      // Fallback for browsers without `inert`: hide from AT + drop from tab order.
+      if (hidden) {
+        sidebar.setAttribute('aria-hidden', 'true');
+        sidebar.querySelectorAll('a[href], button').forEach((el) => {
+          try {
+            if (!el.hasAttribute('data-naab-tab')) el.setAttribute('data-naab-tab', el.getAttribute('tabindex') || '');
+            el.setAttribute('tabindex', '-1');
+          } catch { /* ignore */ }
+        });
+      } else {
+        sidebar.removeAttribute('aria-hidden');
+        sidebar.querySelectorAll('a[href], button').forEach((el) => {
+          try {
+            const prev = el.getAttribute('data-naab-tab');
+            if (prev === '') el.removeAttribute('tabindex');
+            else if (prev != null) el.setAttribute('tabindex', prev);
+            el.removeAttribute('data-naab-tab');
+          } catch { /* ignore */ }
+        });
+        try { if (!('inert' in sidebar)) sidebar.removeAttribute('inert'); } catch { /* ignore */ }
+      }
     } catch { /* inert unsupported — CSS visibility still hides it */ }
   }
 
@@ -395,7 +466,9 @@ export function initNavigation() {
       return true;
     }
     const oldKey = storageGet('psak-ethical-dismissed');
-    if (oldKey) {
+    // Strict '1' only — matches init.js and theme.js: truthy garbage (e.g. a
+    // crafted "false") must not dismiss the banner forever.
+    if (oldKey === '1') {
       storageSet('naab_ethical_dismissed', '1');
       // One-way migration: drop the legacy key (same rule as theme.js).
       storageRemove('psak-ethical-dismissed');
@@ -440,33 +513,48 @@ export function initNavigation() {
     }
   });
 
-  // Number Stepper Enhancement
+  // Number Stepper Enhancement (supports integer and decimal steps via
+  // the native step attribute; defaults to 1 when absent/invalid)
   document.querySelectorAll('.num-stepper').forEach(stepper => {
     try {
       const input = stepper.querySelector('input[type=number]');
       if (!input) return;
       const parsedMin = parseFloat(input.min);
       const parsedMax = parseFloat(input.max);
+      const parsedStep = parseFloat(input.step);
       const min = Number.isFinite(parsedMin) ? parsedMin : 0;
       // An explicit max="0" is a real bound — only a missing/invalid max
       // falls back to the open-ended default.
       const max = Number.isFinite(parsedMax) ? parsedMax : 999999;
+      const stepAttr = Number.isFinite(parsedStep) && parsedStep > 0 ? parsedStep : 1;
+      const decimals = (() => {
+        try {
+          const s = String(input.step || '1');
+          const dot = s.indexOf('.');
+          return dot < 0 ? 0 : Math.min(6, s.length - dot - 1);
+        } catch { return 0; }
+      })();
+      const round = (v) => {
+        if (!Number.isFinite(v)) return v;
+        return decimals ? Number(v.toFixed(decimals)) : v;
+      };
       const sync = () => {
         stepper.querySelectorAll('.num-step-btn').forEach(btn => {
-          const dir = parseInt(btn.dataset.step, 10);
-          const step = Number.isFinite(dir) ? dir : 0;
-          const v = parseInt(input.value, 10);
+          const dir = parseFloat(btn.dataset.step);
+          const step = Number.isFinite(dir) && dir !== 0 ? Math.sign(dir) : 0;
+          const v = parseFloat(input.value);
           const cur = Number.isFinite(v) ? v : min;
           btn.disabled = (step < 0 && cur <= min) || (step > 0 && cur >= max);
         });
       };
     stepper.querySelectorAll('.num-step-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        const dir = parseInt(btn.dataset.step, 10);
+        const dir = parseFloat(btn.dataset.step);
         if (!Number.isFinite(dir) || dir === 0) return;
-        const v = parseInt(input.value, 10);
+        const inc = Math.sign(dir) * stepAttr;
+        const v = parseFloat(input.value);
         const cur = Number.isFinite(v) ? v : min;
-        input.value = Math.min(Math.max(cur + dir, min), max);
+        input.value = round(Math.min(Math.max(cur + inc, min), max));
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
         sync();
@@ -478,26 +566,27 @@ export function initNavigation() {
       sync();
     });
     input.addEventListener('blur', () => {
-      const v = parseInt(input.value, 10);
-      if (!Number.isFinite(v) || v < min) input.value = min;
-      else if (v > max) input.value = max;
+      const v = parseFloat(input.value);
+      if (!Number.isFinite(v) || v < min) input.value = round(min);
+      else if (v > max) input.value = round(max);
+      else input.value = round(v);
       sync();
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        const v = parseInt(input.value, 10);
+        const v = parseFloat(input.value);
         const cur = Number.isFinite(v) ? v : min;
-        input.value = Math.min(cur + 1, max);
+        input.value = round(Math.min(cur + stepAttr, max));
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
         sync();
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        const v = parseInt(input.value, 10);
+        const v = parseFloat(input.value);
         const cur = Number.isFinite(v) ? v : min;
-        input.value = Math.max(cur - 1, min);
+        input.value = round(Math.max(cur - stepAttr, min));
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
         sync();
@@ -608,4 +697,25 @@ export function initNavigation() {
   } catch (err) {
     console.error('[NaaB] FAQ accordion failed:', err);
   }
+}
+
+// Re-applies the hidden-drawer focus guard after late DOM injections
+// (pins.js adds .pin-btn buttons after initNavigation ran). Safe to call
+// any time: it queries the live sidebar and is a no-op on desktop.
+export function resyncSidebarInert() {
+  try {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+    const hidden = isMobile && !sidebar.classList.contains('open');
+    if (!hidden) return;
+    if ('inert' in sidebar) sidebar.setAttribute('inert', '');
+    sidebar.setAttribute('aria-hidden', 'true');
+    sidebar.querySelectorAll('a[href], button').forEach((el) => {
+      try {
+        if (!el.hasAttribute('data-naab-tab')) el.setAttribute('data-naab-tab', el.getAttribute('tabindex') || '');
+        el.setAttribute('tabindex', '-1');
+      } catch { /* ignore */ }
+    });
+  } catch { /* best-effort */ }
 }

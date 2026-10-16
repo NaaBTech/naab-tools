@@ -6,7 +6,6 @@
  */
 
 import { $, toast, copyText, focusResult } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
 
 export function initPwgenTool() {
   const pwGenBtn = $('pwGenerate');
@@ -87,19 +86,7 @@ export function initPwgenTool() {
     if (pwEntropyBits) pwEntropyBits.textContent = '';
   }
 
-  // Deep-link: share SETTINGS only — the generated password never enters the URL
-  function syncPwHash(len) {
-    writeHashParams({
-      len,
-      upper: pwUpper && pwUpper.checked ? '1' : '0',
-      lower: pwLower && pwLower.checked ? '1' : '0',
-      nums: pwNums && pwNums.checked ? '1' : '0',
-      syms: pwSyms && pwSyms.checked ? '1' : '0',
-      similar: pwSim && pwSim.checked ? '1' : '0',
-    });
-  }
-
-  // skipFocus=true on deep-link auto-run so page load never steals focus
+  // skipFocus=true keeps programmatic runs from stealing focus
   function generatePassword(skipFocus = false) {
     // Defensive: HTML guarantees these nodes, but never crash if the DOM was edited
     if (!pwOut || !pwLen) {
@@ -220,42 +207,23 @@ export function initPwgenTool() {
     });
   }
 
-  if ($('pwLink')) {
-    $('pwLink').addEventListener('click', async () => {
-      if (!pwOut || !pwLen) return;
-      if (pwOut.classList.contains('empty')) {
-        // Nothing valid yet — generate first (shares settings, never the password).
-        // Skip focus: the user clicked a link button, not Generate.
-        generatePassword(true);
-        if (pwOut.classList.contains('empty')) return; // generatePassword already toasted the reason
-      }
-      // Explicit share: sync current settings clamped like generatePassword
-      // (never the password), then copy
-      const raw = String(pwLen.value).trim();
-      const n = /^\d+$/.test(raw) ? parseInt(raw, 10) : 16;
-      syncPwHash(Math.min(Math.max(Number.isFinite(n) ? n : 16, 4), 256));
-      await copyShareLink();
-    });
-  }
-
-  // Deep-link restore: settings only (#len=..&upper=1...), then generate fresh
+  // Shoulder-surfing guard: mask/unmask the generated password (blur only —
+  // copy/download still work from the underlying text).
   try {
-    const hp = readHashParams();
-    if (hp.len || hp.upper || hp.lower || hp.nums || hp.syms || hp.similar) {
-      const rawLen = String(hp.len || '').trim();
-      const n = /^\d+$/.test(rawLen) ? parseInt(rawLen, 10) : NaN;
-      if (Number.isFinite(n)) {
-        const clamped = Math.min(Math.max(n, 4), 256);
-        if (pwLen) pwLen.value = String(clamped);
-        if (pwLenVal) pwLenVal.textContent = String(clamped);
-      }
-      const flags = [['upper', pwUpper], ['lower', pwLower], ['nums', pwNums], ['syms', pwSyms], ['similar', pwSim]];
-      for (const [k, el] of flags) {
-        if (el && (hp[k] === '1' || hp[k] === '0')) el.checked = hp[k] === '1';
-      }
-      generatePassword(true);
+    const copyBtn = $('pwCopy');
+    if (copyBtn && pwOut && !document.getElementById('pwMask')) {
+      const maskBtn = document.createElement('button');
+      maskBtn.type = 'button';
+      maskBtn.className = 'btn ghost';
+      maskBtn.id = 'pwMask';
+      maskBtn.setAttribute('aria-pressed', 'false');
+      maskBtn.textContent = 'Hide';
+      maskBtn.addEventListener('click', () => {
+        const masked = pwOut.classList.toggle('masked');
+        maskBtn.textContent = masked ? 'Show' : 'Hide';
+        maskBtn.setAttribute('aria-pressed', String(masked));
+      });
+      copyBtn.insertAdjacentElement('afterend', maskBtn);
     }
-  } catch {
-    // Ignore malformed deep links
-  }
+  } catch { /* mask toggle is progressive enhancement */ }
 }

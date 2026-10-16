@@ -33,19 +33,30 @@ function getSegmenter() {
 function charCount(s) {
   try {
     const seg = getSegmenter();
-    if (seg) return [...seg.segment(s)].length;
+    // Never spread a multi-MB segmentation into an array ([...seg.segment(s)]
+    // allocates one object per grapheme and OOMs on large pastes — count iteratively.
+    if (seg) {
+      let n = 0;
+      for (const _ of seg.segment(s)) n++;
+      return n;
+    }
   } catch { /* fall through */ }
   return [...s].length;
 }
 
+let encCache = null;
+function byteLen(s) {
+  try {
+    if (!encCache) encCache = new TextEncoder();
+    return encCache.encode(s).length;
+  } catch {
+    return s.length;
+  }
+}
+
 export function countText(text) {
   const s = String(text == null ? '' : text);
-  let bytes = 0;
-  try {
-    bytes = new TextEncoder().encode(s).length;
-  } catch {
-    bytes = s.length;
-  }
+  const bytes = byteLen(s);
   return `${charCount(s).toLocaleString('en-US')} chars · ${fmtSize(bytes)}`;
 }
 
@@ -66,7 +77,7 @@ export function initCounters() {
       const run = () => {
         queued = false;
         try {
-          out.textContent = countText(target.value);
+          out.textContent = countText(targetValue(target));
         } catch { /* best-effort */ }
       };
       try {
@@ -79,15 +90,22 @@ export function initCounters() {
   });
 }
 
+function targetValue(target) {
+  try {
+    if (typeof target.value === 'string') return target.value;
+    if (typeof target.textContent === 'string') return target.textContent;
+  } catch { /* ignore */ }
+  return '';
+}
+
 // Re-syncs every counter with its current field value. Called once after
-// tool initialization because deep-link restore fills fields programmatically
-// (no input events), which would otherwise leave stale "0 chars" readouts.
+// tool initialization so readouts never sit at a stale "0 chars".
 export function refreshCounters() {
   try {
     document.querySelectorAll('[data-count-for]').forEach((out) => {
       const target = document.getElementById(out.dataset.countFor);
       if (!target) return;
-      out.textContent = countText(target.value);
+      out.textContent = countText(targetValue(target));
     });
   } catch { /* best-effort */ }
 }

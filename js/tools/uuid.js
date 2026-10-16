@@ -5,7 +5,6 @@
  */
 
 import { $, toast, copyText, focusResult } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink } from '../core/deeplink.js';
 
 export function initUuidTool() {
   const uuidGenBtn = $('uuidGenerate');
@@ -101,7 +100,6 @@ export function initUuidTool() {
   // Note: monotonicity (same-ms ordering + clock-regression guard) holds
   // within a single page session only — lastTs/lastRand live in RAM and
   // reset on reload. Cross-reload ordering is not guaranteed.
-  // skipFocus=true on deep-link auto-run so page load never steals focus
   function generateUUIDs(skipFocus = false) {
     const verEl = $('uuidVer');
     const countEl = $('uuidCount');
@@ -155,39 +153,5 @@ export function initUuidTool() {
       const ok = await copyText(v);
       toast(ok ? 'UUIDs copied!' : 'Copy failed');
     });
-  }
-
-  if ($('uuidLink')) {
-    $('uuidLink').addEventListener('click', async () => {
-      // Clamp like generateUUIDs so the shared link is always valid
-      const countNode = $('uuidCount');
-      const raw = countNode ? String(countNode.value).trim() : '';
-      const n = /^\d+$/.test(raw) ? parseInt(raw, 10) : 1;
-      const clamped = Number.isFinite(n) ? String(Math.min(Math.max(n, 1), 100)) : '1';
-      const rawVer = $('uuidVer') ? $('uuidVer').value : 'v4';
-      const ver = rawVer === 'v7' || rawVer === 'v4' ? rawVer : 'v4';
-      writeHashParams({ ver, count: clamped });
-      await copyShareLink();
-    });
-  }
-
-  // Deep-link restore: settings only, then generate fresh.
-  // Generates ONLY when at least one param was actually applied —
-  // unknown values leave the form untouched and generate nothing.
-  try {
-    const hp = readHashParams();
-    let applied = 0;
-    if (hp.ver === 'v7' || hp.ver === 'v4') {
-      const verEl = $('uuidVer');
-      if (verEl) { verEl.value = hp.ver; verEl.dispatchEvent(new Event('change', { bubbles: true })); applied++; }
-    }
-    const n = /^\d+$/.test(String(hp.count || '').trim()) ? parseInt(hp.count, 10) : NaN;
-    if (Number.isFinite(n)) {
-      const cntEl = $('uuidCount');
-      if (cntEl) { cntEl.value = String(Math.min(Math.max(n, 1), 100)); applied++; }
-    }
-    if (applied > 0) generateUUIDs(true);
-  } catch {
-    // Ignore malformed deep links
   }
 }

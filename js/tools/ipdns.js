@@ -4,12 +4,9 @@
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, renderTableSafe, isIPv4, isIPv6, isDomain } from '../core/utils.js';
-import { readHashParams, writeHashParams, clearHashParams, copyShareLink } from '../core/deeplink.js';
 
-// Private/reserved targets are never written to the URL hash (RFC 1918 /
-// loopback / link-local / CGNAT / TEST-NET / IPv6 special ranges).
-// Kept as a pure helper so both the auto hash-sync and the explicit
-// Copy Link path enforce the same privacy rule.
+// Private/reserved targets are never sent to public lookup services
+// (RFC 1918 / loopback / link-local / CGNAT / TEST-NET / IPv6 special ranges).
 export function isPrivateIpTarget(v) {
   let s = String(v == null ? '' : v).trim();
   if (!s) return false;
@@ -163,16 +160,14 @@ export function initIpdnsTool() {
   }
 
   // Clear stale output whenever a lookup cannot run or fails: a previous
-  // target's table + Copy/Download/Print/Link buttons must never linger
-  // next to an error badge for the new input (copying them would leak the
-  // old target's data under the new target's context).
+  // target's table + Copy button must never linger next to an error badge
+  // for the new input (copying them would leak the old target's data under
+  // the new target's context).
   function resetLookupView() {
     const res = $('lookupResults');
     if (res) clearChildren(res);
-    for (const id of ['lookupCopy', 'lookupDownload', 'lookupPrint', 'lookupLink']) {
-      const b = $(id);
-      if (b) b.style.display = 'none';
-    }
+    const b = $('lookupCopy');
+    if (b) b.style.display = 'none';
   }
 
   async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
@@ -209,18 +204,21 @@ export function initIpdnsTool() {
     throw lastErr;
   }
 
-  // allowFocus=false on deep-link auto-run so page load never steals focus
-  async function lookupIp(ip, allowFocus = true) {
+// allowFocus=false keeps programmatic lookups from stealing focus
+async function lookupIp(ip, allowFocus = true) {
     const mySeq = ++lookupSeq;
     const myIp = $('lookupMyIp');
     lookupBtn.disabled = true;
     if (myIp) myIp.disabled = true;
     setStatusSpinner('Looking up IP ' + ip + '...');
+    // RFC 4007 zone ids ("%eth0") are link-scoped and meaningless to a remote
+    // API — strip for the fetch, keep the typed form for display only.
+    const queryIp = String(ip).split('%')[0] || ip;
 
     const urls = [
-      `https://ipwho.is/${encodeURIComponent(ip)}`,
-      `https://freeipapi.com/api/json/${encodeURIComponent(ip)}`,
-      `https://api.ipquery.io/${encodeURIComponent(ip)}`
+      `https://ipwho.is/${encodeURIComponent(queryIp)}`,
+      `https://freeipapi.com/api/json/${encodeURIComponent(queryIp)}`,
+      `https://api.ipquery.io/${encodeURIComponent(queryIp)}`
     ];
 
     // Try providers sequentially: ipwho.is returns HTTP 200 with
@@ -284,9 +282,6 @@ export function initIpdnsTool() {
       if (mySeq !== lookupSeq) return;
       renderLookupResults(rows);
       if ($('lookupCopy')) $('lookupCopy').style.display = 'inline-flex';
-      if ($('lookupDownload')) $('lookupDownload').style.display = 'inline-flex';
-      if ($('lookupPrint')) $('lookupPrint').style.display = 'inline-flex';
-      if ($('lookupLink')) $('lookupLink').style.display = 'inline-flex';
       setStatusBadge('ok', 'Done');
     } catch (e) {
       if (mySeq !== lookupSeq) return;
@@ -485,9 +480,6 @@ export function initIpdnsTool() {
       el.appendChild(renderTableSafe(rows));
 
       if ($('lookupCopy')) $('lookupCopy').style.display = 'inline-flex';
-      if ($('lookupDownload')) $('lookupDownload').style.display = 'inline-flex';
-      if ($('lookupPrint')) $('lookupPrint').style.display = 'inline-flex';
-      if ($('lookupLink')) $('lookupLink').style.display = 'inline-flex';
       if (outcome === 'done') setStatusBadge('ok', 'Done');
       else if (outcome === 'fallback') setStatusBadge('ok', 'Done', 'Fallback provider — CAA/SRV unavailable.');
       else if (outcome === 'nxdomain') setStatusBadge('warn', 'Not Found', 'Domain does not exist (NXDOMAIN).');
@@ -530,19 +522,17 @@ export function initIpdnsTool() {
     }
     // DoS guard: unbounded pastes would run validators on megabytes.
     if (v.length > 320) { resetLookupView(); setStatusBadge('err', 'Input too long', 'Input too long (max 320 characters).'); return; }
-    // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) stay out of the
-    // URL hash/history — they identify internal networks.
-    // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
+    // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) are never sent
+    // to public lookup services — they identify internal networks.
     const isPrivateTarget = isPrivateIpTarget(v);
-    if (isPrivateTarget) clearHashParams();
     if (isIPv4(v) || isIPv6(v)) {
       // Never send RFC-1918/loopback to public geo-IP services.
       if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
       lookupIp(v);
     }
     else if (isDomain(v)) {
-      // Internal hostnames are resolved locally only in intent — never query
-      // public DoH for them and never hash them (see isPrivateIpTarget).
+      // Internal hostnames are never queried on public DoH resolvers
+      // (see isPrivateIpTarget).
       if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.'); return; }
       lookupDomain(v);
     }
@@ -559,24 +549,6 @@ export function initIpdnsTool() {
         return;
       }
       toast(await copyText(text) ? 'Copied!' : 'Copy failed');
-    });
-  }
-
-  if ($('lookupLink')) {
-    $('lookupLink').addEventListener('click', async () => {
-      const inputEl = $('lookupInput');
-      const rawV = inputEl ? inputEl.value.trim() : '';
-      if (!rawV) { toast('Nothing to share yet'); return; }
-      // Normalize like the Lookup path so '10.0.0.1.' cannot leak via raw value.
-      const v = rawV.replace(/\/+$/, '').replace(/\.+$/, '');
-      if (isPrivateIpTarget(v) || isPrivateIpTarget(rawV)) {
-        clearHashParams();
-        toast('Private IP addresses are never included in share links');
-        await copyShareLink();
-        return;
-      }
-      writeHashParams({ q: v });
-      await copyShareLink();
     });
   }
 
@@ -677,7 +649,6 @@ export function initIpdnsTool() {
       try {
         const found = await detectPublicIp();
         $('lookupInput').value = found.ip;
-        // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
         toast(`Detected public ${found.version}: ${found.ip}`);
         await lookupIp(found.ip);
       } catch (e) {
@@ -687,26 +658,5 @@ export function initIpdnsTool() {
         lookupBtn.disabled = false;
       }
     });
-  }
-
-  // Deep-link restore: #q=8.8.8.8 (auto-runs the lookup without stealing focus)
-  try {
-    const hp = readHashParams();
-    if (typeof hp.q === 'string' && hp.q.trim() && hp.q.length <= 253) {
-      const q = hp.q.trim().replace(/\/+$/, '').replace(/\.+$/, '');
-      // Show the normalized value so input, lookup and URL always agree
-      $('lookupInput').value = q;
-      if (!q) return;
-      // Private/reserved IPs must never persist in the URL (same rule as
-      // click + Copy Link paths above) — a crafted #q=10.x link must not
-      // leave internal addresses in history after restore.
-      if (isPrivateIpTarget(q)) clearHashParams();
-      else writeHashParams({ q });
-      if (isIPv4(q) || isIPv6(q)) lookupIp(q, false);
-      else if (isDomain(q)) lookupDomain(q, false);
-      else setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.');
-    }
-  } catch {
-    // Ignore malformed deep links
   }
 }

@@ -9,13 +9,13 @@ Please report security issues privately — do not open a public issue.
 - Machine-readable contact: https://naabtools.ir/.well-known/security.txt
 
 Include the affected page/tool, steps to reproduce, and the potential
-impact. We will acknowledge receipt and keep you updated on remediation.
+impact. We will acknowledge receipt within 72 hours and keep you updated on remediation.
 
 ## Scope
 
 NaaB Tools is a fully client-side static site (no backend, no database).
 In-scope: XSS/DOM-clobbering in tool outputs, crypto misuse (AES/Hash/JWT),
-deep-link secret leakage, CSP bypass, open-redirect or framing issues.
+CSP bypass, open-redirect or framing issues.
 
 Out-of-scope: availability of third-party lookup APIs (ipwho.is,
 freeipapi.com, api.ipquery.io, ipify, DoH providers, HackerTarget),

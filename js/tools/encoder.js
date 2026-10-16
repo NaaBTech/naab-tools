@@ -3,8 +3,7 @@
  * Pure codecs live at module scope (exported for reuse); DOM wiring stays inside init.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, truncateSafe, stripBom } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom } from '../core/utils.js';
 
 export function encHtmlUnescape(s) {
   const namedEntities = {
@@ -187,11 +186,13 @@ export function initEncoderTool() {
 
   const encOps = {
     b64enc: s => b64encode(s),
-    b64dec: s => b64decode(s.trim()),
+    // Normalize ALL whitespace (not just outer trim): wrapped Base64 with
+    // interior newlines must decode like the JWT/hash paths already do.
+    b64dec: s => b64decode(s),
     b64urlenc: s => b64urlEncode(s),
     b64urldec: s => b64urlDecode(s),
     urlenc: s => encodeURIComponent(s),
-    urldec: s => decodeURIComponent(s.trim()),
+    urldec: s => decodeURIComponent(s.replace(/\s+/g, '')),
     hexenc: s => hexEncode(s),
     hexdec: s => hexDecode(s),
     htmlenc: s => escapeHtml(s),
@@ -209,6 +210,11 @@ export function initEncoderTool() {
     const rawInput = encInput.value;
     if (!rawInput) {
       encOutput.textContent = 'Enter text above, then click Encode or Decode.';
+      encOutput.classList.add('empty');
+      return;
+    }
+    if (!op || typeof encOps[op] !== 'function') {
+      encOutput.textContent = 'Error: Unknown codec operation — please reselect the format.';
       encOutput.classList.add('empty');
       return;
     }
@@ -239,24 +245,12 @@ export function initEncoderTool() {
     return fmt + dir;
   }
 
-  // Sync shareable state to the URL (skipped for huge inputs to avoid mega-URLs).
-  // Oversize input clears any previous hash so Copy Link never shares stale state.
-  function syncEncHash() {
-    const v = encInput.value;
-    if (!v || v.length > 2000) { clearHashParams(); return false; }
-    const fmt = encFormatSel ? encFormatSel.value : '';
-    if (!ENC_FORMATS.includes(fmt)) { clearHashParams(); return false; }
-    writeHashParams({ input: v, format: fmt, dir: encLastDir });
-    return true;
-  }
-
-  // skipFocus=true on deep-link auto-run so page load never steals focus
+  // skipFocus=true is kept for API compatibility (callers pass true on
+  // programmatic runs so page load never steals focus)
   function runExplicit(dir, skipFocus = false) {
     encLastDir = dir;
     runEnc(encOp(dir));
     if (!encOutput.classList.contains('empty')) {
-      // NOTE: no automatic URL sync — input text may itself be sensitive.
-      // Sharing is explicit via the Copy Link button.
       if (!skipFocus) focusResult(encOutput);
     }
   }
@@ -265,7 +259,12 @@ export function initEncoderTool() {
   if ($('encDecode')) $('encDecode').addEventListener('click', () => runExplicit('dec'));
   if ($('encLive')) $('encLive').addEventListener('change', (e) => {
     encLiveMode = e.target.checked;
-    if (encLiveMode && encLastOp) runEnc(encOp(encLastDir));
+    // If live was enabled before any explicit run, there is no last op yet —
+    // run immediately with the current format/dir so toggling live does something.
+    if (encLiveMode) {
+      if (encLastOp) runEnc(encOp(encLastDir));
+      else if (encInput.value) runExplicit(encLastDir);
+    }
   });
 
   // Debounced live re-apply (150ms) — typing a large paste no longer freezes per keystroke
@@ -339,29 +338,5 @@ export function initEncoderTool() {
       const ok = await copyText(v);
       toast(ok ? 'Copied!' : 'Copy failed');
     });
-  }
-
-  if ($('encLink')) {
-    $('encLink').addEventListener('click', async () => {
-      if (!encInput.value.trim()) { toast('Nothing to share yet'); return; }
-      if (!syncEncHash()) { toast('Input too long or format invalid — cannot share via URL'); return; }
-      await copyShareLink();
-    });
-  }
-
-  // Deep-link restore: #input=...&format=...&dir=...
-  try {
-    const hp = readHashParams();
-    if (hp.input || hp.format) {
-      if (hp.format && ENC_FORMATS.includes(hp.format)) {
-        encFormatSel.value = hp.format;
-        encFormatSel.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      if (hp.input) encInput.value = truncateSafe(String(hp.input), 2000);
-      if (hp.dir === 'dec' || hp.dir === 'enc') encLastDir = hp.dir;
-      if (encInput.value) runExplicit(encLastDir, true);
-    }
-  } catch {
-    // Ignore malformed deep links
   }
 }

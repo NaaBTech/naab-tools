@@ -53,7 +53,8 @@
    BASE
    ============================================================ */
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+*, *::before, *::after { box-sizing: inherit; }
+html { box-sizing: border-box; scroll-behavior: smooth; }
 html, body { margin: 0; padding: 0; overflow-x: hidden; overflow-x: clip; }
 img, svg { max-width: 100%; }
 pre { overflow: auto; max-width: 100%; }
@@ -227,7 +228,6 @@ header.topbar {
   .panel.with-faq > .breadcrumbs { grid-column: 1 / -1; }
   .panel.with-faq:has(> .breadcrumbs) > .faq-card { grid-row: 2 / span 20; }
 }
-.breadcrumbs { margin: 0; font-size: 12px; color: var(--text-dim); min-width: 0; }
 .breadcrumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .breadcrumbs li { display: inline-flex; align-items: baseline; gap: 6px; }
 .crumb-sep { display: inline-flex; align-self: center; position: relative; top: 1px; color: var(--text-dim); }
@@ -252,7 +252,7 @@ header.topbar {
     clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 50%));
   }
   to {
-    clip-path: circle(150% at var(--theme-x, 50%) var(--theme-y, 50%));
+    clip-path: circle(150vmax at var(--theme-x, 50%) var(--theme-y, 50%));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -333,7 +333,7 @@ input[type="file"].file-input-hidden {
 
 /* Dynamic action buttons start hidden via inline style in HTML and are
    revealed by JS with an explicit display value — no CSS hiding here so
-   JS can show Copy Results and Copy Link side by side. */
+   JS controls exactly which buttons appear. */
 
 /* Category sidebar navigation (fully expanded, vertical) */
 .catnav {
@@ -367,9 +367,10 @@ input[type="file"].file-input-hidden {
 }
 .cat-menu a, .cat-menu li > a {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  padding: 10px 10px 10px 16px; border-radius: 8px; cursor: pointer; font-size: 13px;
   color: var(--text-dim); transition: all .15s; white-space: nowrap; outline: none;
   position: relative; text-decoration: none; width: 100%; height: 100%;
+  min-height: 40px;
 }
 .cat-menu a::before, .cat-menu li::before {
   content: ""; position: absolute; left: 5px; top: 50%; transform: translateY(-50%);
@@ -491,7 +492,7 @@ textarea { resize: vertical; min-height: 110px; font-family: ui-monospace, "SF M
 .csel.open .csel-caret { transform: rotate(180deg); color: var(--accent); }
 .csel-list {
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60;
-  list-style: none; margin: 0; padding: 6px; overflow-y: auto; max-height: 260px;
+  list-style: none; margin: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; max-height: 260px;
   background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px;
   box-shadow: 0 12px 28px rgba(0,0,0,0.32), 0 2px 8px rgba(0,0,0,0.18);
   transform-origin: top left; display: none;
@@ -619,6 +620,10 @@ table.results th, table.results td { padding: 9px 12px; text-align: left; border
 table.results th { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
 table.results td { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
 table.results tr:last-child th, table.results tr:last-child td { border-bottom: none; }
+/* Results table record-count column (replaces inline styles in renderTableSafe) */
+.results td.rec-count { font-size: 12px; color: var(--text-dim); width: 7%; }
+/* Subdivision table network column (replaces inline style in renderSubdivisions) */
+.subdiv-table td.subdiv-net { font-weight: 700; }
 /* Dynamic result containers may inject wide tables — allow horizontal scroll on small screens */
 #cidrResults, #lookupResults, #cidrSubnets, #hashResults, #jsonFormatted, #jsonTree {
   overflow-x: auto;
@@ -763,6 +768,8 @@ footer a { color: var(--accent); text-decoration: none; }
 }
 @media (max-width: 700px) {
   .footer-inner { grid-template-columns: 1fr; gap: 20px; }
+  .home-hero { min-height: auto; padding: 36px 16px; }
+  .home-orb-1, .home-orb-2 { opacity: 0.25; }
 }
 /* Loading spinner */
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
@@ -874,6 +881,9 @@ mark.rx-hit { background: rgba(25,118,255,0.35); color: inherit; border-radius: 
   font-weight: 600; letter-spacing: .02em; margin-bottom: 12px;
 }
 .pw-output.empty { color: var(--text-dim); font-style: italic; font-weight: 400; font-size: 13px; }
+/* Shoulder-surfing guard: blur the password on demand (copy/download read
+   the underlying text, so only the visual is masked). */
+.pw-output.masked { filter: blur(6px); user-select: none; }
 .pw-opts { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }
 .pw-opts .switch { font-size: 13px; color: var(--text); }
 .entropy-bar { height: 8px; border-radius: 999px; background: var(--bg-elev-2); overflow: hidden; margin-bottom: 6px; }
@@ -1517,10 +1527,6 @@ html.js .reveal:not(.visible) { opacity: 0; transform: translateY(30px); }
 #lookupResults { margin-top: 4px; }
 #lookupResults:empty { margin-top: 0; }
 
-/* ---- Entropy: Strong/Very Strong stay green ---- */
-.entropy-fill.strong, .entropy-fill.vstrong { background: var(--success); }
-.entropy-label.strong, .entropy-label.vstrong { background: rgba(16,185,129,0.15); color: var(--success); }
-
 /* ---- Outputs: consistent type scale ---- */
 .pw-output, .uuid-output { font-variant-numeric: tabular-nums; }
 .output:empty::before, .pw-output:empty::before, .uuid-output:empty::before { content: "\2014"; color: var(--text-dim); }
@@ -1634,29 +1640,18 @@ html.js .reveal:not(.visible) { opacity: 0; transform: translateY(30px); }
 /* Fragment-anchored headings shouldn't hide under the sticky topbar */
 .faq-card, .card h1, .card h2 { scroll-margin-top: 90px; }
 
-/* Print-only brand header (injected by js/core/print.js) */
-.print-brand { display: none; }
-
-/* ---- Print: light ink-friendly report output ---- */
+/* ---- Print: light ink-friendly output for browser printing (Ctrl+P) ---- */
 @media print {
   @page { margin: 15mm 12mm; }
   :root { color-scheme: light; }
   body { background: #fff; color: #000; }
-  .print-brand {
-    display: flex; align-items: center; gap: 10px;
-    margin: 0 0 16px; padding-bottom: 10px;
-    border-bottom: 2px solid #000;
-  }
-  .print-brand img { width: 32px; height: 32px; }
-  .print-brand-name { font-size: 18px; font-weight: 800; color: #000; }
-  .print-copy { margin-left: auto; font-size: 11px; color: #333; }
   .topbar, .sidebar, .sidebar-overlay, .hamburger, .back-to-top, .toast,
   .tool-search, .theme-toggle, .ethical-close, .btn-row, .home-cta-row,
   .dork-sidebar, .json-view, .search-results, .home-hero-bg, .home-hero-grid,
   .home-orb, .home-orb-1, .home-orb-2, .ethical, .home-cta-final-bg,
   .home-quick-search, .home-stats, .home-cat-count, .share-menu,
   .faq-card, footer, .breadcrumbs, .dropzone, .char-count,
-  .enc-actions, .enc-controls, .csel-list, .dtp-panel { display: none !important; }
+  .enc-actions, .csel-list, .dtp-panel { display: none !important; }
   .home-hero { min-height: auto; padding: 0; }
   .page { display: block; }
   .content { padding: 0; }
@@ -1677,6 +1672,8 @@ html.js .reveal:not(.visible) { opacity: 0; transform: translateY(30px); }
   .diff-del .diff-sign, .diff-add .diff-sign { color: #000; }
   .card, .contact-form, .faq, .dork-preview,
   .home-cat-card, .contact-card, .home-feature, .verify-card, .aes-meta { break-inside: auto; }
+  /* Never split a single result row across pages (tables still break between rows) */
+  table.results tr, .diff-view .diff-row { break-inside: avoid; }
   /* Browsers drop backgrounds on paper — keep match/change marks visible */
   mark.rx-hit { outline: 1px solid #000; background: #fff; }
   .diff-chg-del, .diff-chg-add { outline: 1px solid #000; background: #fff; }

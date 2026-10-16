@@ -5,7 +5,7 @@
  * Payload format v1 ("NAL1" magic + iteration count + salt + IV + ciphertext):
  * new ciphertexts are always v1; legacy magic-less payloads (16 B salt, 12 B IV,
  * 600,000 iterations) still decrypt for backward compatibility.
- * No plaintext, passphrase or ciphertext is ever written to the URL (see deeplink.js).
+ * No plaintext, passphrase or ciphertext is ever written to the URL.
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64 } from '../core/utils.js';
@@ -191,7 +191,11 @@ export function initAesTool() {
 
     clearChildren(status);
     clearAesMeta();
+    // Clear stale output on every validation failure: an old ciphertext must
+    // never linger next to an error badge (copy would export it as current).
+    const failOut = () => { out.textContent = 'Output will appear here.'; out.classList.add('empty'); };
     if (!pass) {
+      failOut();
       status.appendChild(makeBadge('err', 'Passphrase required'));
       status.appendChild(document.createTextNode(' Enter a passphrase above, then click Execute Operation.'));
       return;
@@ -201,6 +205,7 @@ export function initAesTool() {
       status.appendChild(document.createTextNode(' Passphrase is shorter than 8 characters — use a longer, high-entropy passphrase for real protection.'));
     }
     if (!input) {
+      failOut();
       status.appendChild(makeBadge('err', 'Input required'));
       status.appendChild(document.createTextNode(
         mode === 'encrypt'
@@ -216,11 +221,13 @@ export function initAesTool() {
     // tool itself produced near the boundary).
     const inputBytesLen = new TextEncoder().encode(input).length;
     if (mode === 'encrypt' && inputBytesLen > 1024 * 1024) {
+      failOut();
       status.appendChild(makeBadge('err', 'Input too large'));
       status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again.'));
       return;
     }
     if (pass.length > 1024) {
+      failOut();
       status.appendChild(makeBadge('err', 'Passphrase too long'));
       status.appendChild(document.createTextNode(' Passphrase is limited to 1024 characters.'));
       return;
@@ -362,4 +369,25 @@ export function initAesTool() {
       aesPassToggleBtn.innerHTML = show ? eyeOffSvg : eyeSvg;
     });
   }
+
+  // CapsLock warning: a wrong-case passphrase silently fails GCM auth, so
+  // surface the keyboard state while typing (progressive enhancement only).
+  try {
+    if (aesPassInput && typeof KeyboardEvent !== 'undefined' && !document.getElementById('aesCapsHint')) {
+      const capsHint = document.createElement('div');
+      capsHint.className = 'field-hint is-hidden';
+      capsHint.id = 'aesCapsHint';
+      capsHint.setAttribute('aria-live', 'polite');
+      capsHint.textContent = 'CapsLock is on — passphrases are case-sensitive.';
+      aesPassInput.insertAdjacentElement('afterend', capsHint);
+      const syncCaps = (e) => {
+        let on = false;
+        try { on = !!(e && typeof e.getModifierState === 'function' && e.getModifierState('CapsLock')); } catch { /* ignore */ }
+        capsHint.classList.toggle('is-hidden', !on);
+      };
+      aesPassInput.addEventListener('keydown', syncCaps);
+      aesPassInput.addEventListener('keyup', syncCaps);
+      aesPassInput.addEventListener('blur', () => capsHint.classList.add('is-hidden'));
+    }
+  } catch { /* caps hint is best-effort */ }
 }

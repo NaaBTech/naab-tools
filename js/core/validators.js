@@ -26,10 +26,13 @@ export function isIPv6(str) {
   const pct = s.indexOf('%');
   if (pct >= 0) {
     let zone = s.slice(pct + 1);
-    // RFC 6874: "%25eth0" in URLs decodes to zone "eth0".
-    if (zone.startsWith('25') && zone.length > 2) zone = zone.slice(2);
+    // RFC 6874: "%25eth0" in URLs decodes to zone "eth0". Only strip a real
+    // "%25" prefix (pct+3 chars); a zone that merely starts with "25" (e.g.
+    // "%250") must keep its digits. An empty zone after stripping is invalid.
+    if (s.slice(pct, pct + 3) === '%25') zone = s.slice(pct + 3);
     addr = s.slice(0, pct);
-    if (!addr || !/^[A-Za-z0-9._-]{1,64}$/.test(zone)) return false;
+    if (!addr || !zone || !/^[A-Za-z0-9._-]{1,64}$/.test(zone)) return false;
+    if (/^[-.]/.test(zone)) return false;
   }
   // Standard RFC 4291 / RFC 5952 IPv6 regex pattern.
   // NOTE: no fe80-specific shortcut — truncated forms like "fe80:1" must not
@@ -68,6 +71,28 @@ export function isDomain(str) {
 }
 
 /* NOTE: only validators with real callers live here (isIPv4/isIPv6/isDomain,
-   used via utils.js re-export). Superseded helpers (isValidTarget/Port/Cidr/
+   isHostname, used via utils.js re-export). Superseded helpers (isValidTarget/Port/Cidr/
    Hex/Base64/Base64Url) were removed: every tool carries its own stricter
    local validation, and dead exports are a liability, not an API. */
+
+// Strict hostname for shell targets (revshell): unlike isDomain (which allows
+// "_" service labels like _dmarc for DNS TXT lookups and Unicode IDN), a
+// reverse-shell target must be a plain connectable hostname.
+export function isHostname(str) {
+  if (typeof str !== 'string') return false;
+  const s = str.trim().toLowerCase().replace(/\.+$/, '');
+  if (!s || s.length > 253 || /\s/.test(s)) return false;
+  if (/^[0-9.]+$/.test(s)) return false;
+  if (s === 'localhost') return true;
+  const labels = s.split('.');
+  if (labels.length < 2) return false;
+  for (const lbl of labels) {
+    if (!lbl || lbl.length > 63) return false;
+    // ASCII only, no underscore: [a-z0-9-], never leading/trailing hyphen.
+    if (!/^[a-z0-9-]+$/.test(lbl)) return false;
+    if (lbl.startsWith('-') || lbl.endsWith('-')) return false;
+  }
+  const tld = labels[labels.length - 1];
+  if (!/^[a-z]{2,63}$/.test(tld)) return false;
+  return true;
+}

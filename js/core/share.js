@@ -3,11 +3,10 @@
  * Web Share API with a privacy-safe fallback menu (copy link + social intents).
  *
  * Always shares the CLEAN canonical page URL (origin + pathname, hash stripped).
- * No tool writes state to location.hash except through its explicit "Copy Link
- * with Results/Settings" button — Share must never leak any of that. Stateful
- * links stay opt-in via each tool's own Copy Link button.
- * All targets are user-initiated outbound navigations (no tracking,
- * no third-party scripts) — same model as the Dork "Open in Google" button.
+ * Tools never write state to location.hash, so Share can never leak tool
+ * state or data. All targets are user-initiated outbound navigations
+ * (no tracking, no third-party scripts) — same model as the Dork
+ * "Open in Google" button.
  */
 
 import { $, toast, copyText } from './utils.js';
@@ -15,8 +14,8 @@ import { $, toast, copyText } from './utils.js';
 const enc = (s) => encodeURIComponent(String(s));
 
 // Canonical share URL: origin + pathname only (hash AND query stripped —
-// UTM/future ? params must never leak into Share; stateful links stay opt-in
-// via each tool's Copy Link button). Works on https, localhost and file://.
+// UTM/future ? params must never leak into Share). Works on https,
+// localhost and file://.
 export function cleanShareUrl() {
   try {
     const u = new URL(window.location.href);
@@ -53,6 +52,11 @@ function closeMenu(btn, menu) {
   if (closeMenu._onKey) {
     try { document.removeEventListener('keydown', closeMenu._onKey, true); } catch { /* ignore */ }
     closeMenu._onKey = null;
+  }
+  if (closeMenu._onViewport) {
+    try { window.removeEventListener('resize', closeMenu._onViewport); } catch { /* ignore */ }
+    try { document.removeEventListener('scroll', closeMenu._onViewport, true); } catch { /* ignore */ }
+    closeMenu._onViewport = null;
   }
 }
 
@@ -91,15 +95,35 @@ function openFallbackMenu(btn) {
     menu.appendChild(a);
   }
 
-  // Anchor under the button (fixed so sticky topbar scrolling cannot detach it)
+  // Anchor under the button (fixed so sticky topbar scrolling cannot detach it).
+  // Flips above the button when there is no room below (near-bottom buttons).
   document.body.appendChild(menu);
   try {
     const r = btn.getBoundingClientRect();
     const w = menu.offsetWidth || 200;
-    menu.style.top = `${r.bottom + 8}px`;
+    const h = menu.offsetHeight || 220;
+    const below = r.bottom + 8 + h <= window.innerHeight - 8;
+    menu.style.top = below ? `${r.bottom + 8}px` : `${Math.max(8, r.top - h - 8)}px`;
     menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
   } catch { /* keep default placement */ }
   btn.setAttribute('aria-expanded', 'true');
+
+  // Roving focus: Up/Down moves between menu items per ARIA menu pattern.
+  menu.addEventListener('keydown', (e) => {
+    try {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      const items = Array.from(menu.querySelectorAll('.share-item'));
+      if (!items.length) return;
+      e.preventDefault();
+      const cur = items.indexOf(document.activeElement);
+      let next = 0;
+      if (e.key === 'ArrowDown') next = cur < 0 ? 0 : (cur + 1) % items.length;
+      else if (e.key === 'ArrowUp') next = cur < 0 ? items.length - 1 : (cur - 1 + items.length) % items.length;
+      else if (e.key === 'Home') next = 0;
+      else next = items.length - 1;
+      items[next].focus({ preventScroll: true });
+    } catch { /* best-effort */ }
+  });
 
   closeMenu._onDoc = (e) => {
     if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeMenu(btn, menu);
@@ -111,6 +135,8 @@ function openFallbackMenu(btn) {
       try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
     }
   };
+  // A resize/scroll would detach the anchored menu from the button: close it.
+  closeMenu._onViewport = () => closeMenu(btn, menu);
   // Keyboard Tab-out orphans the floating menu (click/Escape are not the
   // only ways out): close when focus leaves both the menu and the button.
   menu.addEventListener('focusout', (e) => {
@@ -122,6 +148,8 @@ function openFallbackMenu(btn) {
   try {
     document.addEventListener('click', closeMenu._onDoc, true);
     document.addEventListener('keydown', closeMenu._onKey, true);
+    window.addEventListener('resize', closeMenu._onViewport);
+    document.addEventListener('scroll', closeMenu._onViewport, true);
   } catch { /* best-effort */ }
   try {
     const first = menu.querySelector('.share-item');

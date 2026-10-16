@@ -152,8 +152,9 @@ export function initTheme() {
   }
 
   // Sync theme across open tabs (deletion/garbage reverts others to OS).
+  // e.key === null means localStorage.clear() — treat like a deletion.
   window.addEventListener('storage', (e) => {
-    if (e.key !== NEW_THEME_KEY) return;
+    if (e.key !== null && e.key !== NEW_THEME_KEY) return;
     const t = e.newValue === 'light' ? 'light' : (e.newValue === 'dark' ? 'dark' : null);
     if (t) {
       if (document.documentElement.getAttribute('data-theme') !== t) applyTheme(t, null, false);

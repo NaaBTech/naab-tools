@@ -16,19 +16,17 @@
 - **Resilient Network Tools**:
  - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **Quad9** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
  - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
-- **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
+ - **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
 - **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication plus per-tool FAQ), and an XML sitemap.
-- **Shareable Results (explicit only)**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Only clicking a per-tool **“Copy Link with Results”** (or **“Copy Link with Settings”** for the generators) writes non-sensitive state to the hash (via `history.replaceState`, so no history spam), making results bookmarkable — secrets (passphrases, HMAC keys, tokens, ciphertexts, outputs) are never put in URLs.
-- **Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL (hash stripped), so no tool state or data ever leaks through Share. Stateful links stay opt-in via each tool's own “Copy Link with Results / Settings” button.
+- **Clean URLs, always**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Tool inputs never enter the URL, so sharing an address never exposes what you typed.
+- **Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL, so no tool state or data ever leaks through Share.
 - **Installable PWA**: offline Service Worker (`sw.js`, cache-first app shell) + `beforeinstallprompt` Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
-- **One-click .txt downloads**: Every tool page has a Download button that saves its output (digests with labels, CIDR reports, UUID lists, decoded JWT, queries…) as a timestamped `naab-<tool>-*.txt` file — 100% client-side via Blob, placeholders never save.
-- **Print reports**: A Print button on every tool page uses the built-in print stylesheet (navigation, FAQ, footer and buttons hidden; logo, name and copyright header injected) for clean paper/PDF reports.
-- **Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you — including values restored from shared links.
+- **Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you.
 - **Pinned tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage, disclosed in the privacy policy) — no layout shift, no separate section.
 - **Live everything**: Encoder suggests the pasted format (Base64/Hex/URL/Binary/HTML) with one-click apply, regex re-tests while typing, and numeric inputs get steppers where valid.
 - **Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
 - **Code screenshots**: Any snippet becomes a themed PNG (window chrome, line numbers, syntax colors, 2x retina) with download and image-copy — rendered on Canvas, no libraries.
-- **Keyboard-First Results**: Explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved. Deep-link auto-runs on page load never steal focus.
+- **Keyboard-First Results**: Explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
 
 ---
 
@@ -41,12 +39,12 @@
 | **AES Encrypt / Decrypt** | [`/aes/`](./aes/) | AES-256-GCM symmetric encryption with 16-byte salt, 12-byte IV, PBKDF2 (600k rounds), versioned v1 payloads with legacy-payload backward compatibility, weak-passphrase warning, and explicit wrong passphrase / corrupted ciphertext detection. |
 | **Reverse Shell Generator** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
 | **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Directory Listings, Config Files, DB Backups, Login Panels, IoT/Cameras, Vulnerabilities…) with live filter and Google Search launch. |
-| **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
+| **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and Quad9 for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
 | **Subnet / CIDR Calculator** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
 | **JSON Parser & Formatter** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree view (large structures truncated for responsiveness), and file drag-and-drop (max 5 MB). |
 | **Unix Timestamp Converter** | [`/ts/`](./ts/) | Epoch timestamp converter with seconds/ms/µs/ns auto-detect, live current timestamp counter, custom calendar date-time picker, and explicit IANA time-zone display. |
-| **Regex Tester** | [`/regex/`](./regex/) | Live regular-expression matcher with highlighted hits, capture-group listing, flag toggles, syntax-error reporting, and a quick-reference cheatsheet. |
+| **Regex Tester** | [`/regex/`](./regex/) | Live regular-expression matcher with highlighted hits, capture-group listing, flag toggles (incl. unicode-sets `v`, mutually exclusive with `u`), nested-quantifier ReDoS guard, syntax-error reporting, and a quick-reference cheatsheet. |
 | **Text Diff Checker** | [`/diff/`](./diff/) | Line-based unified diff with add/remove coloring, change summary, swap, and file-size guards. |
 | **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with window chrome, line numbers, per-language highlighting, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
@@ -92,12 +90,9 @@ NaaBTools/
 │ │ ├── init.js # Synchronous <head> pre-hydration (theme + banner + JS flag, prevents FOUC)
 │ │ ├── utils.js # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
 │ │ ├── validators.js # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
-│ │ ├── deeplink.js # URL-hash deep-link helpers (shareable state, secrets excluded)
 │ │ ├── theme.js # Dark/light theme management with View Transitions
 │   │   ├── search.js           # Ctrl+K / Cmd+K quick switcher and search indexing
 │ │ ├── share.js # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
-│ │ ├── download.js # data-download buttons → timestamped .txt via Blob (labelled rows, empty-guards)
-│ │ ├── print.js # data-action=print buttons → window.print() + print-only brand header
 │ │ ├── counters.js # data-count-for live chars/size readouts
 │ │ ├── pins.js # Opt-in sidebar pinning (naab_pinned localStorage)
 │ │ ├── toolnav.js # Injected breadcrumb trail from toolMeta
@@ -169,31 +164,57 @@ Visit `http://localhost:8080` in your web browser.
 Every push/PR runs `.github/workflows/ci.yml`:
 
 ```bash
-# JS syntax (all modules + service worker)
+# JS syntax (all modules + service worker + scripts)
 node --check js/app.js # repeat per file, or loop js/**/*.js sw.js
 
-# Full static-site checks: links, CSP, manifest, sitemap,
+# Strict module-goal syntax: browsers parse js/** + sw.js as ES modules
+# but plain --check on .js is lenient — CI re-checks each via a .mjs copy
+
+# Behavioral regression suite: known vectors, codec/AES/JWT roundtrips
+# (vs OpenSSL-independent expectations), base64 strictness, unicode + fuzz
+node scripts/behavioral-tests.mjs
+
+# Full static-site checks: links, CSP (incl. _headers parity), manifest, sitemap,
 # JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
 python scripts/validate.py
 ```
 
-Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — CI fails on stale dates.
+Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — run
+`node scripts/bump-sitemap.cjs` first (CI fails on stale dates).
 Bump `SW_VERSION` in `sw.js` on any release that changes `css/`/`js` (a monthly
 scheduled CI run also guards staleness between pushes).
+
+### Deploy checklist (prevents stale-cache / stale-index incidents)
+
+1. `node scripts/bump-sitemap.cjs` — refresh `<lastmod>` (CI fails past 120 days).
+2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
+   worker cache is version-purged on activate, so forgetting the bump strands users
+   on old CSS/JS behind the SW cache.
+3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
+   mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
+   on `connect-src` drift.
+4. `python scripts/validate.py` must exit 0 (links, CSP, manifest, sitemap, JSON-LD,
+   JS hygiene, `security.txt`, CNAME, `.htaccess`, `_headers`).
+5. `node scripts/behavioral-tests.mjs` must exit 0 (vectors, roundtrips, fuzz).
 
 ### Static Hosting
 
 Upload the entire folder directly to your web server document root (`public_html` / `htdocs` / `dist`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making tool pages portable across subfolders or root domains. Two root-absolute exceptions for domain-root installs: `404.html` deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it, and `.htaccess` assumes `RewriteBase /` + `ErrorDocument /404.html` (for a subfolder install e.g. `example.com/tools/`, set `ErrorDocument /tools/404.html` and `RewriteBase /tools/` as noted at the top of `.htaccess`).
 
-### Sharing Results (Deep Links)
+TLS / apex: HSTS is sent (no redirect in `.htaccess` — terminate TLS at the host/CDN).
+On classic Apache/DirectAdmin without a CDN, uncomment the www→apex block at the top
+of `.htaccess`; on GitHub/Cloudflare Pages configure the apex + `www` DNS records and
+the primary-domain redirect in the Pages dashboard instead (static hosts ignore `.htaccess`).
 
-Tools write their shareable, non-sensitive state to the URL hash **only when you click “Copy Link with Results”** (or **“Copy Link with Settings”** for the generators) (via `history.replaceState`, so no history spam) — e.g. `/cidr/#cidr=192.168.1.0%2F24&split=26`. Running tools, typing, or converting never touches the URL. Secrets are never put in URLs: AES passphrases/ciphertexts, HMAC keys, JWT tokens, and generated passwords/outputs are always excluded (password/UUID links carry settings only). Sensitive free-text inputs (hash plaintext, encoder input, JSON documents — which may themselves contain passwords or tokens) are only added to the URL explicitly via **Copy Link**, never automatically on every run.
+### Sharing Pages
+
+The topbar Share button shares the clean canonical page URL (no tool state or input ever enters the URL). Running tools, typing, or converting never touches the URL.
 
 ---
 
 ## Security & Privacy Policy
 
-1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools — plus the offline Service-Worker cache and opt-in URL-hash share links, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
+1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
 2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `dns.quad9.net`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.

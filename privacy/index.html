@@ -74,7 +74,7 @@
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
     <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
-      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <img class="logo" width="42" height="42" src="../assets/logo.svg" alt="NaaB Tools logo">
       <div>
         <span class="brand-name">NaaB Tools</span>
         <span class="sub">Fast. Private. Browser-native.</span>
@@ -83,8 +83,8 @@
   </div>
   <div class="tool-search" id="toolSearchWrap" role="search">
     <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
-    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <input type="search" id="toolSearch" aria-keyshortcuts="Control+K Meta+K" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd></span>
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
   <div class="topbar-right">
@@ -185,7 +185,7 @@
           <h2>External Network Requests</h2>
           <p>Almost every tool runs 100% offline in your browser. Only the following actions intentionally leave your device, always initiated directly from your browser:</p>
           <ul>
-            <li><strong>IP / DNS Lookup</strong> (including "My Public IP"): queries are sent to public services for IP geolocation and public-IP detection (ipwho.is, freeipapi.com, api.ipquery.io, api.ipify.org, api6.ipify.org) and to DNS-over-HTTPS providers (Cloudflare cloudflare-dns.com, Google dns.google, Quad9 dns.quad9.net), plus — only when every DoH provider is unreachable — a fallback DNS API (api.hackertarget.com). The query content (the IP or domain you look up) is sent to those third-party services. Private and reserved addresses and internal hostnames (localhost, .local, .internal, .lan and similar) are blocked inside your browser first: they are never transmitted and never added to share links.</li>
+            <li><strong>IP / DNS Lookup</strong> (including "My Public IP"): queries are sent to public services for IP geolocation and public-IP detection (ipwho.is, freeipapi.com, api.ipquery.io, api.ipify.org, api6.ipify.org) and to DNS-over-HTTPS providers (Cloudflare cloudflare-dns.com, Google dns.google, Quad9 dns.quad9.net), plus — only when every DoH provider is unreachable — a fallback DNS API (api.hackertarget.com). The query content (the IP or domain you look up) is sent to those third-party services. Private and reserved addresses and internal hostnames (localhost, .local, .internal, .lan and similar) are blocked inside your browser first: they are never transmitted. Tool inputs are never placed in the page URL, so sharing the address never exposes what you typed.</li>
             <li><strong>Google Dork Builder <svg class="inline-ico" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg> "Open in Google":</strong> clicking this button opens Google Search with your built query in a new tab (opened via <code>window.open</code> with <code>noopener,noreferrer</code>). The full query text is therefore transmitted to Google. Nothing is sent until you click.</li>
             <li><strong>Top-bar Share:</strong> the Share button opens your operating system's share sheet or a menu (Telegram, WhatsApp, X, LinkedIn, Email, copy link). Choosing a target transmits the clean page URL and page title to that service — never any tool state or input. Nothing is sent until you pick a target.</li>
             <li><strong>Contact form:</strong> clicking Send Message opens your own email client with a pre-filled message to us (<code>mailto:</code>) — or copies the message so you can send it manually. The message leaves your device only via your email client.</li>
@@ -195,7 +195,6 @@
           <h2>Local Storage</h2>
           <p>We use your browser's local storage to remember your theme preference (dark or light), whether you dismissed the ethical-use notice, and — only if you use it — your pinned sidebar tools. This data never leaves your device. You can clear it at any time by clearing your browser's site data. (Older <code>psak-*</code> keys from a previous version are read once for migration and then removed.)</p>
           <p>For offline support and installability, a service worker caches the application's own files (pages, styles, scripts, icons) in your browser's Cache Storage — no tool inputs or results are ever cached. Clearing your browser's site data removes this cache as well.</p>
-          <p>If you use a tool's “Copy Link with Results” (or “Copy Link with Settings”) button, the current input or non-sensitive tool settings are encoded into the link URL itself so the page can be bookmarked or shared — passphrases, keys, tokens, ciphertexts and generated outputs are never put in URLs. The link still contains whatever else was in the input, so only share such links deliberately: anyone with the link sees the encoded content.</p>
 
           <h2>Children's Privacy</h2>
           <p>NaaB Tools is intended for developers, security researchers, and IT professionals. We do not knowingly collect any information from children under 13. As we do not collect personal information from anyone, this section is included for completeness.</p>
@@ -216,7 +215,7 @@
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
       <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>

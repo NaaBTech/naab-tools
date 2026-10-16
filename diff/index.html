@@ -55,7 +55,15 @@
   "author": {
     "@type": "Organization",
     "name": "NaaB Tech",
-    "url": "https://naabtech.ir"
+    "url": "https://naabtech.ir",
+    "logo": "https://naabtools.ir/assets/logo.svg",
+    "sameAs": [
+      "https://t.me/naabtech",
+      "https://instagram.com/naabtech.ir",
+      "https://x.com/naabtech",
+      "https://linkedin.com/company/naabtech",
+      "https://github.com/naabtech"
+    ]
   },
   "offers": {
     "@type": "Offer",
@@ -97,15 +105,15 @@
       "name": "Are there input limits?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Each side is capped at 200,000 characters and 1,000 lines to keep large pastes responsive; word highlighting is budgeted to 200 line pairs. Shared links carry up to 2,000 chars per side."
+        "text": "Each side is capped at 200,000 characters and 1,000 lines to keep large pastes responsive; word highlighting is budgeted to 200 line pairs."
       }
     },
     {
       "@type": "Question",
-      "name": "Can I share the comparison?",
+      "name": "Can I copy the comparison?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes — Copy Link with Results reopens the page with both texts; oversized inputs clear the previous link instead of sharing stale text."
+        "text": "Yes — Copy Diff puts the unified diff on your clipboard."
       }
     },
     {
@@ -121,7 +129,7 @@
       "name": "Do compared texts leave my browser?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Never — diffing runs 100% client-side. Only an explicit Copy Link click puts text in the URL."
+        "text": "Never — diffing runs 100% client-side. Nothing is written to the URL; compared text stays in the page."
       }
     }
   ]
@@ -146,7 +154,7 @@
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
     <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
-      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <img class="logo" width="42" height="42" src="../assets/logo.svg" alt="NaaB Tools logo">
       <div>
         <span class="brand-name">NaaB Tools</span>
         <span class="sub">Fast. Private. Browser-native.</span>
@@ -155,8 +163,8 @@
   </div>
   <div class="tool-search" id="toolSearchWrap" role="search">
     <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
-    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <input type="search" id="toolSearch" aria-keyshortcuts="Control+K Meta+K" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd></span>
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
   <div class="topbar-right">
@@ -249,11 +257,11 @@
 
         <div class="grid-2">
           <label class="field"><span>Text A (original)</span>
-            <textarea id="diffA" placeholder="Paste the original text..." autocomplete="off" spellcheck="false"></textarea>
+            <textarea id="diffA" dir="auto" placeholder="Paste the original text..." autocomplete="off" spellcheck="false"></textarea>
             <span class="char-count" data-count-for="diffA">0 chars · 0 B</span>
           </label>
           <label class="field"><span>Text B (modified)</span>
-            <textarea id="diffB" placeholder="Paste the modified text..." autocomplete="off" spellcheck="false"></textarea>
+            <textarea id="diffB" dir="auto" placeholder="Paste the modified text..." autocomplete="off" spellcheck="false"></textarea>
             <span class="char-count" data-count-for="diffB">0 chars · 0 B</span>
           </label>
         </div>
@@ -271,13 +279,10 @@
 
         <div class="field">
           <span>Unified diff</span>
-          <div class="output" id="diffOutput" aria-live="polite"><div class="field-hint">Paste two texts above and click Compare — the unified diff appears here.</div></div>
+          <div class="output" dir="auto" id="diffOutput" aria-live="polite"><div class="field-hint">Paste two texts above and click Compare — the unified diff appears here.</div></div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn" id="diffCopy">Copy Diff</button>
-          <button type="button" class="btn" data-download="diffOutput" data-download-ready="#diffOutput .diff-row" data-filename="diff" title="Download diff as a .txt file">Download .txt</button>
-          <button type="button" class="btn" data-action="print" title="Print this report">Print</button>
-          <button type="button" class="btn" id="diffLink" title="Copy a link that reopens this page with these results">Copy Link with Results</button>
         </div>
       </div>
       <div class="card faq-card">
@@ -296,11 +301,11 @@
         </details>
         <details class="faq">
           <summary>Are there input limits?</summary>
-          <p>Each side is capped at 200,000 characters and 1,000 lines to keep large pastes responsive; word highlighting is budgeted to 200 line pairs. Shared links carry up to 2,000 chars per side.</p>
+          <p>Each side is capped at 200,000 characters and 1,000 lines to keep large pastes responsive; word highlighting is budgeted to 200 line pairs.</p>
         </details>
         <details class="faq">
-          <summary>Can I share the comparison?</summary>
-          <p>Yes — Copy Link with Results reopens the page with both texts; oversized inputs clear the previous link instead of sharing stale text.</p>
+          <summary>Can I copy the comparison?</summary>
+          <p>Yes — Copy Diff puts the unified diff on your clipboard.</p>
         </details>
         <details class="faq">
           <summary>Can I swap the two sides?</summary>
@@ -308,7 +313,7 @@
         </details>
         <details class="faq">
           <summary>Do compared texts leave my browser?</summary>
-          <p>Never — diffing runs 100% client-side. Only an explicit Copy Link click puts text in the URL.</p>
+          <p>Never — diffing runs 100% client-side. Nothing is written to the URL; compared text stays in the page.</p>
         </details>
       </div>
     </section>
@@ -320,7 +325,7 @@
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
       <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>

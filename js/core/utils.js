@@ -3,8 +3,15 @@
  * Safe DOM manipulation, storage wrappers, clipboard, toast, and encoding helpers.
  */
 
-// Selector helper
-export const $ = (id) => document.getElementById(id);
+// Selector helper (string-coerced so getElementById({}) can't throw on
+// "[object Object]" lookups — returns null for missing ids like the native)
+export const $ = (id) => {
+  try {
+    return document.getElementById(String(id));
+  } catch {
+    return null;
+  }
+};
 
 // Safe storage access (prevents exceptions when storage is blocked in private/sandboxed windows)
 export function storageGet(key) {
@@ -18,8 +25,10 @@ export function storageGet(key) {
 export function storageSet(key, value) {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
     // Storage quota or disabled in iframe/sandbox
+    return false;
   }
 }
 
@@ -42,7 +51,9 @@ export function getRootPath() {
     let path = String(window.location.pathname || '/').replace(/\/index\.html?$/i, '');
     const segs = path.split('/').filter(Boolean);
     // Drop a trailing filename (e.g. /encoder.html) — only dirs count.
-    if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
+    // A dot alone is not enough (version dirs like /v1.2/ are real dirs):
+    // only strip when the last segment looks like a file (has an extension).
+    if (segs.length && !path.endsWith('/') && /\.[a-z0-9]{1,8}$/i.test(segs[segs.length - 1])) segs.pop();
     if (segs.length === 0) return './';
     return '../'.repeat(segs.length);
   } catch {
@@ -51,15 +62,20 @@ export function getRootPath() {
 }
 
 // Escape HTML entities to prevent DOM XSS
+const HTML_ESCAPES = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+};
 export function escapeHtml(s) {
   if (s == null) return '';
-  return String(s).replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[c]));
+  try {
+    return String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+  } catch {
+    return '';
+  }
 }
 
 // Toast notification (single element, restart-safe)
@@ -68,14 +84,20 @@ export function escapeHtml(s) {
 export function toast(msg) {
   const t = $('toast');
   const sr = $('srStatus');
+  // Cap toast length: a crafted multi-MB message would freeze the UI thread
+  // on textContent + layout. truncateSafe keeps graphemes intact.
+  let safe = msg;
+  try {
+    safe = truncateSafe(msg, 500);
+  } catch { safe = String(msg || '').slice(0, 500); }
   if (sr) {
     try { sr.textContent = ''; } catch { /* ignore */ }
     // Force reflow so repeated identical messages re-announce
     void (sr && sr.offsetWidth);
-    try { sr.textContent = msg; } catch { /* ignore */ }
+    try { sr.textContent = safe; } catch { /* ignore */ }
   }
   if (!t) return;
-  t.textContent = msg;
+  t.textContent = safe;
   t.classList.remove('show');
   try { t.setAttribute('aria-hidden', 'true'); } catch { /* ignore */ }
   // Force reflow so rapid successive toasts restart the animation
@@ -141,10 +163,13 @@ export function clearChildren(el) {
   }
 }
 
-// Safe badge node builder
+// Safe badge node builder (class allowlisted so a future caller can never
+// inject arbitrary classes via a user-controlled value)
+const BADGE_CLASSES = new Set(['ok', 'warn', 'err', 'info', 'muted']);
 export function makeBadge(cls, text) {
   const s = document.createElement('span');
-  s.className = 'badge ' + cls;
+  const safeCls = BADGE_CLASSES.has(String(cls)) ? String(cls) : 'info';
+  s.className = 'badge ' + safeCls;
   s.textContent = text;
   return s;
 }
@@ -172,20 +197,23 @@ export function renderTableSafe(rows) {
   const table = document.createElement('table');
   table.className = 'results';
   const tbody = document.createElement('tbody');
+  if (!Array.isArray(rows)) {
+    table.appendChild(tbody);
+    return table;
+  }
   rows.forEach(r => {
+    if (!Array.isArray(r)) return;
     const tr = document.createElement('tr');
     const th = document.createElement('th');
     th.setAttribute('scope', 'row');
-    th.textContent = r[0];
+    th.textContent = r[0] ?? '';
     const td = document.createElement('td');
-    td.textContent = r[1];
+    td.textContent = r[1] ?? '';
     tr.appendChild(th);
     tr.appendChild(td);
     if (r.length > 2 && r[2] !== undefined) {
       const td2 = document.createElement('td');
-      td2.style.fontSize = '12px';
-      td2.style.color = 'var(--text-dim)';
-      td2.style.width = '7%';
+      td2.className = 'rec-count';
       td2.textContent = r[2] > 0 ? r[2] + ' rec' : '—';
       tr.appendChild(td2);
     }
@@ -212,7 +240,12 @@ export function bytesToB64(bufOrBytes) {
   let bytes;
   if (bufOrBytes instanceof Uint8Array) bytes = bufOrBytes;
   else if (bufOrBytes instanceof ArrayBuffer) bytes = new Uint8Array(bufOrBytes);
-  else if (Array.isArray(bufOrBytes)) bytes = Uint8Array.from(bufOrBytes);
+  else if (Array.isArray(bufOrBytes)) {
+    for (const v of bufOrBytes) {
+      if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error('bytesToB64 expects byte values 0-255');
+    }
+    bytes = Uint8Array.from(bufOrBytes);
+  }
   else throw new Error('bytesToB64 expects Uint8Array, ArrayBuffer or number array');
   const CHUNK_SIZE = 8192;
   let bin = '';
@@ -232,9 +265,10 @@ export function b64decode(str) {
   if (tailPad > 2) throw new Error('Invalid Base64 format or malformed padding');
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format or malformed padding');
   // Normalize missing padding (accept "YWI" like Base64URL does) but reject
-  // length % 4 === 1 which can never be valid Base64.
+  // length % 4 === 1 which can never be valid Base64 — including lone "="
+  // or "==" which strip to an empty payload and must not decode as "".
   const noPad = clean.replace(/=+$/, '');
-  if (noPad.length % 4 === 1) throw new Error('Invalid Base64 format or malformed padding');
+  if (!noPad || noPad.length % 4 === 1) throw new Error('Invalid Base64 format or malformed padding');
   let padded = noPad;
   while (padded.length % 4) padded += '=';
   try {
@@ -248,6 +282,7 @@ export function b64decode(str) {
 }
 
 export function strToUtf8BinStr(str) {
+  if (typeof str !== 'string') throw new Error('Cannot encode a non-string value');
   const bytes = new TextEncoder().encode(str);
   const CHUNK_SIZE = 8192;
   let bin = '';
@@ -307,12 +342,31 @@ export function focusResult(el) {
   }
 }
 
-// Surrogate-safe truncation: String.slice can split an emoji surrogate pair
-// (lone 0xD800 -> U+FFFD on encode). Back off one unit when cut lands inside.
+// Surrogate-safe truncation: prefers Intl.Segmenter (grapheme) so ZWJ emoji
+// sequences are never split; falls back to surrogate-pair guard.
 export function truncateSafe(s, n) {
+  const len = Number(n);
+  const budget = !Number.isFinite(len) || len < 0 ? 0 : Math.floor(len);
   const str = String(s == null ? '' : s);
-  if (str.length <= n) return str;
-  let cut = n;
+  if (str.length <= budget) return str;
+  if (budget === 0) return '';
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      let out = '';
+      let count = 0;
+      for (const { segment } of seg.segment(str)) {
+        if (out.length + segment.length > budget) break;
+        out += segment;
+        count++;
+        if (count > budget + 16) break; // safety: never loop forever on odd input
+      }
+      // A single leading grapheme can exceed a tiny budget (e.g. family emoji
+      // in n=2): fall through to the unit-safe slice instead of returning "".
+      if (out) return out;
+    }
+  } catch { /* fall through to surrogate guard */ }
+  let cut = budget;
   const prev = str.charCodeAt(cut - 1);
   const next = str.charCodeAt(cut);
   if (prev >= 0xD800 && prev <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) cut -= 1;

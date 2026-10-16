@@ -3,7 +3,6 @@
  */
 
 import { $, escapeHtml, toast, copyText } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export const DORK_OPS = ['site', 'intitle', 'inurl', 'intext', 'filetype'];
 
@@ -218,9 +217,7 @@ export function initDorkTool() {
     });
   }
 
-  // NOTE: no automatic URL sync on edits — shared links are explicit
-  // via the Copy Link button. (replaceState on every keystroke also
-  // spammed history-adjacent state and leaked queries into shared URLs.)
+  // NOTE: typing never touches the URL — queries stay in the page.
   function dorkUpdateFromFields() {
     if (dorkFromFree) return;
     dorkFromFields = true;
@@ -318,21 +315,6 @@ export function initDorkTool() {
       }
       const pv = $('dorkPreview');
       if (pv) pv.textContent = '(empty query)';
-      clearHashParams();
-    });
-  }
-
-  if ($('dorkLink')) {
-    $('dorkLink').addEventListener('click', async () => {
-      const ffEl = $('dorkFreeform');
-      if (!ffEl) return;
-      const q = ffEl.value.trim();
-      if (!q) { toast('Build a query first'); return; }
-      // Oversize queries cannot fit the hash budget — clear any previous
-      // hash so Copy Link never shares a stale query from an earlier run.
-      if (q.length <= 2000) writeHashParams({ q });
-      else { clearHashParams(); toast('Query too long to share via URL'); return; }
-      await copyShareLink();
     });
   }
 
@@ -393,15 +375,4 @@ export function initDorkTool() {
     $('dorkSearch').addEventListener('input', (e) => renderDorkLibrary(e.target.value));
   }
   renderDorkLibrary();
-
-  // Deep-link restore: #q=...
-  try {
-    const hp = readHashParams();
-    if (hp.q) {
-      const ffEl = $('dorkFreeform');
-      if (ffEl) { ffEl.value = String(hp.q).slice(0, 2000); dorkUpdateFromFree(); }
-    }
-  } catch {
-    // Ignore malformed deep links
-  }
 }

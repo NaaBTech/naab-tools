@@ -55,7 +55,15 @@
   "author": {
     "@type": "Organization",
     "name": "NaaB Tech",
-    "url": "https://naabtech.ir"
+    "url": "https://naabtech.ir",
+    "logo": "https://naabtools.ir/assets/logo.svg",
+    "sameAs": [
+      "https://t.me/naabtech",
+      "https://instagram.com/naabtech.ir",
+      "https://x.com/naabtech",
+      "https://linkedin.com/company/naabtech",
+      "https://github.com/naabtech"
+    ]
   },
   "offers": {
     "@type": "Offer",
@@ -146,7 +154,7 @@
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
     <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
-      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <img class="logo" width="42" height="42" src="../assets/logo.svg" alt="NaaB Tools logo">
       <div>
         <span class="brand-name">NaaB Tools</span>
         <span class="sub">Fast. Private. Browser-native.</span>
@@ -155,8 +163,8 @@
   </div>
   <div class="tool-search" id="toolSearchWrap" role="search">
     <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
-    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <input type="search" id="toolSearch" aria-keyshortcuts="Control+K Meta+K" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd></span>
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
   <div class="topbar-right">
@@ -261,9 +269,6 @@
         <div class="btn-row u-mb18">
           <button type="button" class="btn primary" id="tsNowBtn">Set to Now</button>
           <button type="button" class="btn" id="tsCopy">Copy Timestamp</button>
-          <button type="button" class="btn" data-download="tsUtc tsLocal tsIso tsRelative" data-filename="timestamp" title="Download conversions as a .txt file">Download .txt</button>
-          <button type="button" class="btn" data-action="print" title="Print this report">Print</button>
-          <button type="button" class="btn" id="tsLink" title="Copy a link that reopens this page with these results">Copy Link with Results</button>
         </div>
         <div class="u-mb16">
           <div class="ts-row"><span class="label">UTC</span><span class="val" id="tsUtc">—</span></div>
@@ -358,7 +363,7 @@
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
       <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>

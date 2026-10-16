@@ -44,22 +44,31 @@ print(f"Checking {len(HTML_FILES)} HTML files...")
 for f in HTML_FILES:
     rel = f.relative_to(ROOT).as_posix()
     t = f.read_text(encoding="utf-8")
-    # canonical
-    m = re.search(r'rel="canonical" href="([^"]+)"', t)
+    # canonical (attribute order agnostic; quote style agnostic via backreference
+    # so inner 'self'-style quotes never truncate the match)
+    m = re.search(r'''rel=(["'])canonical\1\s+href=(["'])(?P<cu>.+?)\2''', t)
+    if m:
+        canon = m.group("cu")
+    else:
+        m2 = re.search(r'''href=(["'])(?P<cu>.+?)\1\s+rel=(["'])canonical\3''', t)
+        canon = m2.group("cu") if m2 else ""
+        m = m2
     if not m:
         fail(f"{rel}: missing canonical")
-    canon = m.group(1) if m else ""
     if canon and not canon.startswith("https://naabtools.ir/"):
         fail(f"{rel}: canonical host mismatch: {canon}")
-    og = re.search(r'property="og:url" content="([^"]+)"', t)
-    if og and m and og.group(1) != canon:
-        fail(f"{rel}: og:url != canonical ({og.group(1)} vs {canon})")
-    # CSP
-    csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', t)
+    ogm = (re.search(r'''property=(["'])og:url\1\s+content=(["'])(?P<ou>.+?)\2''', t)
+           or re.search(r'''content=(["'])(?P<ou>.+?)\1\s+property=(["'])og:url\3''', t))
+    og = ogm.group("ou") if ogm else ""
+    if og and m and og != canon:
+        fail(f"{rel}: og:url != canonical ({og} vs {canon})")
+    # CSP (attribute order + quote style agnostic via backreference)
+    csp = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', t)
+           or re.search(r'''content=(["'])(?P<cc>.+?)\1\s+http-equiv=(["'])Content-Security-Policy\3''', t))
     if not csp:
         fail(f"{rel}: missing meta CSP")
     else:
-        c = csp.group(1)
+        c = csp.group("cc")
         for token in ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]:
             if token not in c:
                 fail(f"{rel}: CSP missing `{token}`")
@@ -132,23 +141,10 @@ for f in HTML_FILES:
     for needle, label in [("skip-link", "skip-link"), ("aria-live", "aria-live region"), ('id="main-content"', "main#main-content")]:
         if needle not in t:
             fail(f"{rel}: missing {label}")
-    # Every tool page must offer a client-side .txt download of its output
-    if rel.split('/')[0] in ("encoder", "hash", "aes", "revshell", "dork", "jwt",
-                              "ipdns", "cidr", "json", "ts", "regex", "diff",
-                              "codeshot", "pwgen", "uuid"):
-        if 'data-download=' not in t:
-            fail(f"{rel}: missing Download button (data-download)")
-    # Download buttons need a filename slug
-    for dm in re.finditer(r'<button[^>]*data-download="([^"]+)"[^>]*>', t):
-        tag = dm.group(0)
-        if 'data-filename=' not in tag:
-            fail(f"{rel}: download button missing data-filename")
-    # Every tool page must offer Print (existing print stylesheet covers output)
-    if rel.split('/')[0] in ("encoder", "hash", "aes", "revshell", "dork", "jwt",
-                              "ipdns", "cidr", "json", "ts", "regex", "diff",
-                              "codeshot", "pwgen", "uuid"):
-        if 'data-action="print"' not in t:
-            fail(f"{rel}: missing Print button (data-action=print)")
+    # The slug tuple in the inventory cross-check below must equal toolMeta
+    # tabs in js/core/search.js — a 16th tool that updates search.js but
+    # forgets related per-page requirements would otherwise bypass them
+    # silently.
     # Footer Connect: all five brand channels must be present everywhere
     for social in ["https://t.me/naabtech", "https://instagram.com/naabtech.ir",
                    "https://x.com/naabtech", "https://linkedin.com/company/naabtech",
@@ -188,16 +184,6 @@ for f in HTML_FILES:
         fail(f"{rel}: missing Share button (data-action=share)")
     if 'data-action="install"' not in t:
         fail(f"{rel}: missing Install button (data-action=install)")
-    # Stateful-link buttons must carry a distinguishing label so users never
-    # confuse them with the topbar Share (clean page URL): generators share
-    # settings only, every other tool shares results.
-    for mm in re.finditer(r'<button[^>]*id="([a-zA-Z-]*Link)"[^>]*>(.*?)</button>', t, re.S):
-        # Strip inner markup first: icon-bearing labels (<svg>) must not fail.
-        label = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", mm.group(2))).strip()
-        if label == "Copy Link":
-            fail(f"{rel}: #{mm.group(1)} uses the bare 'Copy Link' label — use 'Copy Link with Results/Settings'")
-        elif label not in ("Copy Link with Results", "Copy Link with Settings"):
-            fail(f"{rel}: #{mm.group(1)} has unexpected label {label!r}")
     # local refs resolve
     for pat, kind in [(r'<script[^>]+src="([^"]+)"', "script"), (r'<link[^>]+href="([^"]+)"', "link"), (r'<img[^>]+src="([^"]+)"', "img")]:
         for mm in re.finditer(pat, t):
@@ -238,6 +224,21 @@ for f in HTML_FILES:
         _titles[title] = rel
 ok(f"titles unique ({len(_titles)} pages)")
 
+# Tool inventory gate must mirror toolMeta tabs in
+# js/core/search.js (single source of truth for the tool inventory).
+try:
+    _search_src = (ROOT / "js" / "core" / "search.js").read_text(encoding="utf-8")
+    _meta_tabs = set(re.findall(r"tab:\s*['\"]([a-z0-9]+)['\"]", _search_src))
+    _gated = {"encoder", "hash", "aes", "revshell", "dork", "jwt",
+              "ipdns", "cidr", "json", "ts", "regex", "diff",
+              "codeshot", "pwgen", "uuid"}
+    if _meta_tabs != _gated:
+        fail(f"tool inventory drift: search.js tabs {_meta_tabs ^ _gated} differ from inventory gate {_gated ^ _meta_tabs} (update scripts/validate.py)")
+    else:
+        ok("tool inventory matches search.js (15 tools)")
+except Exception as e:
+    fail(f"tool inventory check failed: {e}")
+
 # JS-rendered UI must use SVG icons too (encoder.js holds codec data tables)
 for jf in sorted((ROOT / "js").rglob("*.js")):
     if jf.name == "encoder.js":
@@ -251,14 +252,15 @@ for jf in sorted((ROOT / "js").rglob("*.js")):
 
 # Search index routes must match real tool directories + sitemap
 _search_js = (ROOT / "js" / "core" / "search.js").read_text(encoding="utf-8")
-_tabs = re.findall(r"\{ tab: '(\w+)'", _search_js)
+_tabs = re.findall(r"""\{\s*tab:\s*['"](\w+)['"]""", _search_js)
 for tab in _tabs:
     if not (ROOT / tab / "index.html").exists():
         fail(f"search.js tab has no page: {tab}/")
 if len(_tabs) != len(set(_tabs)):
     fail("search.js has duplicate tabs")
-# Search must match URL slugs too (revshell/pwgen/ipdns/ts have no contiguous name match)
-if "t.tab" not in _search_js and "tab}" not in _search_js:
+# Search must match URL slugs too (revshell/pwgen/ipdns/ts have no contiguous name match):
+# the scoring haystack must reference the tab slug, not just name/cat/keywords.
+if not re.search(r"t\.tab", _search_js):
     fail("search.js haystack excludes tab slug (revshell/pwgen/ipdns/ts unsearchable)")
 ok(f"search index routes ({len(_tabs)} tools)")
 
@@ -270,7 +272,7 @@ _CAT_TO_DATA = {
     "Code & Data": "code",
     "Generators": "gen",
 }
-_tab_cats = dict(re.findall(r"\{ tab: '(\w+)', name: '[^']*', cat: '([^']+)'", _search_js))
+_tab_cats = dict(re.findall(r"""\{\s*tab:\s*['"](\w+)['"],\s*name:\s*['"][^'"]*['"],\s*cat:\s*['"]([^'"]+)['"]""", _search_js))
 for tab, cat in _tab_cats.items():
     if cat not in _CAT_TO_DATA:
         fail(f"search.js has unknown category {cat!r} for {tab}")
@@ -309,26 +311,16 @@ for _sentinel, _route, _fn in re.findall(r"\['([^']+)',\s*'(\./tools/[^']+)',\s*
            and not re.search(r"export\s+(?:const|let|var)\s+" + re.escape(_fn) + r"\b", _jt) \
            and not re.search(r"export\s*\{[^}]*\b" + re.escape(_fn) + r"\b", _jt):
             fail(f"{_route} does not export {_fn} (sentinel {_sentinel})")
-# writeHashParams call sites must not name sensitive keys: the runtime filter
-# would drop them, but naming one signals an intent bug worth failing on.
-_SENS_EXACT = {"pass", "passphrase", "password", "passwd", "pwd", "secret",
-               "key", "hmac", "token", "jwt", "cipher", "ciphertext",
-               "plaintext", "private", "privkey", "output", "result",
-               "message", "msg"}
-_SENS_RE = re.compile(r"(pass|passwd|pwd|secret|hmac|token|jwt|cipher|private|privkey|authtoken|authorization|api[_-]?key|eddsa|ecdsa|pem|jwk)", re.I)
+# No tool may write state to the URL hash (Download .txt, Print, and
+# Copy-Link buttons were removed product-wide): the address bar stays clean.
 for _jf in sorted((ROOT / "js" / "tools").glob("*.js")):
     _jt = _jf.read_text(encoding="utf-8")
     _jt_nc = re.sub(r"(?m)^\s*//.*$", "", _jt)  # ignore full-line comments
-    for _wm in re.finditer(r"writeHashParams\(\{([^}]*)\}", _jt_nc):
-        for _kk in re.findall(r"(\w+)\s*:", _wm.group(1)):
-            if _kk.lower() in _SENS_EXACT or _SENS_RE.search(_kk):
-                fail(f"{_jf.name}: writeHashParams stores sensitive-looking key '{_kk}'")
-    # Dynamic (non-literal) calls can't be statically audited — surface them
-    # for human review instead of silently passing (runtime filter drops
-    # secrets, but a dynamic call is where a leak would hide).
-    for _wm in re.finditer(r"writeHashParams\((?!\s*\{)", _jt_nc):
-        print(f"note: {_jf.name}: dynamic writeHashParams call (manual review, line ~{_jt_nc[:_wm.start()].count(chr(10)) + 1})")
-ok("tool exports + share-link keys")
+    if "writeHashParams" in _jt_nc or "copyShareLink" in _jt_nc or "restoreInto" in _jt_nc:
+        fail(f"{_jf.name}: URL-hash sharing API still referenced (feature removed)")
+    if "clearHashParams" in _jt_nc:
+        fail(f"{_jf.name}: clearHashParams still referenced (feature removed)")
+ok("tool exports (no URL-hash sharing)")
 # Hash Web Worker referenced via import.meta.url must exist
 if not (ROOT / "js" / "workers" / "hash-worker.js").exists():
     fail("js/workers/hash-worker.js missing (referenced by hash.js)")
@@ -472,6 +464,39 @@ try:
     ok(f"ipdns CSP covers fetch hosts ({len(_fetch_hosts)})")
 except Exception as e:
     fail(f"CSP-vs-fetch check failed: {e}")
+
+# _headers (Cloudflare Pages mirror) must carry the same connect-src
+# allow-list as .htaccess + the ipdns meta CSP — three-way parity, otherwise
+# one hosting target silently breaks lookups while CI stays green.
+try:
+    _htext = (ROOT / "_headers").read_text(encoding="utf-8")
+    _hm = re.search(r"Content-Security-Policy:\s*([^\n]+)", _htext)
+    if not _hm:
+        fail("_headers missing Content-Security-Policy")
+    elif not _fetch_hosts:
+        fail("_headers check has no fetch hosts to compare (regex drift?)")
+    else:
+        _hcsp = _hm.group(1)
+        for _hh in sorted(_fetch_hosts):
+            if _hh not in _hcsp:
+                fail(f"_headers CSP drift: lookup host {_hh} missing from _headers connect-src")
+        ok(f"_headers CSP covers lookup hosts ({len(_fetch_hosts)})")
+    # Reverse direction: every connect-src host in .htaccess must also be in
+    # _headers. Hosts are parsed from the connect-src directive only (never
+    # from comments — e.g. the apex example mentions naabtools.ir).
+    def _connect_hosts(_text):
+        _out = set()
+        for _seg in re.findall(r"connect-src([^;]+);", _text):
+            _out.update(re.findall(r"https://[A-Za-z0-9.\-]+", _seg))
+        return _out
+    _ht_hosts = _connect_hosts(ht)
+    _hd_hosts = _connect_hosts(_htext) if _hm else set()
+    for _hh in sorted(_ht_hosts - _hd_hosts):
+        fail(f"_headers connect-src drift vs .htaccess: missing {_hh}")
+except NameError:
+    fail("_headers check ran before fetch-host discovery (order drift?)")
+except Exception as e:
+    fail(f"_headers check failed: {e}")
 
 # Only ipdns.js may perform network calls: every other tool page ships
 # connect-src 'self', so a new fetch()/XHR/WebSocket there would break at

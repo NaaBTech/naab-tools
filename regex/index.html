@@ -55,7 +55,15 @@
   "author": {
     "@type": "Organization",
     "name": "NaaB Tech",
-    "url": "https://naabtech.ir"
+    "url": "https://naabtech.ir",
+    "logo": "https://naabtools.ir/assets/logo.svg",
+    "sameAs": [
+      "https://t.me/naabtech",
+      "https://instagram.com/naabtech.ir",
+      "https://x.com/naabtech",
+      "https://linkedin.com/company/naabtech",
+      "https://github.com/naabtech"
+    ]
   },
   "offers": {
     "@type": "Offer",
@@ -81,7 +89,7 @@
       "name": "Which flags are supported?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "All JavaScript flags: g (global), i (case-insensitive), m (multiline), s (dotAll), u (unicode), y (sticky), d (match indices)."
+        "text": "All JavaScript flags: g (global), i (case-insensitive), m (multiline), s (dotAll), u (unicode), v (unicode sets, mutually exclusive with u), y (sticky), d (match indices)."
       }
     },
     {
@@ -121,7 +129,7 @@
       "name": "Does my test text leave my browser?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Never — matching runs 100% client-side. Only an explicit Copy Link click puts the pattern in the URL."
+        "text": "Never — matching runs 100% client-side. Nothing is written to the URL; pattern and test text stay in the page."
       }
     }
   ]
@@ -146,7 +154,7 @@
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
     <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
-      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <img class="logo" width="42" height="42" src="../assets/logo.svg" alt="NaaB Tools logo">
       <div>
         <span class="brand-name">NaaB Tools</span>
         <span class="sub">Fast. Private. Browser-native.</span>
@@ -155,8 +163,8 @@
   </div>
   <div class="tool-search" id="toolSearchWrap" role="search">
     <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
-    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <input type="search" id="toolSearch" aria-keyshortcuts="Control+K Meta+K" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd></span>
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
   <div class="topbar-right">
@@ -257,6 +265,7 @@
           <label class="flag"><input type="checkbox" id="rxFlagM"> m <span class="muted">multiline</span></label>
           <label class="flag"><input type="checkbox" id="rxFlagS"> s <span class="muted">dotAll</span></label>
           <label class="flag"><input type="checkbox" id="rxFlagU"> u <span class="muted">unicode</span></label>
+          <label class="flag"><input type="checkbox" id="rxFlagV"> v <span class="muted">unicode-sets</span></label>
           <label class="flag"><input type="checkbox" id="rxFlagY"> y <span class="muted">sticky</span></label>
           <label class="flag"><input type="checkbox" id="rxFlagD"> d <span class="muted">indices</span></label>
         </div>
@@ -276,13 +285,10 @@
 
         <div class="field">
           <span>Matches <span id="rxCount"></span></span>
-          <div class="output" id="rxResults" aria-live="polite"><div class="field-hint">Enter a pattern and test text above — highlighted matches appear here.</div></div>
+          <div class="output" dir="auto" id="rxResults" aria-live="polite"><div class="field-hint">Enter a pattern and test text above — highlighted matches appear here.</div></div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn" id="rxCopy">Copy Matches</button>
-          <button type="button" class="btn" data-download="rxResults" data-download-ready="#rxResults mark" data-filename="regex-matches" title="Download matches as a .txt file">Download .txt</button>
-          <button type="button" class="btn" data-action="print" title="Print this report">Print</button>
-          <button type="button" class="btn" id="rxLink" title="Copy a link that reopens this page with these results">Copy Link with Results</button>
         </div>
       </div>
       <div class="card">
@@ -310,7 +316,7 @@
         </details>
         <details class="faq">
           <summary>Which flags are supported?</summary>
-          <p>All JavaScript flags: g (global), i (case-insensitive), m (multiline), s (dotAll), u (unicode), y (sticky), d (match indices).</p>
+          <p>All JavaScript flags: g (global), i (case-insensitive), m (multiline), s (dotAll), u (unicode), v (unicode sets, mutually exclusive with u), y (sticky), d (match indices).</p>
         </details>
         <details class="faq">
           <summary>How do I read capture groups?</summary>
@@ -330,7 +336,7 @@
         </details>
         <details class="faq">
           <summary>Does my test text leave my browser?</summary>
-          <p>Never — matching runs 100% client-side. Only an explicit Copy Link click puts the pattern in the URL.</p>
+          <p>Never — matching runs 100% client-side. Nothing is written to the URL; pattern and test text stay in the page.</p>
         </details>
       </div>
     </section>
@@ -342,7 +348,7 @@
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
       <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>

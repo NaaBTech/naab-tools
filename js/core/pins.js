@@ -9,7 +9,8 @@
  */
 
 import { toolMeta } from './search.js';
-import { toast } from './utils.js';
+import { toast, storageGet, storageSet } from './utils.js';
+import { resyncSidebarInert } from './navigation.js';
 
 const PIN_KEY = 'naab_pinned';
 // Outline pin (unpinned) vs filled pin (pinned) — visually distinct states
@@ -18,7 +19,7 @@ const PIN_FILLED = '<svg width="13" height="13" viewBox="0 0 24 24" fill="curren
 
 function loadPinned() {
   try {
-    const raw = localStorage.getItem(PIN_KEY);
+    const raw = storageGet(PIN_KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
@@ -31,9 +32,7 @@ function loadPinned() {
 }
 
 function savePinned(pinned) {
-  try {
-    localStorage.setItem(PIN_KEY, JSON.stringify(pinned));
-  } catch { /* storage may be blocked — pinning just won't persist */ }
+  storageSet(PIN_KEY, JSON.stringify(pinned));
 }
 
 export function initPins() {
@@ -76,4 +75,7 @@ export function initPins() {
     });
     li.appendChild(b);
   });
+  // Pins inject focusable buttons after navigation's initial inert sync —
+  // re-apply the hidden-drawer guard so a closed mobile drawer stays untabbable.
+  try { resyncSidebarInert(); } catch { /* best-effort */ }
 }

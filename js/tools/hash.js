@@ -4,7 +4,6 @@
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, strToUtf8BinStr } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 // ---- MD5 Implementation ----
 function md5SafeAdd(x, y) {
@@ -347,20 +346,6 @@ export function initHashTool() {
       }
       const hk = $('hmacKey');
       if (hk) hk.value = '';
-      clearHashParams();
-    });
-  }
-
-  if ($('hashLink')) {
-    $('hashLink').addEventListener('click', async () => {
-      const hi = $('hashInput');
-      const hk = $('hmacKey');
-      const v = hi ? hi.value : '';
-      const key = hk ? hk.value : '';
-      if (!v) { toast('Nothing to share yet'); return; }
-      if (v.length <= 2000 && !key) writeHashParams({ input: v });
-      else clearHashParams(); // never share HMAC keys or mega-inputs via URL
-      await copyShareLink();
     });
   }
 
@@ -433,7 +418,6 @@ export function initHashTool() {
       hi.dispatchEvent(new Event('input', { bubbles: true }));
     }
     if (hk) hk.value = '';
-    clearHashParams();
     for (const id in hashIds) {
       const el = $(id);
       if (el) { el.textContent = 'computing...'; el.classList.add('muted'); }
@@ -537,6 +521,9 @@ export function initHashTool() {
       hashFile._busy = false;
     }
   }
+  // Explicit init: generateHashes checks hashFile._busy even before any file
+  // was ever hashed — avoid relying on undefined-as-falsy via hoisting.
+  hashFile._busy = false;
 
   if (hashDropZone && hashFileInput) {
     hashDropZone.addEventListener('click', () => { if (!hashFile._busy) hashFileInput.click(); });
@@ -614,16 +601,5 @@ export function initHashTool() {
         r.appendChild(document.createTextNode(' The hashes differ.'));
       }
     });
-  }
-
-  // Deep-link restore: #input=... (plain text only, auto-generates)
-  try {
-    const hp = readHashParams();
-    if (hp.input) {
-      $('hashInput').value = String(hp.input).slice(0, 2000);
-      generateHashes(true);
-    }
-  } catch {
-    // Ignore malformed deep links
   }
 }

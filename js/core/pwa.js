@@ -39,12 +39,15 @@ export function initPwa() {
   let deferred = null;
 
   // Race cover: init.js (synchronous <head>) stashes the event when Chromium
-  // fires it before this deferred module executes.
+  // fires it before this deferred module executes. Validate the shape so a
+  // crafted window.__naab_bip = {} cannot throw on .prompt().
   try {
-    if (window.__naab_bip) {
+    if (window.__naab_bip && typeof window.__naab_bip.prompt === 'function') {
       deferred = window.__naab_bip;
       window.__naab_bip = null;
       btn.hidden = false;
+    } else {
+      window.__naab_bip = null;
     }
   } catch { /* best-effort */ }
 
@@ -55,10 +58,17 @@ export function initPwa() {
   });
 
   btn.addEventListener('click', async () => {
-    if (!deferred) return;
+    if (!deferred || typeof deferred.prompt !== 'function') return;
     try {
       deferred.prompt();
-      await deferred.userChoice;
+      // userChoice can hang indefinitely on some browsers — race it so the
+      // button never stays armed-but-dead after a click.
+      if (deferred.userChoice && typeof deferred.userChoice.then === 'function') {
+        await Promise.race([
+          deferred.userChoice,
+          new Promise((resolve) => setTimeout(resolve, 10000)),
+        ]);
+      }
     } catch { /* prompt is best-effort */ }
     deferred = null;
     btn.hidden = true;

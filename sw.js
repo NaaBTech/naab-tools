@@ -4,9 +4,13 @@
  * No tracking, no push, versioned cache purged on activate.
  * Scope: domain root (served from /sw.js).
  */
-const SW_VERSION = 'naab-v1';
+// IMPORTANT: bump on every release that changes css/js/shell HTML — clients
+// purge old caches by version name, so a stale version strands them.
+const SW_VERSION = 'naab-v7';
 const APP_SHELL = [
   './',
+  // './index.html' is a separate cache key from './' and doubles as the
+  // offline navigation fallback below — keep both despite identical bytes.
   './index.html',
   './404.html',
   './css/style.css',
@@ -17,14 +21,11 @@ const APP_SHELL = [
   './js/core/navigation.js',
   './js/core/share.js',
   './js/core/pwa.js',
-  './js/core/download.js',
-  './js/core/print.js',
   './js/core/counters.js',
   './js/core/pins.js',
   './js/core/toolnav.js',
   './js/core/utils.js',
   './js/core/validators.js',
-  './js/core/deeplink.js',
   './js/tools/encoder.js',
   './js/tools/hash.js',
   './js/tools/aes.js',
@@ -49,9 +50,10 @@ const APP_SHELL = [
   './assets/icon-512.png',
   './assets/icon-maskable-512.png',
   './assets/apple-touch-icon.png',
-  './assets/og-image.png',
+  // NOTE: og-image.png (~100KB) is intentionally NOT pre-cached: it is only
+  // needed for link unfurls, never for offline app-shell rendering.
   './favicon.ico',
-  // Tool shells for offline deep-links (network-first at runtime,
+  // Tool shells for offline entry (network-first at runtime,
   // pre-cached here so first offline visit works).
   './encoder/',
   './hash/',
@@ -78,8 +80,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SW_VERSION)
       // Per-URL catch (not addAll): one missing asset must not void the
-      // whole pre-cache on partial deploys.
-      .then((cache) => Promise.all(APP_SHELL.map((u) => cache.add(u).catch(() => {}))))
+      // whole pre-cache on partial deploys. Failures are logged in aggregate.
+      .then((cache) => Promise.all(APP_SHELL.map((u) => cache.add(u).catch((err) => {
+        try { console.warn('[NaaB SW] precache skipped:', u, err && err.message); } catch { /* ignore */ }
+      }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -87,7 +91,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SW_VERSION).map((k) => caches.delete(k))))
+      // Scope deletions to our own versioned caches: wiping every cache on
+      // the origin could destroy unrelated apps sharing the scope.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('naab-') && k !== SW_VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -104,13 +110,35 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           // Never poison the navigation cache with error pages.
+          // Only cache clean pathnames (no query/hash blowup) + cap size.
           if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(SW_VERSION).then((c) => c.put(req, copy).catch(() => {})).catch(() => {});
+            try {
+              if (!url.search || url.search.length < 200) {
+                const copy = res.clone();
+                caches.open(SW_VERSION).then((c) => {
+                  c.put(req, copy).catch(() => {});
+                  // Cap RUNTIME navigation entries (never the precached shell):
+                  // keep at most 50 non-shell entries, oldest first. Throttled
+                  // to ~1-in-10 navigations: c.keys() on every page load is
+                  // wasted I/O when the cap is rarely hit.
+                  if (Math.random() < 0.12) {
+                    c.keys().then((keys) => {
+                      try {
+                        const shell = new Set(APP_SHELL.map((u) => new URL(u, self.location.href).href));
+                        const runtime = keys.filter((k) => !shell.has(k.url));
+                        if (runtime.length > 50) {
+                          runtime.slice(0, runtime.length - 50).forEach((k) => c.delete(k).catch(() => {}));
+                        }
+                      } catch { /* cap is best-effort */ }
+                    }).catch(() => {});
+                  }
+                }).catch(() => {});
+              }
+            } catch { /* caching is best-effort */ }
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html').then((idx) => idx || caches.match('./404.html'))))
     );
     return;
   }

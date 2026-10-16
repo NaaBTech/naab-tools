@@ -8,7 +8,6 @@
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export const SHOT_MAX_CHARS = 20000;
 export const SHOT_MAX_LINES = 200;
@@ -108,6 +107,9 @@ export function tokenizeLine(line, lang) {
     return out.length ? out : [{ text: src, cls: 'plain' }];
   }
   if (lang === 'css') return tokenizeCss(src);
+  // Plain text is never code: return it unhighlighted so prose containing
+  // "//" is not tinted as a comment.
+  if (!lang || lang === 'plain' || !KEYWORDS[lang]) return [{ text: src, cls: 'plain' }];
   const kws = KEYWORDS[lang] || [];
   if (lang === 'sql') return tokenizeGeneric(src, { kws, ci: true, slash: false, hash: false, dashdash: true, dblQuote: true });
   if (lang === 'python' || lang === 'bash') return tokenizeGeneric(src, { kws, ci: false, slash: false, hash: true, dashdash: false, dblQuote: false });
@@ -150,7 +152,7 @@ function tokenizeCss(src) {
     }
     const at = rest.match(/^@[A-Za-z-]+/);
     if (at) { push(at[0], 'keyword'); i += at[0].length; continue; }
-    if (rest.startsWith('!important')) { push('!important', 'keyword'); i += 10; continue; }
+    if (rest.length >= 10 && rest.slice(0, 10).toLowerCase() === '!important') { push(rest.slice(0, 10), 'keyword'); i += 10; continue; }
     const hex = rest.match(/^#[0-9a-fA-F]{3,8}\b/);
     if (hex) { push(hex[0], 'number'); i += hex[0].length; continue; }
     const num = rest.match(/^(-?\d+\.?\d*(?:[eE][+-]?\d+)?(?:px|r?em|%|vh|vw|vmin|vmax|s|ms|deg)?\b)/);
@@ -313,8 +315,15 @@ export function initCodeshotTool() {
     const opts = currentOpts();
     const th = SHOT_THEMES[opts.theme];
     // Tabs never render consistently on canvas — expand to 4 spaces for
-    // display only (copy/download/deep-link always use the raw text).
+    // display only (copy always uses the raw text).
     const raw = String(shotCode.value || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\t/g, '    ');
+    // Clear any previous painting first: every early return below must leave
+    // no stale screenshot behind (right-click-save would grab it).
+    try {
+      const c2d = shotCanvas.getContext('2d');
+      if (c2d) c2d.clearRect(0, 0, shotCanvas.width, shotCanvas.height);
+      shotCanvas.removeAttribute('aria-label');
+    } catch { /* canvas reset is best-effort */ }
     if (!raw.trim()) {
       clearChildren(shotStatus);
       shotStatus.appendChild(makeBadge('warn', 'Empty input'));
@@ -547,8 +556,7 @@ export function initCodeshotTool() {
     ctx.strokeStyle = edge;
     ctx.lineWidth = 1;
     ctx.stroke();
-    // NOTE: no automatic URL sync — pasted code may itself be sensitive.
-    // Sharing is explicit via the Copy Link button.
+    // NOTE: pasted code may itself be sensitive — it never leaves the page.
     if (rowsTruncated) {
       shotStatus.appendChild(makeBadge('warn', 'Truncated'));
       shotStatus.appendChild(document.createTextNode(` Showing first ${SHOT_MAX_ROWS} wrapped rows.`));
@@ -558,8 +566,8 @@ export function initCodeshotTool() {
       const themeLabel = opts.theme === 'paper' ? 'Paper' : 'Midnight';
       shotCanvas.setAttribute('aria-label', `Rendered code screenshot preview: ${lines.length} lines, ${rowsCapped.length} rows, ${langLabel}, ${themeLabel} theme`);
     } catch { /* label is best-effort */ }
-    // skipFocus=true on option changes / deep-link restore so dropdown use
-    // and page load never steal focus (explicit Render still moves it).
+    // skipFocus=true on option changes so dropdown use never steals focus
+    // (explicit Render still moves it).
     if (!skipFocus) focusResult(shotCanvas);
     toast(rowsTruncated ? 'Preview rendered (truncated) — download the PNG below' : 'Preview rendered — download the PNG below');
     return true;
@@ -626,7 +634,6 @@ export function initCodeshotTool() {
         shotCode.dispatchEvent(new Event('input', { bubbles: true }));
       }
       clearChildren(shotStatus);
-      clearHashParams();
       // Clear the rendered canvas too: otherwise the old screenshot stays
       // visible (and right-click-saveable) for now-empty input.
       try {
@@ -640,38 +647,13 @@ export function initCodeshotTool() {
     });
   }
 
-  if ($('shotLink')) {
-    $('shotLink').addEventListener('click', async () => {
-      const v = shotCode ? shotCode.value : '';
-      if (!v.trim()) { toast('Nothing to share yet'); return; }
-      // Snippets often embed secrets — warn before code lands in a URL.
-      if (/password|passwd|secret|api[_-]?key|bearer\s+[A-Za-z0-9\-._~+/=]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+/.test(v)) {
-        toast('This looks like it contains secrets — share this link carefully');
-      }
-      const o = currentOpts();
-      const params = { lang: o.lang, theme: o.theme };
-      if (o.file) params.file = o.file;
-      if (v.length <= 4000) params.code = v;
-      else {
-        // Never share stale code, and say so: a link whose hash silently
-        // omits the snippet (like diff/json warn) is data loss.
-        clearHashParams();
-        toast('Code too long to share via URL — link keeps settings only');
-      }
-      writeHashParams(params);
-      await copyShareLink();
-    });
-  }
-
-  // Suppress option-driven re-renders while a deep link is being restored
-  // (values are set silently below, then rendered exactly once).
-  let restoring = false;
+  // Suppress option-driven re-renders while fields are set programmatically
+  // (values are set silently, then rendered exactly once).
   let shotRerenderTimer = null;
   for (const id of ['shotLang', 'shotTheme', 'shotLines', 'shotChrome']) {
     const el = $(id);
     if (!el) continue;
     const rerender = () => {
-      if (restoring) return;
       if (shotCode && shotCode.value.trim()) {
         // Debounce: tokenize+layout+canvas is heavy (up to 20k chars/2000 rows);
         // rapid toggles otherwise jank. Matches encoder (150ms) pattern.
@@ -682,46 +664,5 @@ export function initCodeshotTool() {
     // Selects fire change (all browsers) and input (most) — listen to both.
     el.addEventListener('input', rerender);
     el.addEventListener('change', rerender);
-  }
-
-  // Deep-link restore: #code=..&lang=..&theme=..&file=..
-  // Values are applied silently, then synced + rendered exactly once
-  // (naive per-field dispatches would re-render up to 3 times).
-  try {
-    const hp = readHashParams();
-    let touched = false;
-    restoring = true;
-    if (typeof hp.code === 'string' && hp.code) {
-      shotCode.value = hp.code.slice(0, SHOT_MAX_CHARS);
-      touched = true;
-    }
-    if (typeof hp.lang === 'string' && SHOT_LANGS.includes(hp.lang)) {
-      shotLang.value = hp.lang;
-      touched = true;
-    }
-    if (typeof hp.theme === 'string' && SHOT_THEMES[hp.theme]) {
-      shotTheme.value = hp.theme;
-      touched = true;
-    }
-    if (typeof hp.file === 'string' && hp.file) {
-      shotFile.value = hp.file.slice(0, 60);
-      touched = true;
-    }
-    if (touched) {
-      // Sync custom dropdown labels + live counters (our own re-render
-      // stays suppressed until restoring flips back below).
-      for (const id of ['shotLang', 'shotTheme']) {
-        const el = $(id);
-        if (el) el.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      if (shotCode) shotCode.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    restoring = false;
-    // Legacy params (size/bg/pad) from older shared links are ignored —
-    // studio defaults now apply to every render.
-    if (touched) render(true);
-  } catch {
-    restoring = false;
-    // Ignore malformed deep links
   }
 }

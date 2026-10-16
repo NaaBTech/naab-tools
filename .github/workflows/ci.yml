@@ -14,6 +14,8 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -32,11 +34,33 @@ jobs:
         run: |
           shopt -s globstar
           fail=0
-          for f in js/**/*.js js/*.js sw.js; do
+          for f in js/**/*.js js/*.js scripts/**/*.cjs scripts/**/*.mjs sw.js; do
             [ -f "$f" ] || continue
             node --check "$f" || { echo "SYNTAX FAIL: $f"; fail=1; }
           done
           exit $fail
+
+      - name: Strict module syntax check (browser ES modules)
+        shell: bash
+        run: |
+          # Browsers load every js/** module + sw.js under the strict module
+          # goal, but `node --check file.js` parses .js leniently and misses
+          # module-only breakage (e.g. a stray top-level `}` that still
+          # parses as a sloppy script). Re-checking each file through a .mjs
+          # copy forces module-goal parsing with exact line numbers.
+          shopt -s globstar
+          fail=0
+          for f in js/**/*.js js/*.js sw.js; do
+            [ -f "$f" ] || continue
+            tmp="$(mktemp --suffix=.mjs)"
+            cp "$f" "$tmp"
+            node --check "$tmp" || { echo "MODULE SYNTAX FAIL: $f"; fail=1; }
+            rm -f "$tmp"
+          done
+          exit $fail
+
+      - name: Behavioral regression tests (vectors, roundtrips, fuzz)
+        run: node scripts/behavioral-tests.mjs
 
       - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)
         run: python3 scripts/validate.py

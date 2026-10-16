@@ -5,7 +5,6 @@
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export const DIFF_MAX_CHARS = 200000;
 export const DIFF_MAX_LINES = 1000;
@@ -64,6 +63,9 @@ export function diffLines(aLines, bLines, opts = {}) {
 
 export function splitLines(s) {
   const norm = String(s == null ? '' : s).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  // Empty input is zero lines (not one empty line): "" vs "a" must show a
+  // pure addition, not a confusing "blank removed + a added" pair.
+  if (norm === '') return [];
   const lines = norm.split('\n');
   // Drop the phantom line from a single trailing newline ("a\n" === "a")
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
@@ -144,6 +146,9 @@ export function initDiffTool() {
     const aText = diffA ? diffA.value : '';
     const bText = diffB ? diffB.value : '';
     if (aText.length > DIFF_MAX_CHARS || bText.length > DIFF_MAX_CHARS) {
+      // Clear stale output first: an old diff must never linger next to the
+      // error badge (copy would export the previous comparison's text).
+      clearChildren(diffOutput);
       diffStatus.appendChild(makeBadge('err', 'Input too large'));
       diffStatus.appendChild(document.createTextNode(` Keep each side under ${DIFF_MAX_CHARS.toLocaleString('en-US')} chars.`));
       toast('Input too large');
@@ -304,7 +309,6 @@ export function initDiffTool() {
       }
       clearChildren(diffOutput);
       clearChildren(diffStatus);
-      clearHashParams();
       if (diffA) diffA.focus();
     });
   }
@@ -334,53 +338,6 @@ export function initDiffTool() {
     });
   }
 
-  if ($('diffLink')) {
-    $('diffLink').addEventListener('click', async () => {
-      const a = diffA ? diffA.value : '';
-      const b = diffB ? diffB.value : '';
-      if (!a && !b) { toast('Nothing to share yet'); return; }
-      const params = {};
-      if (a && a.length <= 2000) params.a = a;
-      if (b && b.length <= 2000) params.b = b;
-      if (diffIgnoreCase && diffIgnoreCase.checked) params.ic = '1';
-      if (diffIgnoreWs && diffIgnoreWs.checked) params.iw = '1';
-      if (!params.a && !params.b) {
-        // Clear any previous hash so Copy Link never shares stale text.
-        clearHashParams();
-        toast('Texts too long to share via URL');
-        return;
-      }
-      // Diffs often hold configs/logs with secrets — warn before text lands in a URL.
-      if (/password|passwd|secret|api[_-]?key|bearer\s+[A-Za-z0-9\-._~+/=]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+/.test(a + '\n' + b)) {
-        toast('This looks like it contains secrets — share this link carefully');
-      }
-      writeHashParams(params);
-      await copyShareLink();
-    });
-  }
-
-  // Deep-link restore: #a=..&b=..&ic=1&iw=1 (auto-compares)
-  try {
-    const hp = readHashParams();
-    let touched = false;
-    if (typeof hp.a === 'string' && hp.a) {
-      if (diffA) { diffA.value = hp.a.slice(0, DIFF_MAX_CHARS); touched = true; }
-    }
-    if (typeof hp.b === 'string' && hp.b) {
-      if (diffB) { diffB.value = hp.b.slice(0, DIFF_MAX_CHARS); touched = true; }
-    }
-    if (hp.ic === '1' && diffIgnoreCase) {
-      diffIgnoreCase.checked = true;
-      touched = true;
-    }
-    if (hp.iw === '1' && diffIgnoreWs) {
-      diffIgnoreWs.checked = true;
-      touched = true;
-    }
-    if (touched) runDiff(true);
-  } catch {
-    // Ignore malformed deep links
-  }
   if (diffA && diffB && diffOutput && !diffA.value && !diffB.value) {
     clearChildren(diffOutput);
     const hint = document.createElement('div');

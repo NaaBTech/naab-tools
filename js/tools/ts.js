@@ -6,7 +6,6 @@
  */
 
 import { $, toast, copyText } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export function initTsTool() {
   if (window.__naab_ts_inited) return;
@@ -95,6 +94,22 @@ export function initTsTool() {
   }
 
   const tsUnixInput = $('tsUnixInput');
+  // Shared BigInt epoch scaler (s/ms/µs/ns auto-detect, floor for negatives):
+  // single source for updateFromUnix + deep-link calendar sync so the two
+  // paths can never drift. Returns a seconds BigInt.
+  const floorDivBig = (a, b) => {
+    const q = a / b;
+    const r = a % b;
+    return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
+  };
+  const bigToSec = (big) => {
+    const abs = big < 0n ? -big : big;
+    if (abs <= 9999999999n) return big;
+    let s = floorDivBig(big, 1000n);
+    if (abs > 9999999999999n) s = floorDivBig(s, 1000n);
+    if (abs > 9999999999999999n) s = floorDivBig(s, 1000n);
+    return s;
+  };
   function updateFromUnix() {
     if (!tsUnixInput) return;
     const v = tsUnixInput.value.trim();
@@ -103,7 +118,6 @@ export function initTsTool() {
       setTsText('tsLocal', '—');
       setTsText('tsIso', '—');
       setTsText('tsRelative', '—');
-      clearHashParams();
       return;
     }
     if (!/^-?\d+$/.test(v)) {
@@ -111,7 +125,6 @@ export function initTsTool() {
       setTsText('tsLocal', '—');
       setTsText('tsIso', '—');
       setTsText('tsRelative', '—');
-      clearHashParams();
       return;
     }
     // Beyond Date-range precision is lost — refuse instead of showing a wrong date.
@@ -128,7 +141,12 @@ export function initTsTool() {
     try {
       const big = BigInt(v);
       const abs = big < 0n ? -big : big;
-      // s (10d) -> ms (13d) -> µs (16d) -> ns (19d): reduce to seconds with BigInt math.
+      // s (10d) -> ms (13d) -> µs (16d) -> ns (19d): reduce to seconds with
+      // BigInt math (never float), so µs/ns values stay exact. NOTE: digit
+      // counting is inherently ambiguous — an 11-12 digit "seconds" value for
+      // year 2286+ reads as milliseconds (yields a 1970 date). The converter
+      // documents the 10/13/16/19-digit convention; far-future seconds past
+      // 9999999999 must be entered with explicit awareness of this.
       let n;
       if (abs > 9999999999n) {
         if (abs > 1000000000000000000000n) {
@@ -138,17 +156,7 @@ export function initTsTool() {
           setTsText('tsRelative', '—');
           return;
         }
-        // BigInt division truncates toward zero — floor for negatives so
-        // e.g. -1500ms -> -2s (not -1s, which would lose half a second).
-        const floorDiv = (a, b) => {
-          const q = a / b;
-          const r = a % b;
-          return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
-        };
-        let secBig = floorDiv(big, 1000n);
-        // µs / ns need further divisions — all on BigInt to avoid float error
-        if (abs > 9999999999999n) secBig = floorDiv(secBig, 1000n);
-        if (abs > 9999999999999999n) secBig = floorDiv(secBig, 1000n);
+        const secBig = bigToSec(big);
         // JS Dates only span ±8.64e12 seconds (±275k years) — beyond that
         // new Date() wraps, so refuse instead of showing a wrapped date.
         if (secBig > 8640000000000n || secBig < -8640000000000n) {
@@ -164,13 +172,11 @@ export function initTsTool() {
       }
       if (!Number.isFinite(n)) throw new Error('nan');
       convertTs(n);
-      // NOTE: no automatic URL sync — shared links are explicit via Copy Link.
     } catch {
       setTsText('tsUtc', 'Invalid timestamp');
       setTsText('tsLocal', '—');
       setTsText('tsIso', '—');
       setTsText('tsRelative', '—');
-      clearHashParams();
     }
   }
   if (tsUnixInput) tsUnixInput.addEventListener('input', updateFromUnix);
@@ -557,57 +563,5 @@ export function initTsTool() {
       }
       toast('Nothing to copy — enter a valid timestamp first');
     });
-  }
-
-  if ($('tsLink')) {
-    $('tsLink').addEventListener('click', async () => {
-      const v = ((tsUnixInput && tsUnixInput.value) || '').trim();
-      if (!v || !/^-?\d+$/.test(v)) { toast('Nothing to share yet'); return; }
-      // Guard against stale-link copy: writeHashParams refuses over-budget hashes
-      // (returns false) — clear + abort instead of copying the previous timestamp.
-      if (v.replace(/^-/, '').length > 25) { clearHashParams(); toast('Timestamp too long to share'); return; }
-      if (!writeHashParams({ ts: v })) { clearHashParams(); toast('Timestamp too long to share'); return; }
-      await copyShareLink();
-    });
-  }
-
-  // Deep-link restore: #ts=... (overrides the "now" default set above)
-  try {
-    const hp = readHashParams();
-    if (hp.ts && /^-?\d{1,25}$/.test(String(hp.ts).trim())) {
-      tsUnixInput.value = String(hp.ts).trim();
-      updateFromUnix();
-      // Keep the calendar in sync so the picker shows the linked date, not "now".
-      try {
-        const sec = Number((() => {
-          const big = BigInt(String(hp.ts).trim());
-          const abs = big < 0n ? -big : big;
-          if (abs <= 9999999999n) return big;
-          const floorDiv = (a, b) => {
-            const q = a / b;
-            const r = a % b;
-            return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
-          };
-          let s = floorDiv(big, 1000n);
-          if (abs > 9999999999999n) s = floorDiv(s, 1000n);
-          if (abs > 9999999999999999n) s = floorDiv(s, 1000n);
-          return s;
-        })());
-        if (Number.isFinite(sec)) {
-          const d = new Date(sec * 1000);
-          if (!isNaN(d.getTime()) && dtp) {
-            selYear = d.getFullYear(); selMonth = d.getMonth(); selDay = d.getDate();
-            selHour = d.getHours(); selMin = d.getMinutes();
-            viewYear = selYear; viewMonth = selMonth;
-            dtpHasValue = true;
-            if (dtpHour) dtpHour.value = pad(selHour);
-            if (dtpMin) dtpMin.value = pad(selMin);
-            renderDtp(); fmtDtpText(); updateFromDate();
-          }
-        }
-      } catch { /* keep the converted timestamp even if calendar sync fails */ }
-    }
-  } catch {
-    // Ignore malformed deep links
   }
 }

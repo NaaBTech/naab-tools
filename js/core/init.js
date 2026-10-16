@@ -31,10 +31,14 @@
   function safeSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
   function safeDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
   try {
-    var rawStored = safeGet('naab_theme') || safeGet('psak-theme');
-    // Validate: only exact light/dark are honored; garbage falls back to OS
-    // instead of flashing the wrong theme before theme.js corrects it.
-    var storedTheme = (rawStored === 'light' || rawStored === 'dark') ? rawStored : null;
+    // Validate each key independently: a garbage 'naab_theme' ("blue") must
+    // fall back to the valid legacy value, not discard it. Never delete a
+    // valid legacy backup while the new key is garbage.
+    var newRaw = safeGet('naab_theme');
+    var legRaw = safeGet('psak-theme');
+    var newValid = (newRaw === 'light' || newRaw === 'dark') ? newRaw : null;
+    var legValid = (legRaw === 'light' || legRaw === 'dark') ? legRaw : null;
+    var storedTheme = newValid || legValid;
     var theme = storedTheme;
     try {
       if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
@@ -53,8 +57,10 @@
     if (!safeGet('naab_theme') && (legacy === 'light' || legacy === 'dark')) {
       safeSet('naab_theme', legacy);
     }
-    // One-way migration: never keep both keys (theme.js does the same).
-    if (safeGet('naab_theme')) {
+    // One-way migration: drop the legacy key only when the new key holds a
+    // VALID value — a garbage new key must not destroy a valid legacy backup.
+    var curNew = safeGet('naab_theme');
+    if (curNew === 'light' || curNew === 'dark') {
       safeDel('psak-theme');
     }
     if (safeGet('naab_ethical_dismissed') === '1' || safeGet('psak-ethical-dismissed') === '1') {
@@ -116,11 +122,23 @@
   // keyboard ring after every mouse click/drag. While body.mouse-nav is
   // set, CSS suppresses their ring entirely; any keydown (keyboard use)
   // removes it so Tab/Space/arrow operation keeps the full ring.
+  // Only real mice set mouse-nav — touch/pen clear it so touch-only users
+  // never lose their focus ring permanently.
   try {
-    document.addEventListener('pointerdown', function () {
+    document.addEventListener('pointerdown', function (e) {
       try {
-        if (document.body) document.body.classList.add('mouse-nav');
-      } catch (e) {}
+        if (!document.body) return;
+        const pt = e && e.pointerType;
+        if (pt === 'mouse' || pt === undefined) document.body.classList.add('mouse-nav');
+        else document.body.classList.remove('mouse-nav');
+      } catch (err) {}
+    }, { passive: true, capture: true });
+    document.addEventListener('pointerup', function (e) {
+      try {
+        if (!document.body) return;
+        const pt = e && e.pointerType;
+        if (pt && pt !== 'mouse') document.body.classList.remove('mouse-nav');
+      } catch (err) {}
     }, { passive: true, capture: true });
     document.addEventListener('keydown', function () {
       try {

@@ -253,7 +253,9 @@ export function initJwtTool() {
     const pEl = $('jwtPayload');
     const sEl = $('jwtSig');
     if (!inputEl || !status || !hEl || !pEl || !sEl) return;
-    const token = inputEl.value.trim();
+    // Pasted tokens often wrap with newlines/spaces: strip ALL whitespace so
+    // decode matches the verify path (which already strips it).
+    const token = inputEl.value.replace(/\s+/g, '');
     hEl.textContent = '—';
     pEl.textContent = '—';
     sEl.textContent = '—';
@@ -367,6 +369,14 @@ export function initJwtTool() {
         aw.appendChild(makeBadge('warn', 'Unknown algorithm ' + (rawAlg || 'Unknown')));
         aw.appendChild(document.createTextNode(hint));
       }
+      // kid is attacker-controlled metadata: values resembling filesystem
+      // paths or shell metacharacters must never be trusted as key paths.
+      if (header.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(header.kid))) {
+        const warn = document.createElement('div');
+        warn.className = 'jwt-none-warn';
+        warn.textContent = 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.';
+        aw.appendChild(warn);
+      }
     }
 
     if (payload) {
@@ -429,6 +439,10 @@ export function initJwtTool() {
         };
         updateCountdown();
         jwtStartTimer(updateCountdown);
+      } else if (payload.exp != null) {
+        // An exp claim exists but is not a usable timestamp — label it
+        // Invalid (like iat/nbf above), not "No expiry".
+        tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(String(payload.exp).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
       } else {
         const badge = makeBadge('warn', 'No expiry');
         tc.appendChild(makeMetaRowNodes('Expiry (exp)', badge, document.createTextNode(' Token does not specify an expiration claim.')));
@@ -523,6 +537,12 @@ export function initJwtTool() {
       }
 
       jwtVerifyStatus.appendChild(makeSpinner('Verifying...'));
+
+      // Short HMAC secrets are brute-forceable — warn like hash.js does (<8 chars).
+      if (!normalizedAlg.startsWith('RS') && secret.length < 8) {
+        jwtVerifyStatus.appendChild(makeBadge('warn', 'Weak Secret'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' HMAC secret is shorter than 8 characters and can be brute-forced — use a longer, high-entropy secret.'));
+      }
 
       jwtVerifyBtn.disabled = true;
       try {

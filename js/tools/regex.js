@@ -10,7 +10,6 @@
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
-import { readHashParams, writeHashParams, copyShareLink, clearHashParams } from '../core/deeplink.js';
 
 export const RX_MAX_PATTERN = 500;
 export const RX_MAX_TEXT = 100000;
@@ -23,10 +22,18 @@ export const RX_RISKY_TEXT = 20;
 // Matches shown in highlight/list are truncated so one 100 KB `.*` hit
 // cannot become a 100 KB DOM node.
 export const RX_DISPLAY_MAX = 200;
-const RX_FLAGS = ['g', 'i', 'm', 's', 'u', 'y', 'd'];
+const RX_FLAGS = ['g', 'i', 'm', 's', 'u', 'y', 'd', 'v'];
 
 export function sanitizeFlags(flags) {
-  return String(flags || '').split('').filter((c, i, a) => RX_FLAGS.includes(c) && a.indexOf(c) === i).join('');
+  const chars = String(flags || '').split('').filter((c, i, a) => RX_FLAGS.includes(c) && a.indexOf(c) === i);
+  // u and v are mutually exclusive (RegExp throws with both) — keep the
+  // first-listed of the pair and drop the other so crafted links degrade
+  // gracefully instead of erroring.
+  if (chars.includes('u') && chars.includes('v')) {
+    const drop = String(flags || '').indexOf('u') < String(flags || '').indexOf('v') ? 'v' : 'u';
+    return chars.filter((c) => c !== drop).join('');
+  }
+  return chars.join('');
 }
 
 // Escape/class-aware group-span parser: returns [open, close] index pairs
@@ -354,7 +361,6 @@ export function initRegexTool() {
       clearChildren(rxError);
       if (rxCount) rxCount.textContent = '';
       renderHighlight('', []);
-      clearHashParams();
       if (rxPattern) rxPattern.focus();
     });
   }
@@ -371,57 +377,5 @@ export function initRegexTool() {
       const ok = await copyText(txt);
       toast(ok ? 'Matches copied!' : 'Copy failed');
     });
-  }
-
-  if ($('rxLink')) {
-    $('rxLink').addEventListener('click', async () => {
-      const pat = rxPattern ? rxPattern.value : '';
-      if (!pat.trim()) { toast('Nothing to share yet'); return; }
-      const tx = rxText ? rxText.value : '';
-      // Test text often holds logs/secrets — warn before it lands in a URL.
-      if (/password|passwd|secret|api[_-]?key|bearer\s+[A-Za-z0-9\-._~+/=]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+/.test(pat + '\n' + tx)) {
-        toast('This looks like it contains secrets — share this link carefully');
-      }
-      const params = { pattern: pat, flags: readFlags() };
-      if (tx && tx.length <= 2000) params.text = tx;
-      writeHashParams(params);
-      await copyShareLink();
-    });
-  }
-
-  // Deep-link restore: #pattern=..&flags=..&text=.. (auto-tests)
-  // A crafted link must never hang the tab on load: risky pattern + text
-  // over the guard is restored visibly but NOT auto-run (same rule as
-  // findMatches — explicit clicks stay guarded too).
-  try {
-    const hp = readHashParams();
-    let touched = false;
-    let autoText = '';
-    if (typeof hp.pattern === 'string' && hp.pattern) {
-      rxPattern.value = hp.pattern.slice(0, RX_MAX_PATTERN);
-      touched = true;
-    }
-    if (typeof hp.flags === 'string') {
-      const fl = sanitizeFlags(hp.flags);
-      for (const f of RX_FLAGS) {
-        if (flagEls[f]) flagEls[f].checked = fl.includes(f);
-      }
-      touched = true;
-    }
-    if (typeof hp.text === 'string' && hp.text) {
-      autoText = hp.text.slice(0, RX_MAX_TEXT);
-      rxText.value = autoText;
-      // Risky + long: show the fields, hold back the run.
-      if (autoText.length > RX_RISKY_TEXT && hasNestedQuantifier(rxPattern.value)) {
-        touched = false;
-        rxStatus.appendChild(makeBadge('warn', 'Link held back'));
-        rxStatus.appendChild(document.createTextNode(` Shared pattern looks catastrophic with this text — fields restored, shorten under ${RX_RISKY_TEXT} chars or simplify the pattern, then click Test.`));
-      } else {
-        touched = true;
-      }
-    }
-    if (touched) runRegex(true);
-  } catch {
-    // Ignore malformed deep links
   }
 }

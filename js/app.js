@@ -11,8 +11,6 @@ import { initSearch } from './core/search.js';
 import { initNavigation } from './core/navigation.js';
 import { initShare } from './core/share.js';
 import { initPwa } from './core/pwa.js';
-import { initDownload } from './core/download.js';
-import { initPrint } from './core/print.js';
 import { initCounters, refreshCounters } from './core/counters.js';
 import { initPins } from './core/pins.js';
 import { initToolnav } from './core/toolnav.js';
@@ -73,8 +71,16 @@ async function initTools() {
   const jobs = [];
   for (const [sentinel, path, fnName] of TOOL_ROUTES) {
     if (!document.getElementById(sentinel)) continue;
+    // Import timeout: a hung module fetch (captive portal, flaky network)
+    // must surface the reload hint instead of leaving counters/outputs
+    // stuck at placeholders forever.
+    const IMPORT_TIMEOUT_MS = 15000;
+    const withTimeout = (p) => Promise.race([
+      p,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${IMPORT_TIMEOUT_MS}ms`)), IMPORT_TIMEOUT_MS)),
+    ]);
     jobs.push(
-      import(path).then(
+      withTimeout(import(path)).then(
         (mod) => {
           if (typeof mod[fnName] !== 'function') {
             console.error(`[NaaB] ${fnName} missing in ${path}`);
@@ -102,8 +108,6 @@ function bootstrap() {
   safeInit(initNavigation, 'navigation');
   safeInit(initShare, 'share');
   safeInit(initPwa, 'pwa');
-  safeInit(initDownload, 'download');
-  safeInit(initPrint, 'print');
   safeInit(initCounters, 'counters');
   safeInit(initPins, 'pins');
   safeInit(initToolnav, 'toolnav');
@@ -115,8 +119,7 @@ function bootstrap() {
   window.__naab_bootstrapped = true;
 
   // Initialize only the tool(s) present on this page (async, non-blocking),
-  // then re-sync counters: deep-link restore fills fields programmatically
-  // without firing input events.
+  // then re-sync counters with the initial field values.
   initTools()
     .catch((err) => console.error('[NaaB] tool init failed:', err))
     .finally(() => safeInit(refreshCounters, 'counters-refresh'));

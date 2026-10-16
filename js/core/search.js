@@ -16,7 +16,7 @@ export const toolMeta = [
   { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard' },
   { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree' },
   { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert' },
-  { tab: 'regex', name: 'Regex Tester', cat: 'Code & Data', keywords: 'regex regexp pattern match groups test highlight' },
+  { tab: 'regex', name: 'Regex Tester', cat: 'Code & Data', keywords: 'regex regexp pattern match groups test highlight unicode flags' },
   { tab: 'diff', name: 'Text Diff Checker', cat: 'Code & Data', keywords: 'diff compare text lines side contrast delta' },
   { tab: 'codeshot', name: 'Code Screenshot', cat: 'Code & Data', keywords: 'code screenshot snippet image png share highlight theme' },
   { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong' },
@@ -41,12 +41,29 @@ export function initSearch() {
 
   function renderSearchResults(q) {
     const tokens = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
-    searchMatches = tokens.length ? toolMeta.filter(t => {
-      // Include tab (URL slug) so queries like revshell/pwgen/ipdns/ts find tools
-      // whose display names contain spaces or slashes (Reverse Shell, IP / DNS…).
+    const scoreTool = (t) => {
+      // Word-boundary hits (tab/name/keyword tokens) rank above pure
+      // substrings (e.g. "aes" should hit AES first, not "case" in Cascading).
+      // Include tab (URL slug) so queries like revshell/pwgen/ipdns/ts find
+      // tools whose display names contain spaces or slashes (Reverse Shell…).
       const hay = `${t.tab} ${t.name} ${t.cat} ${t.keywords}`.toLowerCase();
-      return tokens.every(tok => hay.includes(tok));
-    }) : toolMeta;
+      const words = hay.split(/[^a-z0-9]+/).filter(Boolean);
+      let score = 0;
+      for (const tok of tokens) {
+        if (!hay.includes(tok)) return -1;
+        if (t.tab.toLowerCase() === tok) score += 100;
+        else if (words.includes(tok)) score += 50;
+        else if (t.name.toLowerCase().includes(tok)) score += 20;
+        else if (t.tab.toLowerCase().startsWith(tok)) score += 30;
+        else score += 1;
+      }
+      return score;
+    };
+    searchMatches = tokens.length ? toolMeta
+      .map((t) => ({ t, s: scoreTool(t) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => b.s - a.s)
+      .map((x) => x.t) : toolMeta.slice();
     searchSelected = -1;
     searchInput.setAttribute('aria-expanded', 'true');
 
@@ -96,8 +113,14 @@ export function initSearch() {
   }
 
   function openSearchInternal() {
-    searchInput.focus({ preventScroll: true });
-    renderSearchResults(searchInput.value);
+    try {
+      searchInput.focus({ preventScroll: true });
+    } catch {
+      try { searchInput.focus(); } catch { /* focus is best-effort */ }
+    }
+    try {
+      renderSearchResults(searchInput.value);
+    } catch { /* render is best-effort */ }
   }
 
   function searchSelect(idx) {
@@ -121,8 +144,15 @@ export function initSearch() {
     }
     const sel = searchResults.querySelector('.search-item.selected');
     if (sel) {
-      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      sel.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+      let reduceMotion = false;
+      try {
+        reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch { /* motion query is best-effort */ }
+      try {
+        sel.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+      } catch {
+        try { sel.scrollIntoView(); } catch { /* best-effort */ }
+      }
     }
   }
 

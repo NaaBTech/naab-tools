@@ -10,6 +10,9 @@ function isValidContactEmail(email) {
   if (!CONTACT_EMAIL_RE.test(email)) return false;
   // Reject consecutive dots and leading/trailing dots in local/domain parts
   if (email.includes('..')) return false;
+  // "a@b@c.com" splits to 3 parts — still invalid even though destructuring
+  // below would silently pick a plausible local/domain pair.
+  if (email.split('@').length !== 2) return false;
   const [local, domain] = email.split('@');
   if (!local || !domain) return false;
   if (local.startsWith('.') || local.endsWith('.')) return false;

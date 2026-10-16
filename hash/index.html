@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="manifest" href="../assets/manifest.webmanifest">
 <title>Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools</title>
-<meta name="description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC-authenticated digests from text or files directly in your browser with hash comparison support.">
+<meta name="description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3 and HMAC digests from text or files in your browser — free, private, no signup.">
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
@@ -22,7 +22,7 @@
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools">
-<meta property="og:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC-authenticated digests from text or files directly in your browser with hash comparison support.">
+<meta property="og:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3 and HMAC digests from text or files in your browser — free, private, no signup.">
 <meta property="og:site_name" content="NaaB Tools">
 <meta property="og:url" content="https://naabtools.ir/hash/">
 <meta property="og:locale" content="en_US">
@@ -36,7 +36,7 @@
 <meta name="twitter:site" content="@naabtech">
 <meta name="twitter:creator" content="@naabtech">
 <meta name="twitter:title" content="Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools">
-<meta name="twitter:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC-authenticated digests from text or files directly in your browser with hash comparison support.">
+<meta name="twitter:description" content="Generate MD5, SHA-1, SHA-256, SHA-512, SHA3 and HMAC digests from text or files in your browser — free, private, no signup.">
 <meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
 <meta name="twitter:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <link rel="stylesheet" href="../css/style.css">
@@ -47,7 +47,7 @@
   "name": "Hash Generator — MD5, SHA-2, SHA-3 & HMAC | NaaB Tools",
   "url": "https://naabtools.ir/hash/",
   "image": "https://naabtools.ir/assets/og-image.png",
-  "description": "Generate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512, and HMAC-authenticated digests from text or files directly in your browser with hash comparison support.",
+  "description": "Generate MD5, SHA-1, SHA-256, SHA-512, SHA3 and HMAC digests from text or files in your browser — free, private, no signup.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
   "browserRequirements": "Requires JavaScript",
@@ -55,7 +55,15 @@
   "author": {
     "@type": "Organization",
     "name": "NaaB Tech",
-    "url": "https://naabtech.ir"
+    "url": "https://naabtech.ir",
+    "logo": "https://naabtools.ir/assets/logo.svg",
+    "sameAs": [
+      "https://t.me/naabtech",
+      "https://instagram.com/naabtech.ir",
+      "https://x.com/naabtech",
+      "https://linkedin.com/company/naabtech",
+      "https://github.com/naabtech"
+    ]
   },
   "offers": {
     "@type": "Offer",
@@ -146,7 +154,7 @@
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
     <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
-      <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <img class="logo" width="42" height="42" src="../assets/logo.svg" alt="NaaB Tools logo">
       <div>
         <span class="brand-name">NaaB Tools</span>
         <span class="sub">Fast. Private. Browser-native.</span>
@@ -155,8 +163,8 @@
   </div>
   <div class="tool-search" id="toolSearchWrap" role="search">
     <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
-    <input type="text" id="toolSearch" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
-    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <input type="search" id="toolSearch" aria-keyshortcuts="Control+K Meta+K" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd></span>
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
   <div class="topbar-right">
@@ -249,7 +257,7 @@
 
         <label class="field">
           <span>Input text</span>
-          <textarea id="hashInput" placeholder="Text to hash..." autocomplete="off" spellcheck="false"></textarea>
+          <textarea id="hashInput" dir="auto" placeholder="Text to hash..." autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="hashInput">0 chars · 0 B</span>
         </label>
         <label class="field">
@@ -274,17 +282,12 @@
         </div>
 
         <div id="hashResults" aria-live="polite">
-          <div class="hash-row"><span class="label">MD5</span><span class="val muted" id="h-md5">—</span><button type="button" class="btn copy" data-copy="h-md5" aria-label="Copy MD5">Copy</button></div>
-          <div class="hash-row"><span class="label">SHA-1</span><span class="val muted" id="h-sha1">—</span><button type="button" class="btn copy" data-copy="h-sha1" aria-label="Copy SHA-1">Copy</button></div>
+          <div class="hash-row"><span class="label">MD5 <span class="badge warn" title="Broken: do not use for passwords or integrity of untrusted data">insecure</span></span><span class="val muted" id="h-md5">—</span><button type="button" class="btn copy" data-copy="h-md5" aria-label="Copy MD5">Copy</button></div>
+          <div class="hash-row"><span class="label">SHA-1 <span class="badge warn" title="Weak: do not use for passwords or signatures">weak</span></span><span class="val muted" id="h-sha1">—</span><button type="button" class="btn copy" data-copy="h-sha1" aria-label="Copy SHA-1">Copy</button></div>
           <div class="hash-row"><span class="label">SHA-256</span><span class="val muted" id="h-sha256">—</span><button type="button" class="btn copy" data-copy="h-sha256" aria-label="Copy SHA-256">Copy</button></div>
           <div class="hash-row"><span class="label">SHA-512</span><span class="val muted" id="h-sha512">—</span><button type="button" class="btn copy" data-copy="h-sha512" aria-label="Copy SHA-512">Copy</button></div>
           <div class="hash-row"><span class="label">SHA3-256</span><span class="val muted" id="h-sha3_256">—</span><button type="button" class="btn copy" data-copy="h-sha3_256" aria-label="Copy SHA3-256">Copy</button></div>
           <div class="hash-row"><span class="label">SHA3-512</span><span class="val muted" id="h-sha3_512">—</span><button type="button" class="btn copy" data-copy="h-sha3_512" aria-label="Copy SHA3-512">Copy</button></div>
-        </div>
-        <div class="btn-row">
-          <button type="button" class="btn" data-download="h-md5 h-sha1 h-sha256 h-sha512 h-sha3_256 h-sha3_512" data-filename="hashes" title="Download all digests as a .txt file">Download Digests</button>
-          <button type="button" class="btn" data-action="print" title="Print this report">Print</button>
-          <button type="button" class="btn" id="hashLink" title="Copy a link that reopens this page with these results">Copy Link with Results</button>
         </div>
       </div>
 
@@ -340,7 +343,7 @@
   <div class="footer-inner">
     <div class="footer-col">
       <div class="footer-brand">
-        <img class="logo" width="36" height="36" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
       <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
