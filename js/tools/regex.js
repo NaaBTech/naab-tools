@@ -6,7 +6,7 @@
  * an exec-step budget bounding match *count*, plus a nested-quantifier
  * heuristic that refuses catastrophic patterns on long text (a single
  * RegExp.exec can otherwise hang the tab before any step budget applies —
- * including via crafted deep-link auto-runs).
+ * including via crafted multi-megabyte pastes).
  */
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
@@ -163,7 +163,7 @@ export function findMatches(pattern, flags, text) {
   if (!pat) return { ok: false, error: 'Pattern is empty' };
   if (pat.length > RX_MAX_PATTERN) return { ok: false, error: `Pattern too long (max ${RX_MAX_PATTERN} chars)` };
   if (src.length > RX_MAX_TEXT) return { ok: false, error: `Text too long (max ${RX_MAX_TEXT} chars)` };
-  // Block deep-link / paste triggered ReDoS: risky patterns are fine on tiny
+  // Block paste-triggered ReDoS: risky patterns are fine on tiny
   // texts but a single exec() on longer input hangs the tab before any step
   // budget applies (measured: (a+)+$ vs 25 chars hangs ~6s, uninterruptible).
   if (src.length > RX_RISKY_TEXT && hasNestedQuantifier(pat)) {
@@ -301,7 +301,7 @@ export function initRegexTool() {
     }
   }
 
-  // skipFocus=true on deep-link auto-run so page load never steals focus
+  // skipFocus=true keeps programmatic runs from stealing focus
   function runRegex(skipFocus = false) {
     clearChildren(rxStatus);
     clearChildren(rxError);

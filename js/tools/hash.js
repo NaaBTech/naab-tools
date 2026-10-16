@@ -231,7 +231,7 @@ export function initHashTool() {
   };
   const shaAlgos = { 'h-sha1': 'SHA-1', 'h-sha256': 'SHA-256', 'h-sha512': 'SHA-512' };
 
-  // skipFocus=true on deep-link auto-run so page load never steals focus
+  // skipFocus=true keeps programmatic runs from stealing focus
   async function generateHashes(skipFocus = false) {
     const hashInputEl = $('hashInput');
     const hmacKeyEl = $('hmacKey');

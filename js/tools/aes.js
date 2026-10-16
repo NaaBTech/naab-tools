@@ -234,7 +234,10 @@ export function initAesTool() {
     }
 
     aesGoBtn.disabled = true;
-    out.classList.remove('empty');
+    // Keep the 'empty' marker (and its copy guard) until fresh output lands:
+    // PBKDF2 runs ~seconds, and a stale ciphertext must never be copyable
+    // as current while the spinner runs.
+    out.classList.add('empty');
     clearChildren(status);
     status.appendChild(makeSpinner(mode === 'encrypt' ? 'Encrypting...' : 'Decrypting...'));
 
@@ -253,6 +256,7 @@ export function initAesTool() {
         );
         const combined = buildV1Payload(salt, iv, new Uint8Array(ct), AES_DEFAULT_ITERATIONS);
         out.textContent = bufToB64(combined);
+        out.classList.remove('empty');
         clearChildren(status);
         status.appendChild(makeBadge('ok', 'Encrypted · AES-256-GCM · v1'));
         status.appendChild(document.createTextNode(' Encrypted with AES-256-GCM. Salt and IV shown below.'));
@@ -288,6 +292,7 @@ export function initAesTool() {
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
         try {
           out.textContent = new TextDecoder('utf-8', { fatal: true }).decode(pt);
+          out.classList.remove('empty');
         } catch {
           throw new Error('Decryption produced non-UTF-8 bytes — this tool only supports UTF-8 text payloads.');
         }

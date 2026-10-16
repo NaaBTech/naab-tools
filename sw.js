@@ -6,7 +6,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v7';
+const SW_VERSION = 'naab-v1';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the

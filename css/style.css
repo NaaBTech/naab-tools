@@ -881,7 +881,7 @@ mark.rx-hit { background: rgba(25,118,255,0.35); color: inherit; border-radius: 
   font-weight: 600; letter-spacing: .02em; margin-bottom: 12px;
 }
 .pw-output.empty { color: var(--text-dim); font-style: italic; font-weight: 400; font-size: 13px; }
-/* Shoulder-surfing guard: blur the password on demand (copy/download read
+/* Shoulder-surfing guard: blur the password on demand (Copy reads
    the underlying text, so only the visual is masked). */
 .pw-output.masked { filter: blur(6px); user-select: none; }
 .pw-opts { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }

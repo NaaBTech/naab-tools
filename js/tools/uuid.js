@@ -129,8 +129,7 @@ export function initUuidTool() {
 
     out.textContent = results.join('\n');
     out.classList.remove('empty');
-    // NOTE: no automatic URL sync — shared links are explicit via Copy Link
-    // (settings only; random outputs are never in the URL).
+    // Random outputs never leave the page except via Copy.
     if (!skipFocus) focusResult(out);
     toast(`${clamped} UUID${clamped > 1 ? 's' : ''} (${ver.toUpperCase()}) generated`);
   }

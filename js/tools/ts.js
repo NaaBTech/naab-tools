@@ -94,9 +94,8 @@ export function initTsTool() {
   }
 
   const tsUnixInput = $('tsUnixInput');
-  // Shared BigInt epoch scaler (s/ms/µs/ns auto-detect, floor for negatives):
-  // single source for updateFromUnix + deep-link calendar sync so the two
-  // paths can never drift. Returns a seconds BigInt.
+  // Shared BigInt epoch scaler (s/ms/µs/ns auto-detect, floor for negatives).
+  // Returns a seconds BigInt.
   const floorDivBig = (a, b) => {
     const q = a / b;
     const r = a % b;

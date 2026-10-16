@@ -7,8 +7,8 @@ export function initRevshellTool() {
   const rsGenBtn = $('rsGen');
   if (!rsGenBtn) return;
 
-  // True only for the deep-link auto-run on page load, so loading a shared
-  // link never steals focus (explicit clicks always move focus as before).
+  // True only for programmatic runs, so they never steal focus
+  // (explicit clicks always move focus as before).
   let suppressFocusOnce = false;
 
   const isIpv6Target = (ip) => isIPv6(ip);

@@ -177,8 +177,7 @@ export function initPwgenTool() {
       pwEntropyLabel.textContent = label;
     }
 
-    // NOTE: no automatic URL sync — shared links are explicit via Copy Link
-    // (settings only; the generated password never enters the URL).
+    // The generated password never leaves the page except via Copy.
     if (!skipFocus) focusResult(pwOut);
     } catch (e) {
       const msg = (e && e.message) ? e.message : 'Generation failed — secure random is unavailable in this browser.';

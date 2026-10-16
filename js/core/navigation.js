@@ -489,8 +489,7 @@ export function initNavigation() {
         document.documentElement.classList.add('banner-dismissed');
         storageSet('naab_ethical_dismissed', '1');
       };
-      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!banner || reduceMotion) { done(); return; }
+      if (!banner || prefersReducedMotion()) { done(); return; }
       // Fade out (see .ethical.closing in CSS), then hide for good
       banner.classList.add('closing');
       setTimeout(done, 200);

@@ -139,7 +139,7 @@ export function initDiffTool() {
     };
   }
 
-  // skipFocus=true on deep-link auto-run so page load never steals focus
+  // skipFocus=true keeps programmatic runs from stealing focus
   function runDiff(skipFocus = false) {
     if (!diffStatus || !diffOutput) return;
     clearChildren(diffStatus);
@@ -178,8 +178,8 @@ export function initDiffTool() {
       {
         let k = 0;
         // Cap word-level highlighting: each wordDiff is up to ~40k DP cells,
-        // so 1000 paired lines would be ~40M ops synchronously (incl. deep-link
-        // auto-runs). Beyond the cap, lines still render as plain add/del.
+        // so 1000 paired lines would be ~40M ops synchronously.
+        // Beyond the cap, lines still render as plain add/del.
         const WORD_PAIR_BUDGET = 200;
         let wordPairs = 0;
         while (k < ops.length) {

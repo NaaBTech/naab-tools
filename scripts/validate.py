@@ -38,7 +38,7 @@ def fail(msg: str) -> None:
 def ok(msg: str) -> None:
     print(f"ok: {msg}")
 
-HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if "naab-tools-check" not in p.parts) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
+HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if "naab-tools-check" not in p.parts and "node_modules" not in p.parts) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
 print(f"Checking {len(HTML_FILES)} HTML files...")
 
 for f in HTML_FILES:
@@ -238,6 +238,25 @@ try:
         ok("tool inventory matches search.js (15 tools)")
 except Exception as e:
     fail(f"tool inventory check failed: {e}")
+
+# Release bookkeeping: VERSION semver + CHANGELOG entry.
+# Pre-launch everything stays 1.0.0; post-launch each release bumps both.
+# Note: no package.json by project policy (zero-dependency static site) —
+# the product version lives only in VERSION (+ CHANGELOG.md).
+_ver_file = ROOT / "VERSION"
+_ver = _ver_file.read_text(encoding="utf-8").strip() if _ver_file.exists() else ""
+if not re.fullmatch(r"\d+\.\d+\.\d+", _ver):
+    fail("VERSION missing or not MAJOR.MINOR.PATCH (see README versioning)")
+else:
+    ok(f"VERSION {_ver}")
+    _cl_file = ROOT / "CHANGELOG.md"
+    _cl = _cl_file.read_text(encoding="utf-8") if _cl_file.exists() else ""
+    if f"## [{_ver}]" not in _cl:
+        fail(f"CHANGELOG.md has no '## [{_ver}]' entry for VERSION {_ver}")
+    else:
+        ok(f"CHANGELOG entry for {_ver}")
+# Note: no package.json by project policy (zero-dependency static site) —
+# the product version lives only in VERSION (+ CHANGELOG.md).
 
 # JS-rendered UI must use SVG icons too (encoder.js holds codec data tables)
 for jf in sorted((ROOT / "js").rglob("*.js")):

@@ -174,6 +174,14 @@ node --check js/app.js # repeat per file, or loop js/**/*.js sw.js
 # (vs OpenSSL-independent expectations), base64 strictness, unicode + fuzz
 node scripts/behavioral-tests.mjs
 
+# Init smoke: every tool + core init boots under a DOM stub (no browser)
+node scripts/init-smoke.mjs
+
+# E2E smoke: real system Chrome over CDP, zero dependencies (Node >= 22) —
+# every page loads, every tool runs once, zero page/console errors
+python -m http.server 8123 &  # serve repo root first (background)
+node scripts/e2e-smoke.mjs    # E2E_CHROME=... to override browser discovery
+
 # Full static-site checks: links, CSP (incl. _headers parity), manifest, sitemap,
 # JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
 python scripts/validate.py
@@ -189,13 +197,29 @@ scheduled CI run also guards staleness between pushes).
 1. `node scripts/bump-sitemap.cjs` — refresh `<lastmod>` (CI fails past 120 days).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache.
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, currently `naab-v1`, is internal
+   cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
    on `connect-src` drift.
 4. `python scripts/validate.py` must exit 0 (links, CSP, manifest, sitemap, JSON-LD,
-   JS hygiene, `security.txt`, CNAME, `.htaccess`, `_headers`).
+   JS hygiene, `security.txt`, CNAME, `.htaccess`, `_headers`, version files).
 5. `node scripts/behavioral-tests.mjs` must exit 0 (vectors, roundtrips, fuzz).
+6. `node scripts/init-smoke.mjs` must exit 0 (all tool + core inits boot).
+7. E2E smoke must pass (see `scripts/e2e-smoke.mjs`, needs a system Chrome and Node >= 22, zero dependencies).
+
+### Versioning & release process
+
+- The product version lives in [`VERSION`](./VERSION) — currently
+  **`1.0.0` (pre-launch)**: the project has not been officially launched yet,
+  so every change accumulates under `1.0.0` — do **not** bump it until the
+  official launch is announced. (No `package.json` exists by policy: this is
+  a zero-dependency static site, so there is nothing to keep in sync.)
+- After the launch announcement, each release ships as a version update
+  (patch/minor/major per semver): bump `VERSION`, add a dated
+  `CHANGELOG.md` section, and tag the commit (`git tag v1.0.1`).
+- `python scripts/validate.py` enforces the bookkeeping: `VERSION` must be
+  `MAJOR.MINOR.PATCH` and `CHANGELOG.md` must contain a `## [x.y.z]` entry.
 
 ### Static Hosting
 
