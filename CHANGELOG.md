@@ -51,3 +51,22 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 - `scripts/validate.py` additionally enforces: `VERSION` semver format,
   `CHANGELOG.md` entry for the current version, tool-inventory parity with
   `js/core/search.js`, and absence of URL-hash sharing APIs.
+- Tool pages ship a `BreadcrumbList` JSON-LD block (Home / Category / Tool,
+  names sourced from `toolMeta`) mirroring the breadcrumb injected by
+  `js/core/toolnav.js`; `validate.py` enforces it on every tool page.
+- `scripts/validate.py` adds inventory-drift gates: the homepage hero badge,
+  animated stat, per-tool chips, sidebar/footer links, per-category count
+  chips and the `ItemList` JSON-LD must all match `toolMeta`, as must the
+  README Tool Inventory table.
+- `scripts/validate.py` adds three more drift gates: sw.js `APP_SHELL`
+  must exist on disk and cover every `js/`, `css/` and `assets/` file
+  (og-image intentionally excluded); a static a11y lint for icon-only
+  buttons, nameless inline SVGs and form controls without an accessible
+  name; and a weight budget (page ≤42KB, inline `<script>` ≤2KB, inline
+  `<style>` ≤4KB).
+- New `scripts/release.mjs` one-command release runner: refreshes
+  `sitemap.xml`, prints/bumps `SW_VERSION` (`--bump-sw`), warns on a
+  soon-expiring `security.txt`, then runs all five CI gates and stops on
+  the first failure.
+- `SW_VERSION` bumped to `naab-v2` (tool-shell HTML changed), then reset to
+  `naab-v1` before the first deploy — no caches exist yet to invalidate.

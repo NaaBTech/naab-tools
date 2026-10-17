@@ -32,6 +32,10 @@ Create `<slug>/index.html` by copying the closest existing tool page, then:
   (module). No inline scripts/styles anywhere (CSP has no `unsafe-inline`).
 - FAQ: visible `<summary>` + `<p>` answers must match the JSON-LD
   `FAQPage` **word-for-word** (whitespace/entities ignored).
+- BreadcrumbList JSON-LD block in `<head>`: exactly three entries —
+  Home / Category / Tool — with names copied from `toolMeta`
+  (`js/core/search.js`; the category entry points at the site root).
+  `validate.py` enforces the block on every tool page.
 
 Do **not** add: Download `.txt` / Print / Copy-Link buttons, or any
 `writeHashParams` / URL-hash sharing code — removed product-wide and
@@ -66,7 +70,8 @@ forbidden by CI (`validate.py` fails on any reference).
 ```bash
 node scripts/behavioral-tests.mjs   # add vectors for new pure logic
 node scripts/init-smoke.mjs         # new init boots under DOM stub
-python scripts/validate.py          # links, CSP, manifest, sitemap, JSON-LD…
+node scripts/release.mjs            # sitemap bump + all gates in one command
+python scripts/validate.py          # (release.mjs runs this too)
 python -m http.server 8123          # in background
 node scripts/e2e-smoke.mjs          # real Chrome: load + interact + no errors
 ```

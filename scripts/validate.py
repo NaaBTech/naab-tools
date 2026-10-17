@@ -10,6 +10,14 @@ Checks (all offline, no network):
   JS hygiene: no console.log/debug, no eval/new Function/document.write
   Config: security.txt has Contact + Expires, CNAME matches canonical host,
           .htaccess contains CSP + frame-ancestors + ErrorDocument
+  Drift gates: homepage inventory mirrors (badge, stat, chips, links,
+          category counts, ItemList JSON-LD), README tool table, and the
+          per-tool BreadcrumbList JSON-LD — all must match toolMeta
+  A11y: icon-only buttons and inline SVGs are named, form controls have
+          an accessible name (aria-label/-ledby, title, for= or <label> wrap)
+  Precache: sw.js APP_SHELL entries all exist on disk and cover every
+          js/css/asset (og-image intentionally excluded)
+  Budget: page size, inline <script> and <style> stay within fixed limits
 Exit non-zero on any failure.
 """
 from __future__ import annotations
@@ -311,6 +319,82 @@ for tab, cat in _tab_cats.items():
     if not m or m.group(1) != tab:
         fail(f"{tab}/index.html: active sidebar link is {m.group(1) if m else 'missing'}, want {tab}")
 
+# Inventory drift gates: toolMeta (search.js) is the single source of truth for
+# the tool inventory, and every hard-coded mirror of it below drifts silently
+# the moment a tool is added to search.js alone. Catch all mirrors here.
+_triples = re.findall(r"""\{\s*tab:\s*['"](\w+)['"],\s*name:\s*['"]([^'"]+)['"],\s*cat:\s*['"]([^'"]+)['"]""", _search_js)
+if not _triples or [t for t, _n, _c in _triples] != _tabs:
+    fail("toolMeta tab/name/cat parse drift (inventory gates skipped) — check search.js format")
+else:
+    # Homepage mirrors: hero badge, animated stat, per-tool chips,
+    # sidebar/footer links, per-category count chips, ItemList JSON-LD.
+    try:
+        _home = (ROOT / "index.html").read_text(encoding="utf-8")
+        _total = len(_triples)
+        if f"{_total} Tools" not in _home:
+            fail(f'index.html: hero badge missing "{_total} Tools" (inventory mismatch)')
+        if f'data-count="{_total}"' not in _home:
+            fail(f"index.html: home stat data-count={_total} missing (inventory mismatch)")
+        for _tab, _name, _cat in _triples:
+            if f'home-cat-tool">{_name.replace("&", "&amp;")}</span>' not in _home:
+                fail(f'index.html: home card chip missing for {_tab} ("{_name}")')
+            if f'href="{_tab}/"' not in _home:
+                fail(f"index.html: sidebar/footer link missing for {_tab}/")
+        _found_counts = sorted(int(x) for x in re.findall(r'home-cat-count">(\d+)</span>', _home))
+        _want_counts = sorted(Counter(cat for _t, _n, cat in _triples).values())
+        if _found_counts != _want_counts:
+            fail(f"index.html: category count chips {_found_counts} != expected {_want_counts}")
+        _il = None
+        for _m in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', _home, re.S):
+            try:
+                _d = json.loads(_m.group(1))
+            except Exception:
+                continue
+            if isinstance(_d, dict) and _d.get("@type") == "ItemList":
+                _il = _d
+                break
+        _want_items = [(name, f"https://naabtools.ir/{tab}/") for tab, name, cat in _triples]
+        _got_items = [(i.get("name"), i.get("url")) for i in (_il or {}).get("itemListElement", []) if isinstance(i, dict)]
+        if _il is None or _got_items != _want_items:
+            fail("index.html: ItemList JSON-LD does not match toolMeta (names/routes/order)")
+        ok(f"homepage inventory ({_total} tools: badge, chips, counters, ItemList)")
+    except Exception as e:
+        fail(f"homepage inventory check failed: {e}")
+    # README Tool Inventory table must list every tool (name + route).
+    try:
+        _readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for _tab, _name, _cat in _triples:
+            if f"**{_name}**" not in _readme:
+                fail(f'README.md: inventory row missing for {_tab} ("{_name}")')
+            if f"`/{_tab}/`" not in _readme:
+                fail(f"README.md: directory-route link missing for /{_tab}/")
+        ok(f"README inventory ({len(_triples)} tools)")
+    except Exception as e:
+        fail(f"README inventory check failed: {e}")
+    # BreadcrumbList JSON-LD mirrors the injected visual breadcrumb
+    # (Home / Category / Tool) so crawlers see the trail toolnav.js renders.
+    for _tab, _name, _cat in _triples:
+        _bfp = ROOT / _tab / "index.html"
+        if not _bfp.exists():
+            continue
+        _btxt = _bfp.read_text(encoding="utf-8")
+        _crumb = None
+        for _m in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', _btxt, re.S):
+            try:
+                _d = json.loads(_m.group(1))
+            except Exception:
+                continue
+            if isinstance(_d, dict) and _d.get("@type") == "BreadcrumbList":
+                _crumb = _d
+                break
+        _elts = (_crumb or {}).get("itemListElement", []) if isinstance(_crumb, dict) else []
+        _names = [i.get("name") for i in _elts if isinstance(i, dict)]
+        _items = [i.get("item") for i in _elts if isinstance(i, dict)]
+        if _names != ["Home", _cat, _name] or \
+           _items != ["https://naabtools.ir/", "https://naabtools.ir/", f"https://naabtools.ir/{_tab}/"]:
+            fail(f"{_tab}/index.html: BreadcrumbList JSON-LD drift (want Home / {_cat} / {_name})")
+    ok(f"BreadcrumbList JSON-LD ({len(_triples)} tool pages)")
+
 # Core modules referenced by app.js must exist
 _app_js = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
 for mod in re.findall(r"from '(\./core/[^']+)'", _app_js):
@@ -559,6 +643,129 @@ try:
         ok("og-image.png is 1200x630")
 except Exception as e:
     fail(f"og-image check failed: {e}")
+
+# --- Service-worker precache gate: sw.js APP_SHELL is another hard-coded
+# mirror (list vs disk). It must (a) resolve on disk so install never
+# races a 404, and (b) cover every js/css/asset — a new tool module or
+# stylesheet left out of the precache silently breaks offline use.
+try:
+    _sw = (ROOT / "sw.js").read_text(encoding="utf-8")
+    _s0 = _sw.index("const APP_SHELL = [")
+    _s1 = _sw.index("];", _s0)
+    # drop // comments first, so an apostrophe in prose ("visitor's") can
+    # never produce a phantom shell entry
+    _shell_items = re.findall(r"'([^']+)'", re.sub(r"//[^\n]*", "", _sw[_s0:_s1]))
+    if not _shell_items:
+        fail("sw.js: APP_SHELL not found or empty (precache gate skipped)")
+    else:
+        _missing = []
+        for _e in _shell_items:
+            if _e == "./":
+                continue  # root fallback; ./index.html is listed separately
+            _rel = _e[2:] if _e.startswith("./") else _e
+            if _rel.endswith("/"):
+                _p = ROOT / _rel.rstrip("/") / "index.html"
+            else:
+                _p = ROOT / _rel
+            if not _p.exists():
+                _missing.append(_e)
+        if _missing:
+            fail(f"sw.js: APP_SHELL entries missing on disk: {', '.join(_missing)}")
+        _covered = set(_shell_items)
+        _want = set()
+        for _g in ROOT.glob("js/**/*.js"):
+            _want.add("./" + _g.relative_to(ROOT).as_posix())
+        for _g in ROOT.glob("css/**/*.css"):
+            _want.add("./" + _g.relative_to(ROOT).as_posix())
+        for _g in ROOT.glob("assets/*"):
+            if _g.is_file() and _g.name != "og-image.png":  # og-image: heavy, unfurl-only (see sw.js note)
+                _want.add("./" + _g.relative_to(ROOT).as_posix())
+        for _n in ("index.html", "404.html", "favicon.ico"):
+            if (ROOT / _n).exists():
+                _want.add("./" + _n)
+        _uncovered = sorted(_want - _covered)
+        if _uncovered:
+            fail("sw.js: files not precached in APP_SHELL: " + ", ".join(_uncovered))
+        ok(f"sw.js precache covers app shell ({len(_shell_items)} entries)")
+except Exception as e:
+    fail(f"precache gate failed: {e}")
+
+# --- Static accessibility lint (template drift guard). Placeholder text is
+# NOT an accessible name, so each form control must be reachable via
+# aria-label/-ledby, title, an explicit for=, or an implicit <label> wrap —
+# exactly the patterns this template already uses. Icon-only buttons must
+# name themselves; inline SVGs must be hidden or titled.
+try:
+    for _f in HTML_FILES:
+        _rel = _f.relative_to(ROOT).as_posix()
+        _t = _f.read_text(encoding="utf-8")
+        for _m in re.finditer(r"<button\b[^>]*>", _t):
+            _close = _t.find("</button>", _m.end())
+            if _close < 0:
+                continue
+            _inner = re.sub(r"<[^>]+>", "", _t[_m.end():_close])
+            if _inner.strip() or re.search(r"aria-(?:label|labelledby)=", _m.group(0)):
+                continue
+            fail(f"{_rel}: icon-only <button> lacks aria-label: {_m.group(0)[:80]}")
+        for _m in re.finditer(r"<svg\b(?:(?!</svg>).)*</svg>", _t, re.S):
+            _sv = _m.group(0)
+            if re.search(r"aria-hidden=[\"']?true", _sv) or "<title" in _sv or ('role="img"' in _sv and "aria-label" in _sv):
+                continue
+            fail(f"{_rel}: inline SVG is neither hidden nor titled: {_sv[:80]}")
+        _label_opens = [(_m.start(), _m.group(0)) for _m in re.finditer(r"<label\b[^>]*>", _t)]
+        _label_closes = [_m.start() for _m in re.finditer(r"</label\s*>", _t)]
+        _events = sorted([(p, "o", tag) for p, tag in _label_opens] + [(p, "c", "") for p in _label_closes])
+        _stack: list[int] = []
+        _wraps: list[tuple[int, int]] = []
+        for _pos, _kind, _tag in _events:
+            if _kind == "o":
+                _stack.append(_pos)
+            elif _stack:
+                _wraps.append((_stack.pop(), _pos))
+        for _m in re.finditer(r"<(?:input|select|textarea)\b[^>]*>", _t):
+            _tg = _m.group(0)
+            if re.search(r"aria-(?:label|labelledby)=|title=", _tg):
+                continue
+            _m2 = re.search(r'\bid="([^"]+)"', _tg)
+            if _m2 and re.search(r'<label\b[^>]*\bfor="' + re.escape(_m2.group(1)) + r'"', _t):
+                continue
+            if any(lo <= _m.start() < hi for lo, hi in _wraps):
+                continue
+            fail(f"{_rel}: form control lacks an accessible name: {_tg[:90]}")
+    ok("a11y lint (icon buttons, svg names, control labels)")
+except Exception as e:
+    fail(f"a11y lint failed: {e}")
+
+# --- Weight budget: pages are hand-built shells; a runaway page or inline
+# block should fail the build, not a visitor's data plan. (Widest page today
+# is index.html at ~35KB; pages carry zero inline JS/CSS — ld+json excluded.)
+try:
+    PAGE_MAX = 42000
+    PAGE_MIN = 8000
+    INLINE_JS_MAX = 2048
+    INLINE_CSS_MAX = 4096
+    for _f in HTML_FILES:
+        _rel = _f.relative_to(ROOT).as_posix()
+        _raw = _f.read_bytes()
+        if len(_raw) > PAGE_MAX:
+            fail(f"{_rel}: page too heavy ({len(_raw)} bytes > {PAGE_MAX}) — trim before shipping")
+        elif len(_raw) < PAGE_MIN:
+            fail(f"{_rel}: page suspiciously small ({len(_raw)} bytes < {PAGE_MIN})")
+        _tx = _raw.decode("utf-8", "replace")
+        _ijs = 0
+        for _m in re.finditer(r"<script\b[^>]*>(.*?)</script>", _tx, re.S):
+            _op = _m.group(0)[: _m.group(0).find(">") + 1]
+            if re.search(r"\bsrc=", _op) or re.search(r'type=\"[^\"]*ld\+json', _op):
+                continue
+            _ijs += len(_m.group(1))
+        if _ijs > INLINE_JS_MAX:
+            fail(f"{_rel}: inline JS {_ijs} bytes > {INLINE_JS_MAX} — move it to js/, hygiene-checked")
+        _ics = sum(len(_m.group(1)) for _m in re.finditer(r"<style\b[^>]*>(.*?)</style>", _tx, re.S))
+        if _ics > INLINE_CSS_MAX:
+            fail(f"{_rel}: inline CSS {_ics} bytes > {INLINE_CSS_MAX} — move it to css/style.css")
+    ok(f"page weight budget (page {PAGE_MIN}-{PAGE_MAX}B, inline js <={INLINE_JS_MAX}B, css <={INLINE_CSS_MAX}B)")
+except Exception as e:
+    fail(f"weight budget check failed: {e}")
 
 print(f"\n{len(errors)} error(s)")
 sys.exit(1 if errors else 0)

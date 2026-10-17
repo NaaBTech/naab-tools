@@ -17,7 +17,7 @@
  - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **Quad9** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
  - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
  - **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
-- **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication plus per-tool FAQ), and an XML sitemap.
+- **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication, per-tool FAQ, per-tool BreadcrumbList), and an XML sitemap.
 - **Clean URLs, always**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Tool inputs never enter the URL, so sharing an address never exposes what you typed.
 - **Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL, so no tool state or data ever leaks through Share.
 - **Installable PWA**: offline Service Worker (`sw.js`, cache-first app shell) + `beforeinstallprompt` Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
@@ -37,12 +37,12 @@
 | **Encoder / Decoder** | [`/encoder/`](./encoder/) | Base64, Base64URL, URL, Hex, HTML Entities, ROT13, Binary, Octal, and Decimal converters with UTF-8 support. |
 | **Hash Generator** | [`/hash/`](./hash/) | On-demand MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512 and HMAC computation, file hashing up to 100 MB (pure-JS MD5/SHA-3 run in a cancellable background Web Worker; main-thread fallback skips SHA-3 for files over 10 MB and MD5 over 25 MB), and constant-time comparison. |
 | **AES Encrypt / Decrypt** | [`/aes/`](./aes/) | AES-256-GCM symmetric encryption with 16-byte salt, 12-byte IV, PBKDF2 (600k rounds), versioned v1 payloads with legacy-payload backward compatibility, weak-passphrase warning, and explicit wrong passphrase / corrupted ciphertext detection. |
-| **Reverse Shell Generator** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
+| **Reverse Shell** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
 | **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Directory Listings, Config Files, DB Backups, Login Panels, IoT/Cameras, Vulnerabilities…) with live filter and Google Search launch. |
 | **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and Quad9 for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
-| **Subnet / CIDR Calculator** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
-| **JSON Parser & Formatter** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree view (large structures truncated for responsiveness), and file drag-and-drop (max 5 MB). |
+| **Subnet / CIDR** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
+| **JSON Parser** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree view (large structures truncated for responsiveness), and file drag-and-drop (max 5 MB). |
 | **Unix Timestamp Converter** | [`/ts/`](./ts/) | Epoch timestamp converter with seconds/ms/µs/ns auto-detect, live current timestamp counter, custom calendar date-time picker, and explicit IANA time-zone display. |
 | **Regex Tester** | [`/regex/`](./regex/) | Live regular-expression matcher with highlighted hits, capture-group listing, flag toggles (incl. unicode-sets `v`, mutually exclusive with `u`), nested-quantifier ReDoS guard, syntax-error reporting, and a quick-reference cheatsheet. |
 | **Text Diff Checker** | [`/diff/`](./diff/) | Line-based unified diff with add/remove coloring, change summary, swap, and file-size guards. |
@@ -70,9 +70,14 @@ NaaBTools/
 ├── .well-known/
 │ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
-│ └── workflows/ci.yml # CI: node --check + scripts/validate.py on push/PR
+│ └── workflows/ci.yml # CI: 5 gates — syntax, behavioral, init smoke, E2E smoke, validate.py
 ├── scripts/
-│ └── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene)
+│ ├── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
+│ ├── behavioral-tests.mjs # Pure-logic regression suite (vectors, roundtrips, fuzz)
+│ ├── init-smoke.mjs # Boots every tool + core init under a DOM stub
+│ ├── e2e-smoke.mjs # Real system Chrome over CDP, zero dependencies
+│ ├── bump-sitemap.cjs # Refreshes sitemap.xml <lastmod> dates
+│ └── release.mjs # One command: sitemap bump + SW reminder + all five CI gates
 ├── assets/
 │ ├── favicon.svg # Favicon SVG
 │ ├── logo.svg # Brand logo SVG
@@ -91,7 +96,7 @@ NaaBTools/
 │ │ ├── utils.js # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
 │ │ ├── validators.js # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
 │ │ ├── theme.js # Dark/light theme management with View Transitions
-│   │   ├── search.js           # Ctrl+K / Cmd+K quick switcher and search indexing
+│ │ ├── search.js # Ctrl+K / Cmd+K quick switcher and search indexing
 │ │ ├── share.js # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
 │ │ ├── counters.js # data-count-for live chars/size readouts
 │ │ ├── pins.js # Opt-in sidebar pinning (naab_pinned localStorage)
@@ -185,6 +190,9 @@ node scripts/e2e-smoke.mjs    # E2E_CHROME=... to override browser discovery
 # Full static-site checks: links, CSP (incl. _headers parity), manifest, sitemap,
 # JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
 python scripts/validate.py
+
+# One command for all gates above + sitemap bump + SW_VERSION reminder:
+node scripts/release.mjs           # flags: --no-bump, --bump-sw, --skip-e2e
 ```
 
 Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — run
@@ -207,6 +215,9 @@ scheduled CI run also guards staleness between pushes).
 5. `node scripts/behavioral-tests.mjs` must exit 0 (vectors, roundtrips, fuzz).
 6. `node scripts/init-smoke.mjs` must exit 0 (all tool + core inits boot).
 7. E2E smoke must pass (see `scripts/e2e-smoke.mjs`, needs a system Chrome and Node >= 22, zero dependencies).
+
+Steps 1–7 run in order with one command: `node scripts/release.mjs` (it refreshes the
+sitemap, prints/bumps `SW_VERSION`, then executes every gate and stops on the first failure).
 
 ### Versioning & release process
 
