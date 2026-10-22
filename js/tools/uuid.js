@@ -137,8 +137,7 @@ export function initUuidTool() {
   uuidGenBtn.addEventListener('click', () => generateUUIDs());
 
   // NOTE: intentionally no change-listener on version/count and no initial
-  // generateUUIDs() call — output appears only after clicking Generate,
-  // except when opened via a shared deep link (#ver=..&count=..).
+  // generateUUIDs() call — output appears only after clicking Generate.
 
   if ($('uuidCopy')) {
     $('uuidCopy').addEventListener('click', async () => {
