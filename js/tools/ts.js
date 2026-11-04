@@ -384,12 +384,17 @@ export function initTsTool() {
   if (dtp && dtpTrigger && dtpPanel && dtpGrid) {
     dtpTrigger.addEventListener('click', toggleDtp);
 
-    // Outside-close via mousedown flag (robust against stopPropagation gaps).
-    let dtpInside = false;
-    document.addEventListener('mousedown', (e) => { dtpInside = dtp.contains(e.target); });
-    document.addEventListener('click', () => {
-      if (dtpInside) { dtpInside = false; return; }
-      closeDtp();
+    // Outside-close. Pointer clicks are resolved from the mousedown target
+    // because picking a day re-renders the grid, detaching the clicked node
+    // before the click bubbles here. Keyboard activation (Enter/Space on the
+    // trigger or a day) fires a click with no mousedown, so it falls back to
+    // the live event target — otherwise it would open and close in one go.
+    let dtpPointerInside = false;
+    document.addEventListener('mousedown', (e) => { dtpPointerInside = dtp.contains(e.target); });
+    document.addEventListener('click', (e) => {
+      const inside = dtpPointerInside || dtp.contains(e.target);
+      dtpPointerInside = false;
+      if (!inside) closeDtp();
     });
     // Only steal Escape when the picker is open and focused inside it.
     document.addEventListener('keydown', (e) => {

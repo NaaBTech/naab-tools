@@ -27,8 +27,8 @@ export const SHOT_LANGS = ['js', 'python', 'html', 'css', 'json', 'bash', 'sql',
 
 // Backdrop art, one per code theme (no user choice — curated to fit).
 export const BACKDROP = {
-  midnight: { from: '#232A55', to: '#070912', glow: 'rgba(99,102,241,0.50)', glow2: 'rgba(34,211,238,0.28)' },
-  paper: { from: '#D9E4F5', to: '#F7FAFD', glow: 'rgba(147,197,253,0.55)', glow2: 'rgba(125,211,252,0.45)' },
+  midnight: { from: '#232A55', to: '#070912', glow: 'rgba(76,154,255,0.45)', glow2: 'rgba(61,139,253,0.28)' },
+  paper: { from: '#D9E4F5', to: '#F7FAFD', glow: 'rgba(11,95,204,0.28)', glow2: 'rgba(11,95,204,0.18)' },
 };
 
 // Fixed studio defaults (deliberately not user options): airy padding,
@@ -40,17 +40,17 @@ export const SHOT_MAX_PIXELS = 16000000;
 
 export const SHOT_THEMES = {
     midnight: {
-    bg: '#0D1117', gutter: '#8B949E', plain: '#E6EDF3',
-    keyword: '#FF7B72', str: '#A5D6FF', comment: '#8B949E', num: '#79C0FF',
-    chromeBg: '#161B22', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E6EDF3',
-    grad: ['#1E1B4B', '#020617'], card: '#0D1117', cardBorder: 'rgba(255,255,255,0.10)',
-    chipBg: 'rgba(45,212,255,0.14)', chipText: '#2DD4FF', foot: '#8B949E', footSite: '#2DD4FF',
+    bg: '#131922', gutter: '#9BA6B4', plain: '#E6EBF2',
+    keyword: '#FF7B72', str: '#A5D6FF', comment: '#9BA6B4', num: '#79C0FF',
+    chromeBg: '#1B222B', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E6EBF2',
+    grad: ['#1E1B4B', '#020617'], card: '#131922', cardBorder: 'rgba(255,255,255,0.10)',
+    chipBg: 'rgba(76,154,255,0.16)', chipText: '#4C9AFF', foot: '#8B949E', footSite: '#4C9AFF',
   },
   paper: {
-    bg: '#FFFFFF', gutter: '#9AA4B2', plain: '#0F172A',
+    bg: '#FBFCFD', gutter: '#8A94A6', plain: '#131A24',
     keyword: '#0B5FCC', str: '#067A46', comment: '#8A94A6', num: '#7C3AED',
-    chromeBg: '#F1F5F9', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#0F172A',
-    grad: ['#DCE7F7', '#F8FAFC'], card: '#FFFFFF', cardBorder: '#E2E8F0',
+    chromeBg: '#E8EEF4', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#131A24',
+    grad: ['#DCE7F7', '#F2F5F8'], card: '#FBFCFD', cardBorder: '#E2E8F0',
     chipBg: '#E8F0FE', chipText: '#0B5FCC', foot: '#64748B', footSite: '#0B5FCC',
   },
 };

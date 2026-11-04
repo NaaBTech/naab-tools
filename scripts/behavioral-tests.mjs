@@ -1,9 +1,11 @@
 /**
  * NaaB Tools — behavioral regression suite (Node, no dependencies).
  * Executes the project's pure logic (validators, CIDR math, codecs, MD5/SHA-3,
- * AES-GCM roundtrips, JWT sign/verify, unicode truncation, UUID shapes,
- * fuzz roundtrips) against known vectors + an independent
- * OpenSSL reference. Run: `node scripts/behavioral-tests.mjs` (exit 1 on failure).
+ * AES-GCM roundtrips, JWT sign/verify, regex matcher + ReDoS guards, line/word
+ * diff, dork query roundtrips, DoH outcome classification, code-screenshot
+ * tokenizer/layout, unicode truncation, UUID shapes, fuzz roundtrips) against
+ * known vectors + an independent OpenSSL reference.
+ * Run: `node scripts/behavioral-tests.mjs` (exit 1 on failure).
  * Wired into CI after `node --check`. Pure modules only — no DOM needed.
  * Requires Node >= 18 (global WebCrypto + optional chaining).
  */
@@ -15,12 +17,17 @@ if (typeof globalThis.crypto === 'undefined') {
 }
 import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
-import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat } from '../js/tools/encoder.js';
+import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode } from '../js/tools/encoder.js';
 import { md5, hmacMd5, sha3_pure } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../js/core/utils.js';
-import { hasUnsafeIntegers, findDuplicateKey } from '../js/tools/json.js';
+import { hasUnsafeIntegers, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
+import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
+import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
+import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
+import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii } from '../js/tools/ipdns.js';
+import { tokenizeLine, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 
 let pass = 0, fail = 0;
 function eq(name, got, want) {
@@ -66,26 +73,91 @@ eq('8.8.8.8 public', isPrivateCidrTarget('8.8.8.8'), false);
 eq('TEST-NET-1 exact private', isPrivateCidrTarget('192.0.2.1'), true);
 eq('near TEST-NET-1 public', isPrivateCidrTarget('192.0.32.1'), false);
 eq('benchmark 198.18.x private', isPrivateCidrTarget('198.18.0.1'), true);
+// Reserved non-unicast targets must never reach public lookup services.
+eq('ipv4 multicast 224/4 blocked', isPrivateIpTarget('224.0.0.1'), true);
+eq('ipv4 SSDP multicast blocked', isPrivateIpTarget('239.255.255.250'), true);
+eq('ipv4 unicast 223/8 allowed', isPrivateIpTarget('223.255.255.255'), false);
+eq('ipv6 all-nodes multicast blocked', isPrivateIpTarget('ff02::1'), true);
+eq('ipv6 multicast blocked', isPrivateIpTarget('ff05::2'), true);
+eq('ipv6 site-local blocked', isPrivateIpTarget('fec0::1'), true);
+eq('ipv6 documentation 3fff::/20 blocked', isPrivateIpTarget('3fff::1'), true);
+eq('ipv6 ORCHID blocked', isPrivateIpTarget('2001:10::1'), true);
+eq('ipv6 ORCHIDv2 blocked', isPrivateIpTarget('2001:20::1'), true);
+eq('ipv6 ipv4-compatible blocked', isPrivateIpTarget('::8.8.8.8'), true);
+eq('public ipv4 still allowed', isPrivateIpTarget('8.8.8.8'), false);
+eq('public ipv6 still allowed', isPrivateIpTarget('2606:4700::1111'), false);
+eq('ipv4-mapped public still allowed', isPrivateIpTarget('::ffff:8.8.8.8'), false);
 
 // --- codecs ---
 for (const s of ['hello', 'سلام 😀', 'a'.repeat(1000)]) {
   eq('b64 rt len=' + s.length, b64decode(b64encode(s)), s);
   eq('hex rt len=' + s.length, hexDecode(hexEncode(s)), s);
   eq('bin rt len=' + s.length, baseNDecode(baseNEncode(s, 2), 2), s);
+  eq('oct rt len=' + s.length, baseNDecode(baseNEncode(s, 8), 8), s);
+  eq('dec rt len=' + s.length, baseNDecode(baseNEncode(s, 10), 10), s);
 }
+// A one-byte payload has no separator: "97" must decode back to "a".
+for (const ch of ['a', 'Z', '0', '\u00e9']) {
+  eq('dec single-byte rt ' + ch, baseNDecode(baseNEncode(ch, 10), 10), ch);
+}
+eq('dec bare token accepted', baseNDecode('97', 10), 'a');
+eq('dec bare out-of-range rejected', (() => { try { baseNDecode('999', 10); return 'no-throw'; } catch { return 'threw'; } })(), 'threw');
+eq('dec ambiguous bare run rejected', (() => { try { baseNDecode('72101', 10); return 'no-throw'; } catch { return 'threw'; } })(), 'threw');
 eq('rot13 involution', rot13(rot13('Hello, World!')), 'Hello, World!');
+// URL decoding is character-exact: stripping whitespace corrupted plain text.
+eq('url decode preserves spaces', urlDecode('hello world'), 'hello world');
+eq('url decode preserves newlines', urlDecode('a%0Ab'), 'a\nb');
+eq('url decode entities', urlDecode('a%20b%2Bc%26d'), 'a b+c&d');
+eq('url decode unicode', urlDecode('%E2%9C%93'), '✓');
+try { urlDecode('%E0%A4%A'); fail++; console.log('FAIL url decode malformed escape must throw'); } catch { pass++; }
 eq('detect b64url segment', detectFormat('eyJzdWIiOiIx-MjM0_In0abc')?.format, 'b64url');
 eq('timestamp is not hex', detectFormat('1700000000'), null);
 
 // --- json precision + duplicate keys ---
 eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
-eq('safe int ok', hasUnsafeIntegers('{"a": 42}'), false);
-eq('string digits ignored', hasUnsafeIntegers('{"h": "9007199254745993"}'), false);
-eq('float ignored', hasUnsafeIntegers('{"a": 1.5}'), false);
-eq('dup top', findDuplicateKey('{"a": 1, "a": 2}'), 'a');
-eq('no dup', findDuplicateKey('{"a": 1, "b": 2}'), null);
-eq('nested dup', findDuplicateKey('{"o": {"x": 1, "x": 2}}'), 'x');
-eq('array values ignored', findDuplicateKey('["a", "a"]'), null);
+  eq('safe int ok', hasUnsafeIntegers('{"a": 42}'), false);
+  eq('MAX_SAFE_INTEGER is safe', hasUnsafeIntegers('{"n": 9007199254740991}'), false);
+  eq('MAX_SAFE_INTEGER + 1 unsafe', hasUnsafeIntegers('{"n": 9007199254740992}'), true);
+  eq('negative MAX_SAFE_INTEGER is safe', hasUnsafeIntegers('{"n": -9007199254740991}'), false);
+  eq('negative beyond safe unsafe', hasUnsafeIntegers('{"n": -9007199254740992}'), true);
+  eq('17-digit unsafe', hasUnsafeIntegers('{"n": 10000000000000000}'), true);
+  eq('leading zero 16-digit value safe', hasUnsafeIntegers('{"n": 09007199254740991}'), false);
+  eq('string digits ignored', hasUnsafeIntegers('{"h": "9007199254745993"}'), false);
+  eq('float ignored', hasUnsafeIntegers('{"a": 1.5}'), false);
+  eq('exponent ignored', hasUnsafeIntegers('{"a": 9e99}'), false);
+  eq('dup top', findDuplicateKey('{"a": 1, "a": 2}'), 'a');
+  eq('no dup', findDuplicateKey('{"a": 1, "b": 2}'), null);
+  eq('nested dup', findDuplicateKey('{"o": {"x": 1, "x": 2}}'), 'x');
+  eq('array values ignored', findDuplicateKey('["a", "a"]'), null);
+  eq('escaped key dup', findDuplicateKey('{"a": 1, "\\u0061": 2}'), 'a');
+  eq('escaped slash dup', findDuplicateKey('{"a\\/b": 1, "a/b": 2}'), 'a/b');
+  eq('escaped key distinct', findDuplicateKey('{"a": 1, "\\u0062": 2}'), null);
+  eq('same key different objects ok', findDuplicateKey('{"o":{"x":1},"p":{"x":2}}'), null);
+// JSON.parse on current V8 omits "at position N"; the locator restores line/col.
+{
+  const je = findJsonSyntaxError;
+  const missingValue = je('{"a": }');
+  ok('json error missing value index', missingValue && missingValue.index === 6);
+  ok('json error missing value message', missingValue && /Unexpected character '\}'/.test(missingValue.message));
+  const objTrailing = je('{"a":1,}');
+  ok('json error object trailing comma', objTrailing && objTrailing.index === 7 && /Trailing comma in object/.test(objTrailing.message));
+  const arrTrailing = je('[1,]');
+  ok('json error array trailing comma', arrTrailing && arrTrailing.index === 3 && /Trailing comma in array/.test(arrTrailing.message));
+  const singleQuote = je("{'a':1}");
+  ok('json error single-quoted key', singleQuote && singleQuote.index === 1 && /double quotes/.test(singleQuote.message));
+  const unterminated = je('{"a": "x}');
+  ok('json error unterminated string', unterminated && unterminated.index === 9 && /Unterminated string/.test(unterminated.message));
+  const trailingData = je('{"a":1} extra');
+  ok('json error trailing data', trailingData && trailingData.index === 8 && /Unexpected data/.test(trailingData.message));
+  const badLiteral = je('{"a": tru}');
+  ok('json error bad literal', badLiteral && badLiteral.index === 6);
+  const multiline = je('{\n  "a": 1,\n  "b":\n}');
+  ok('json error multiline points at closing brace', multiline && multiline.index === 19 && /Unexpected character '\}'/.test(multiline.message));
+  eq('json locator valid document', je('{"a":[1,true,null,"x",-1.5e+3]}'), null);
+  eq('json locator valid scalar', je(' 42 '), null);
+  const emptyDoc = je('');
+  ok('json error empty document', emptyDoc && emptyDoc.index === 0 && /Unexpected end of input/.test(emptyDoc.message));
+}
 
 // --- hash vectors (FIPS 202 / RFC 2202) ---
 eq('md5("")', md5(''), 'd41d8cd98f00b204e9800998ecf8427e');
@@ -230,6 +302,284 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   }
 }
 
+// --- regex tester: matcher, flags, ReDoS guard (pure findMatches) ---
+{
+  eq('rx indexes', findMatches('a', 'g', 'aaa').matches.map((m) => m.index).join(','), '0,1,2');
+  eq('rx no g -> first only', findMatches('a', '', 'aaa').matches.length, 1);
+  eq('rx y flag sticky', findMatches('a', 'y', 'baa').matches.length, 0);
+  eq('rx groups', findMatches('(\\d+)-(\\d+)', '', '12-34').matches[0].groups.join('|'), '12|34');
+  eq('rx named group', findMatches('(?<y>\\d{4})', '', '2026').matches[0].named.y, '2026');
+  eq('rx d-flag indices', JSON.stringify(findMatches('(?<y>\\d{2})', 'd', 'ab12').matches[0].indices), '[[2,4],[2,4]]');
+  eq('rx no d flag indices', findMatches('a', '', 'a').matches[0].indices, null);
+  // Zero-length matches must advance lastIndex (never loop forever) and stay ordered.
+  const zero = findMatches('a*', 'g', 'bab');
+  eq('rx zero-length count', zero.matches.length, 4);
+  eq('rx zero-length order', zero.matches.map((m) => m.index).join(','), '0,1,2,3');
+  eq('rx zero-length text', zero.matches[1].full, 'a');
+  // u/v: a zero-length match must advance over a full surrogate pair, not
+  // land inside it (V8 restarted at 0 and returned 200 identical matches).
+  const astral = findMatches('(?:)', 'gu', '😀');
+  eq('rx zero-length astral indexes', astral.matches.map((m) => m.index).join(','), '0,2');
+  eq('rx zero-length astral not duplicated', astral.matches.length, 2);
+  eq('rx zero-length non-u stays per code unit', findMatches('(?:)', 'g', '😀').matches.length, 3);
+  eq('rx empty pattern rejected', findMatches('', 'g', 'x').ok, false);
+  eq('rx invalid pattern reported', findMatches('([a-', '', 'x').ok, false);
+  eq('rx pattern too long', findMatches('a'.repeat(501), '', 'a').ok, false);
+  const many = findMatches('a', 'g', 'a'.repeat(500));
+  eq('rx match cap', many.matches.length, RX_MAX_MATCHES);
+  eq('rx match cap flagged', many.truncated, true);
+  // Catastrophic backtracking guard: risky pattern refused on long text, allowed on short.
+  eq('rx redos guarded', findMatches('(a+)+', '', 'a'.repeat(40)).ok, false);
+  eq('rx redos short text ok', findMatches('a+', '', 'a'.repeat(40)).ok, true);
+  eq('rx text too long', findMatches('a', 'g', 'a'.repeat(100001)).ok, false);
+  // Quadratic-shape guard: unanchored quantifier followed by a required atom
+  // can rescan the whole text from every position.
+  const bigText = 'a'.repeat(RX_SLOW_TEXT + 1000);
+  eq('slow shape .*x', hasSlowShape('.*x'), true);
+  eq('slow shape (a|b)*c', hasSlowShape('(a|b)*c'), true);
+  eq('slow shape a+b', hasSlowShape('a+b'), true);
+  eq('slow shape a.*b.*c', hasSlowShape('a.*b.*c'), true);
+  eq('slow shape wide classes', hasSlowShape('[a-z]+[0-9]+'), true);
+  eq('slow shape end-anchored is fine', hasSlowShape('a+$'), false);
+  eq('slow shape trailing quantifier is fine', hasSlowShape('\\w+'), false);
+  eq('slow shape .+ is fine', hasSlowShape('.+'), false);
+  eq('slow shape bounded repeat is fine', hasSlowShape('a{2,}'), false);
+  eq('slow shape anchored is fine', hasSlowShape('^a+b'), false);
+  eq('slow shape sticky is fine', hasSlowShape('.*x', 'y'), false);
+  eq('slow shape optional tail is fine', hasSlowShape('a+(?:x)?'), false);
+  eq('slow guard refuses large text', findMatches('.*x', 'g', bigText).ok, false);
+  eq('slow guard refuses a+b on large text', findMatches('a+b', 'g', bigText).ok, false);
+  eq('slow guard allows small text', findMatches('.*x', 'g', 'a'.repeat(500)).ok, true);
+  eq('slow guard keeps \\w+ on large text', findMatches('\\w+', 'g', bigText).ok, true);
+  eq('slow guard keeps .+ on large text', findMatches('.+', 'g', bigText).ok, true);
+  eq('rx flags dedupe', sanitizeFlags('ggii'), 'gi');
+  eq('rx flags drop unknown', sanitizeFlags('gxq'), 'g');
+  eq('rx flags u/v exclusive (u first)', sanitizeFlags('guv'), 'gu');
+  eq('rx flags v/u exclusive (v first)', sanitizeFlags('gvu'), 'gv');
+  eq('nested (a+)+ flagged', hasNestedQuantifier('(a+)+'), true);
+  eq('nested (.*)* flagged', hasNestedQuantifier('(.*)*'), true);
+  eq('nested (a|aa)+ flagged', hasNestedQuantifier('(a|aa)+'), true);
+  eq('nested (a|aa)+$ flagged', hasNestedQuantifier('(a|aa)+$'), true);
+  const bs = String.fromCharCode(92);
+  eq('nested (cat|dog)+ linear', hasNestedQuantifier('(cat|dog)+'), false);
+  eq('nested (ab){2} exact repeat', hasNestedQuantifier('(ab){2}'), false);
+  eq('nested bare backref linear', hasNestedQuantifier('(a)' + bs + '1'), false);
+  eq('nested quantified backref', hasNestedQuantifier('(' + 'a' + ')' + bs + '1+'), true);
+  ok('rx matches consume whole input', findMatches('a', 'g', 'banana').matches.map((m) => m.full).join('') === 'aaa');
+}
+
+// --- diff: line splitting, LCS ops, word-level marks ---
+{
+  eq('split empty', JSON.stringify(splitLines('')), '[]');
+  eq('split trailing newline drops phantom', JSON.stringify(splitLines('a\n')), '["a"]');
+  eq('split crlf normalized', JSON.stringify(splitLines('a\r\nb')), '["a","b"]');
+  eq('split lone cr normalized', JSON.stringify(splitLines('a\rb')), '["a","b"]');
+  eq('split keeps interior blank', JSON.stringify(splitLines('a\n\nb')), '["a","","b"]');
+  const same = diffLines(['a', 'b'], ['a', 'b']);
+  ok('diff identical', same.ops.length === 2 && same.ops.every((o) => o.type === 'same'));
+  const changed = diffLines(['a'], ['b']);
+  eq('diff replace order', changed.ops.map((o) => o.type).join(','), 'del,add');
+  eq('diff replace text', changed.ops.map((o) => o.text).join(','), 'a,b');
+  const tail = diffLines(['a'], ['a', 'b']);
+  eq('diff appended line', tail.ops.map((o) => o.type).join(','), 'same,add');
+  eq('diff ignoreCase same', diffLines(['A'], ['a'], { ignoreCase: true }).ops[0].type, 'same');
+  eq('diff ignoreCase off', diffLines(['A'], ['a']).ops[0].type, 'del');
+  eq('diff ignoreWhitespace same', diffLines([' x  y '], ['x y'], { ignoreWhitespace: true }).ops[0].type, 'same');
+  eq('diff keeps raw text', diffLines([' x  y '], ['x y'], { ignoreWhitespace: true }).ops[0].text, ' x  y ');
+  eq('diff truncation flag', diffLines(new Array(DIFF_MAX_LINES + 1).fill('x'), []).truncated, true);
+  eq('diff no truncation flag', diffLines(['x'], []).truncated, false);
+  const wd = wordDiff('foo bar', 'foo baz');
+  eq('wordDiff changedA', JSON.stringify([...wd.changedA]), '[2]');
+  eq('wordDiff changedB', JSON.stringify([...wd.changedB]), '[2]');
+  eq('wordDiff tokens', wd.tokensA.join(''), 'foo bar');
+  const wsOnly = wordDiff('a b', 'a  b');
+  ok('wordDiff ignores whitespace churn', wsOnly.changedA.size === 0 && wsOnly.changedB.size === 0);
+  ok('wordDiff bails on huge lines', wordDiff('w '.repeat(300), 'x') === null);
+  // Copy fidelity: trailing whitespace is content and must not be trimmed.
+  eq('diff copy keeps del trailing spaces', formatDiffCopyLine('- ', 'old line   ', false), '- old line   ');
+  eq('diff copy keeps add trailing spaces', formatDiffCopyLine('+ ', 'new line  ', false), '+ new line  ');
+  eq('diff copy keeps same trailing spaces', formatDiffCopyLine(' ', 'same  ', false), 'same  ');
+  eq('diff copy blank placeholder -> real blank + sign', formatDiffCopyLine('+ ', '(blank line)', true), '+ ');
+  eq('diff copy same blank line', formatDiffCopyLine(' ', '', true), '');
+  eq('diff copy del blank line', formatDiffCopyLine('- ', '', false), '- ');
+}
+
+// --- dork builder: quoting, negation, roundtrip ---
+{
+  eq('dork two fields', buildDorkQuery({ site: 'example.com', intitle: 'admin login' }), 'site:example.com intitle:"admin login"');
+  eq('dork negation outside operator', buildDorkQuery({ site: '-example.com' }), '-site:example.com');
+  eq('dork empty', buildDorkQuery({}), '');
+  eq('dork keyword only', buildDorkQuery({ keyword: '  a   b  ' }), 'a b');
+  eq('dork drops empty operator', buildDorkQuery({ site: '   ', inurl: 'admin' }), 'inurl:admin');
+  eq('dork negated phrase', buildDorkQuery({ intitle: '-admin login' }), '-intitle:"admin login"');
+  eq('quoteIfNeeded phrase', quoteIfNeeded('admin login'), '"admin login"');
+  eq('quoteIfNeeded negation', quoteIfNeeded('-admin login'), '-"admin login"');
+  eq('quoteIfNeeded single token', quoteIfNeeded('single'), 'single');
+  const parsed = parseDorkQuery('site:a.com intitle:"admin login" foo');
+  eq('parse site', parsed.site, 'a.com');
+  eq('parse quoted operator', parsed.intitle, 'admin login');
+  eq('parse keyword', parsed.keyword, 'foo');
+  eq('parse negated operator', parseDorkQuery('-site:a.com').site, '-a.com');
+  eq('parse repeated operator stays verbatim', parseDorkQuery('site:a.com site:b.com').keyword, 'site:b.com');
+  eq('dork roundtrip', buildDorkQuery(parseDorkQuery('site:a.com -site:b.com foo')), 'site:a.com -site:b.com foo');
+  eq('dork roundtrip quoted', buildDorkQuery(parseDorkQuery('intitle:"admin login" filetype:pdf')), 'intitle:"admin login" filetype:pdf');
+  eq('unstructured grouping', isUnstructuredDork('a (b OR c)'), true);
+  eq('unstructured extended op', isUnstructuredDork('ext:sql foo'), true);
+  eq('unstructured boolean', isUnstructuredDork('a OR b'), true);
+  eq('structured query is structured', isUnstructuredDork('site:a.com filetype:pdf foo'), false);
+  eq('bare URL is not an operator', isUnstructuredDork('https://example.com/a'), false);
+  eq('dork caps input', buildDorkQuery({ keyword: 'k'.repeat(20000) }).length, 10000);
+}
+
+// --- ip/dns: DoH outcome classification, fallback parsing, privacy guard ---
+{
+  eq('doh noresponse', JSON.stringify(summarizeDohResults([])), '{"outcome":"noresponse","totalRecords":0}');
+  eq('doh nxdomain', summarizeDohResults([{ success: true, count: 0, dnsStatus: 3 }]).outcome, 'nxdomain');
+  eq('doh servfail', summarizeDohResults([{ success: true, count: 0, dnsStatus: 2 }]).outcome, 'servfail');
+  eq('doh noerror empty', summarizeDohResults([{ success: true, count: 0, dnsStatus: 0 }]).outcome, 'done');
+  eq('doh records win', summarizeDohResults([{ success: true, count: 2, dnsStatus: 0 }]).totalRecords, 2);
+  eq('doh mixed statuses partial', summarizeDohResults([{ success: true, count: 0, dnsStatus: 0 }, { success: true, count: 0, dnsStatus: 3 }]).outcome, 'partial');
+  eq('doh failures ignored', summarizeDohResults([{ success: false, count: 0, dnsStatus: -1 }]).outcome, 'noresponse');
+  eq('doh bad count coerced', summarizeDohResults([{ success: true, count: '3', dnsStatus: 0 }]).totalRecords, 3);
+  // Provider-shape fixtures: these are the exact JSON envelopes dns.google,
+  // Cloudflare and DNS.SB return. A provider that renames or drops a field must
+  // degrade to a "partial" result, never throw and never fake a clean answer.
+  {
+    const googleA = { Status: 0, TC: false, RD: true, RA: true, AD: false, CD: false, Question: [{ name: 'example.com.', type: 1 }], Answer: [{ name: 'example.com.', type: 1, TTL: 3600, data: '93.184.216.34' }, { name: 'example.com.', type: 1, TTL: 3600, data: '93.184.216.35' }] };
+    const row = normalizeDohAnswer('A', googleA);
+    eq('doh google A count', row.count, 2);
+    eq('doh google A joined', row.answers, '93.184.216.34; 93.184.216.35');
+    eq('doh google A status', row.dnsStatus, 0);
+    eq('doh google A row feeds classification', summarizeDohResults([row]).outcome, 'done');
+
+    // NXDOMAIN: providers omit `Answer` entirely.
+    const nx = normalizeDohAnswer('A', { Status: 3, TC: false, RD: true, RA: true });
+    eq('doh nxdomain no answer', nx.count, 0);
+    eq('doh nxdomain placeholder', nx.answers, '—');
+    eq('doh nxdomain classified', summarizeDohResults([nx]).outcome, 'nxdomain');
+
+    // A provider that answers 200 with a string instead of an array.
+    const weird = normalizeDohAnswer('TXT', { Status: 0, Answer: 'v=spf1 -all' });
+    eq('doh non-array Answer tolerated', weird.count, 0);
+    eq('doh non-array Answer placeholder', weird.answers, '—');
+
+    // Record objects with no usable data must be dropped, not rendered as
+    // "undefined"; object payloads (CAA/SRV styles) must be coerced.
+    const mixed = normalizeDohAnswer('CAA', { Status: 0, Answer: [{ name: 'x.', type: 257 }, { name: 'x.', type: 257, data: { tag: 'issue', value: 'letsencrypt.org' } }, { name: 'x.', type: 257, data: 0 }] });
+    eq('doh empty records dropped', mixed.answers.includes('undefined'), false);
+    eq('doh object data coerced', mixed.answers.includes('[object Object]'), true);
+    eq('doh numeric data kept', mixed.answers.endsWith('0'), true);
+
+    // Malformed envelopes: null, primitives, arrays — never throw.
+    eq('doh null payload', normalizeDohAnswer('A', null).answers, '—');
+    eq('doh string payload', normalizeDohAnswer('A', 'oops').count, 0);
+    eq('doh array payload', normalizeDohAnswer('A', [1, 2]).count, 0);
+    // A string `Status` is not coerced: unknown code must read as partial.
+    eq('doh string Status not trusted', normalizeDohAnswer('A', { Status: '0', Answer: [] }).dnsStatus, -1);
+
+    // Oversized TXT: per-record cap then whole-answer cap.
+    const big = normalizeDohAnswer('TXT', { Status: 0, Answer: [{ data: 'x'.repeat(5000) }] });
+    eq('doh per-record truncation', big.answers.length, 2000 + '… [truncated]'.length);
+    const many = normalizeDohAnswer('TXT', { Status: 0, Answer: Array.from({ length: 8 }, () => ({ data: 'y'.repeat(1999) })) });
+    eq('doh whole-answer truncation', many.answers.endsWith('… [truncated]'), true);
+    eq('doh whole-answer cap', many.answers.length <= 8000 + '… [truncated]'.length, true);
+  }
+  const ht = parseHackertargetDoh('A : 1.2.3.4\nMX : 10 mail.example.com\nTXT : v=spf1 -all');
+  eq('hackertarget A', ht.A.join(','), '1.2.3.4');
+  eq('hackertarget MX', ht.MX[0], '10 mail.example.com');
+  eq('hackertarget error lines dropped', parseHackertargetDoh('Error: API count exceeded'), null);
+  eq('hackertarget empty', parseHackertargetDoh(''), null);
+  eq('private 10/8', isPrivateIpTarget('10.1.2.3'), true);
+  eq('private 192.168/16', isPrivateIpTarget('192.168.1.1'), true);
+  eq('private 172.16/12 start', isPrivateIpTarget('172.16.0.1'), true);
+  eq('public 172.32.0.1', isPrivateIpTarget('172.32.0.1'), false);
+  eq('private loopback', isPrivateIpTarget('127.0.0.1'), true);
+  eq('private CGNAT', isPrivateIpTarget('100.64.0.1'), true);
+  eq('public 100.128.0.1', isPrivateIpTarget('100.128.0.1'), false);
+  eq('private ::1', isPrivateIpTarget('::1'), true);
+  eq('private fe80::/10', isPrivateIpTarget('fe80::1'), true);
+  eq('private ULA', isPrivateIpTarget('fd12:3456::1'), true);
+  eq('public IPv6', isPrivateIpTarget('2606:4700::1111'), false);
+  eq('private IPv4-mapped', isPrivateIpTarget('::ffff:192.168.0.1'), true);
+  eq('public IPv4-mapped', isPrivateIpTarget('::ffff:8.8.8.8'), false);
+  eq('private hostname localhost', isPrivateIpTarget('localhost'), true);
+  eq('private mDNS .local', isPrivateIpTarget('printer.local'), true);
+  eq('private .internal TLD', isPrivateIpTarget('db.corp.internal'), true);
+  eq('private .lan TLD', isPrivateIpTarget('nas.lan'), true);
+  eq('private .test TLD', isPrivateIpTarget('shop.test'), true);
+  eq('private .example TLD', isPrivateIpTarget('host.example'), true);
+  eq('private single-label intranet', isPrivateIpTarget('intranet'), true);
+  eq('private home.arpa subdomain', isPrivateIpTarget('router.home.arpa'), true);
+  // Internal words in the middle of a public name are NOT internal: these were
+  // previously rejected, so public domains could never be looked up.
+  eq('public example.com allowed', isPrivateIpTarget('example.com'), false);
+  eq('public test.com allowed', isPrivateIpTarget('test.com'), false);
+  eq('public home.com allowed', isPrivateIpTarget('home.com'), false);
+  eq('public corp.com allowed', isPrivateIpTarget('corp.com'), false);
+  eq('public local.example.net allowed', isPrivateIpTarget('local.example.net'), false);
+  eq('private wildcard-DNS rebind', isPrivateIpTarget('app.nip.io'), true);
+  // DoH providers answer 400 for raw Unicode names, so IDNs must go out as
+  // punycode while ASCII names pass through unchanged.
+  eq('IDN to ascii', domainToAscii('مثال.ir'), 'xn--mgbh0fb.ir');
+  eq('IDN mixed-case ascii lowercased', domainToAscii('Example.COM'), 'example.com');
+  eq('IDN trailing dot stripped', domainToAscii('example.com.'), 'example.com');
+  eq('IDN already ascii', domainToAscii('naabtools.ir'), 'naabtools.ir');
+  eq('IDN empty', domainToAscii(''), '');
+  eq('IDN umlaut', domainToAscii('münchen.de'), 'xn--mnchen-3ya.de');
+  eq('public domain', isPrivateIpTarget('naabtools.ir'), false);
+  eq('public trailing dot allowed', isPrivateIpTarget('example.com.'), false);
+  eq('public IP 8.8.8.8', isPrivateIpTarget('8.8.8.8'), false);
+}
+
+// --- code screenshot: tokenizer, display columns, layout ---
+{
+  eq('cols ascii', strCols('abc'), 3);
+  eq('cols CJK wide', strCols('\u65e5\u672c'), 4);
+  eq('cols emoji', strCols('\ud83d\ude00'), 2);
+  // Lossless invariant: token classes must never drop or reorder characters.
+  const samples = [
+    ['const a = "x"; // hi', 'js'],
+    ['def f(x):\n    return `t${x}`', 'python'],
+    ['<div class="a" title="a>b">t</div>', 'html'],
+    ['@media (min-width:10px) { color: #fff; }', 'css'],
+    ['SELECT * FROM \'t\' WHERE x = \'it\'\'s\' -- note', 'sql'],
+    ['echo "$HOME" # shell', 'bash'],
+    ['{"a": [1, true, null]}', 'json'],
+    ['plain prose with // slashes', 'plain'],
+    ['unknown-lang()', 'cobol'],
+  ];
+  for (const [line, lang] of samples) {
+    eq('tokenize lossless ' + lang, tokenizeLine(line, lang).map((t) => t.text).join(''), line);
+  }
+  const js = tokenizeLine('const a = "x"; // hi', 'js');
+  eq('tok js keyword', js[0].cls, 'keyword');
+  eq('tok js string', js.find((t) => t.cls === 'string').text, '"x"');
+  eq('tok js comment', js.find((t) => t.cls === 'comment').text, '// hi');
+  eq('tok py comment', tokenizeLine('def f(): # hi', 'python').find((t) => t.cls === 'comment').text, '# hi');
+  eq('tok html quote-aware', tokenizeLine('<div title="a>b">t', 'html')[0].text, '<div title="a>b">');
+  eq('tok css at-rule', tokenizeLine('@media x', 'css')[0].cls, 'keyword');
+  eq('tok css hex', tokenizeLine('color: #fff', 'css').find((t) => t.cls === 'number').text, '#fff');
+  eq('tok plain has no keywords', tokenizeLine('const x', 'plain').length, 1);
+  eq('tok unknown lang degrades', tokenizeLine('const x', 'cobol').length, 1);
+  eq('tok long line unpainted', tokenizeLine('x'.repeat(2001), 'js').length, 1);
+  ok('plain lang supported', SHOT_LANGS.includes('plain'));
+  // Layout: cap is clamped to a 20-column floor, wrapping marks continuation rows.
+  const wrap = layoutShot([[{ text: 'a'.repeat(25), cls: 'plain' }]], 20);
+  eq('layout wrap rows', wrap.length, 2);
+  eq('layout wrap split', wrap[0].parts.map((p) => p.text).join(''), 'a'.repeat(20));
+  eq('layout wrap flag first', wrap[0].wrap, false);
+  eq('layout wrap flag second', wrap[1].wrap, true);
+  eq('layout row line numbers', wrap.map((r) => r.line).join(','), '1,1');
+  eq('layout cap floor', layoutShot([[{ text: 'a'.repeat(15), cls: 'plain' }]], 1).length, 1);
+  eq('layout two lines', layoutShot([[{ text: 'x', cls: 'plain' }], [{ text: 'y', cls: 'plain' }]], 20).map((r) => r.line).join(','), '1,2');
+  const emptyLine = layoutShot([[{ text: '', cls: 'plain' }]], 20);
+  ok('layout keeps blank line', emptyLine.length === 1 && emptyLine[0].parts.length === 0);
+  // 11 wide chars = 22 display columns > the 20-column cap -> two rows.
+  const wideWrap = layoutShot([[{ text: '\u65e5'.repeat(11), cls: 'plain' }]], 20);
+  eq('layout wide-char wrap', wideWrap.length, 2);
+  eq('layout wide-char split', wideWrap[0].parts.map((p) => p.text).join(''), '\u65e5'.repeat(10));
+}
+
 // --- fuzz: IPv4 algebra + mask complements ---
 {
   const rnd = (() => { let s = 0x87654321; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32; })();
@@ -242,6 +592,28 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
     ok(`mask/wildcard /${p}`, ((m | w) >>> 0) === 0xFFFFFFFF);
     ok(`mask popcount /${p}`, m.toString(2).replace(/0/g, '').length === p);
   }
+}
+
+// --- performance guards: the heavy paths must stay linear ------------------
+// Limits are deliberately loose (CI runners are slow and shared): a 200 KB
+// paste that goes quadratic takes minutes, so only a real complexity
+// regression can cross them. Timings are printed for the release log.
+{
+  const time = (fn) => {
+    const t = process.hrtime.bigint();
+    const out = fn();
+    return { out, ms: Number(process.hrtime.bigint() - t) / 1e6 };
+  };
+  const lines = Array.from({ length: 6000 }, (_, i) => `const v${i} = "value ${i}"; // note ${i}`);
+  const hl = time(() => lines.reduce((n, l) => n + tokenizeLine(l, 'js').length, 0));
+  ok('perf tokenizer 6000 lines (~200KB) under 5s', hl.out > 6000 && hl.ms < 5000);
+  const layout = time(() => layoutShot(lines.slice(0, 500).map((l) => tokenizeLine(l, 'js')), 80));
+  ok('perf layout 500 lines under 5s', layout.out.length > 0 && layout.ms < 5000);
+  const md = time(() => md5('a'.repeat(1 << 20)));
+  ok('perf md5 1MB under 5s', /^[0-9a-f]{32}$/.test(md.out) && md.ms < 5000);
+  const rx = time(() => findMatches('(a+)+$', '', 'a'.repeat(24) + '!'));
+  ok('perf regex redos guard stays fast', rx.ms < 5000);
+  console.log(`\nperf: tokenizer ${hl.ms.toFixed(0)}ms, layout ${layout.ms.toFixed(0)}ms, md5(1MB) ${md.ms.toFixed(0)}ms, redos ${rx.ms.toFixed(0)}ms`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

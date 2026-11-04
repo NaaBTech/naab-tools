@@ -7,10 +7,6 @@ export function initRevshellTool() {
   const rsGenBtn = $('rsGen');
   if (!rsGenBtn) return;
 
-  // True only for programmatic runs, so they never steal focus
-  // (explicit clicks always move focus as before).
-  let suppressFocusOnce = false;
-
   const isIpv6Target = (ip) => isIPv6(ip);
 
   const ipv6Note = (ip) => isIpv6Target(ip)
@@ -58,8 +54,6 @@ export function initRevshellTool() {
   }
 
   rsGenBtn.addEventListener('click', () => {
-    const quiet = suppressFocusOnce;
-    suppressFocusOnce = false;
     const langEl = $('rsLang');
     const ipEl = $('rsIp');
     const portEl = $('rsPort');
@@ -72,7 +66,7 @@ export function initRevshellTool() {
       out.textContent = msg;
       // Keep the message visible but marked non-copyable (see rsCopy guard below)
       out.classList.add('empty');
-      if (focusEl && !quiet) focusEl.focus();
+      if (focusEl) focusEl.focus();
     };
     if (!ipRaw) {
       fail('Error: Enter a target IP or hostname (e.g. 10.0.0.1).', $('rsIp'));
@@ -106,7 +100,7 @@ export function initRevshellTool() {
     // Perl/Lua have no IPv6 payload (advisory NOTE only) — keep it visible
     // but marked empty so Copy guards refuse it like an error.
     if ((lang === 'perl' || lang === 'lua') && isIpv6Target(ip)) out.classList.add('empty');
-    if (!quiet) focusResult(out);
+    focusResult(out);
   });
 
   if ($('rsCopy')) {
@@ -117,9 +111,12 @@ export function initRevshellTool() {
       // and the prefix check guards text injected before this fix or by hand.
       // Perl/Lua on IPv6 have no real payload (advisory NOTE only) — not copyable either.
       if (!v || out.classList.contains('empty') || /^Error:/.test(v.trim()) || /^# NOTE: classic (perl|lua)/i.test(v.trim())) {
-        toast(!v || out.classList.contains('empty') || /^Error:/.test(v.trim())
-          ? 'Nothing to copy — generate a valid command first'
-          : 'No IPv6 payload for this language — switch to python/socat');
+        // Check the IPv6 advisory first: it also carries the 'empty' marker,
+        // so testing empty first made this specific message unreachable and
+        // told users there was nothing to copy at all.
+        toast(/^# NOTE: classic (perl|lua)/i.test(v.trim())
+          ? 'No IPv6 payload for this language — switch to python/socat'
+          : 'Nothing to copy — generate a valid command first');
         return;
       }
       const ok = await copyText(v);

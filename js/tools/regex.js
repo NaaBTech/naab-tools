@@ -19,6 +19,13 @@ export const RX_MAX_STEPS = 20000;
 // (a|aa)+$ vs 40 chars hangs ~74s — a single exec() cannot be interrupted,
 // so risky patterns are refused above this text length with a clear error.
 export const RX_RISKY_TEXT = 20;
+// Quadratic-scan guard: an unanchored pattern whose unbounded quantifier is
+// followed by an atom that must match makes every failing start position walk
+// to the end of the text — O(n^2) with no interruptible exec(). Measured on
+// 100 KB of adversarial input: a+b 3.3s, .*x 4.0s, a.*b.*c 4.2s,
+// (a|b)*c 13.7s; while \w+, .+ and a+$ stay ~1ms. Such patterns are allowed
+// only on modest text (worst case ~0.1s here).
+export const RX_SLOW_TEXT = 20000;
 // Matches shown in highlight/list are truncated so one 100 KB `.*` hit
 // cannot become a 100 KB DOM node.
 export const RX_DISPLAY_MAX = 200;
@@ -60,15 +67,176 @@ function groupSpans(s) {
   return spans;
 }
 
+// Group bodies are analysed without their prefix: (?:…) is a non-capturing
+// group, not a body that starts with a quantifier. Treating the '?' in "(?:"
+// as repetition flagged every non-capturing group — including obviously
+// linear patterns such as (?:abc)+ — as catastrophic.
+function groupBody(inner) {
+  const b = String(inner);
+  if (!b.startsWith('?')) return b;
+  if (b.startsWith('?:')) return b.slice(2);
+  if (b.startsWith('?=') || b.startsWith('?!')) return b.slice(2);
+  if (b.startsWith('?<=') || b.startsWith('?<!')) return b.slice(3);
+  const named = /^\?<[A-Za-z_$][\w$]*>/.exec(b);
+  return named ? b.slice(named[0].length) : b;
+}
+
 // Variable-repetition inside a group body: + * ? or an open {m,}/{m,n}
 // (an exact {m} alone is deterministic and safe).
 function hasInnerVariable(inner) {
   return /(?:^|[^\\])[+*?]|\{\d+\s*,/.test(inner);
 }
 
+// Repeat around a group that can actually loop more than once. '+', '*' and
+// open {m,}/{m,n} loops are unbounded; '?' (0 or 1) and an exact {m} are
+// deterministic and cannot amplify backtracking.
 function isOuterQuant(s, closeIdx) {
-  const nx = s[closeIdx + 1] || '';
-  return nx === '+' || nx === '*' || nx === '?' || nx === '{';
+  const rest = String(s).slice(closeIdx + 1);
+  if (rest[0] === '+' || rest[0] === '*') return true;
+  return /^\{\s*\d+\s*,\s*\d*\s*\}/.test(rest);
+}
+
+// Character-set predicate for a single atom, used to tell overlapping
+// quantifiers (.*.* and a+a+a+b, genuinely catastrophic) from disjoint ones
+// ([a-z]+[0-9]+ and [A-Za-z0-9]+\.[A-Za-z0-9]+, linear). Unknown or opaque
+// constructs return an "any character" predicate, i.e. conservatively overlap.
+function escapePredicate(atom) {
+  const e = atom[1];
+  const hex = (from, len) => {
+    const h = atom.slice(from, from + len);
+    return /^[0-9a-fA-F]+$/.test(h) ? String.fromCharCode(parseInt(h, 16)) : null;
+  };
+  switch (e) {
+    case 'd': return (c) => c >= '0' && c <= '9';
+    case 'D': return (c) => !(c >= '0' && c <= '9');
+    case 'w': return (c) => /[A-Za-z0-9_]/.test(c);
+    case 'W': return (c) => !/[A-Za-z0-9_]/.test(c);
+    case 's': return (c) => /\s/.test(c);
+    case 'S': return (c) => !/\s/.test(c);
+    case 'n': return (c) => c === '\n';
+    case 'r': return (c) => c === '\r';
+    case 't': return (c) => c === '\t';
+    case 'f': return (c) => c === '\f';
+    case 'v': return (c) => c === '\v';
+    case 'b': return (c) => c === '\b';
+    case '0': return (c) => c === '\0';
+    case 'x': {
+      const ch = hex(2, 2);
+      return ch ? (c) => c === ch : () => true;
+    }
+    case 'u': {
+      if (atom[2] === '{') return () => true; // \u{…} — treat as opaque
+      const ch = hex(2, 4);
+      return ch ? (c) => c === ch : () => true;
+    }
+    default: return (c) => c === e;
+  }
+}
+
+function classPredicate(atom) {
+  let body = atom.slice(1, -1);
+  let negate = false;
+  if (body[0] === '^') { negate = true; body = body.slice(1); }
+  const tests = [];
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '\\') {
+      const esc = body.slice(i, i + 2);
+      tests.push(escapePredicate(esc));
+      i++;
+      continue;
+    }
+    // Range (a-z) — a trailing '-' is a literal member.
+    if (i + 2 < body.length && body[i + 1] === '-' && body[i + 2] !== '\\') {
+      const from = ch;
+      const to = body[i + 2];
+      if (to >= from) tests.push((c) => c >= from && c <= to);
+      i += 2;
+      continue;
+    }
+    tests.push((c) => c === ch);
+  }
+  const test = (c) => tests.some((fn) => fn(c));
+  return negate ? (c) => !test(c) : test;
+}
+
+function charSetPredicate(atom) {
+  const a = String(atom == null ? '' : atom);
+  if (!a) return null;
+  if (a === '.') return () => true;
+  if (a[0] === '\\') return escapePredicate(a);
+  if (a[0] === '[') return classPredicate(a);
+  if (a.length === 1) return (c) => c === a;
+  return () => true; // group or unknown atom — assume any character
+}
+
+// Representative alphabet for set-intersection tests: ASCII (enough for the
+// character classes regexes actually use) plus one wide, one CJK and one
+// astral character to catch \S/negated classes.
+const RX_ALPHABET = (() => {
+  const chars = [];
+  for (let c = 0; c < 128; c++) chars.push(String.fromCharCode(c));
+  chars.push('é', 'あ', '😀', 'م');
+  return chars;
+})();
+
+function atomsOverlap(a, b) {
+  const pa = charSetPredicate(a);
+  const pb = charSetPredicate(b);
+  if (!pa || !pb) return true;
+  // One restricted atom next to a wildcard is not ambiguous in practice: the
+  // wildcard has to consume the tail and backtracks linearly (a+.+, .+a+,
+  // \d+\s+.+ are all 0ms on 100 KB). Two wildcards (.*.*) stay flagged.
+  if ((a === '.' && b !== '.') || (b === '.' && a !== '.')) return false;
+  for (const c of RX_ALPHABET) {
+    // Compare case variants too: the pattern may run with the i flag.
+    const variants = [c, c.toLowerCase(), c.toUpperCase()];
+    for (const u of variants) {
+      for (const v of variants) {
+        if (pa(u) && pb(v)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+const RX_ATOM = String.raw`\\.|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?]`;
+const RX_VAR_QUANT = String.raw`(?:[+*]|\{\s*\d+\s*,\s*\d*\s*\})`;
+
+// Two quantified atoms back to back with overlapping character sets (a+a+a+b,
+// .*.*): genuinely catastrophic even at a few thousand characters. The same
+// shape with disjoint sets ([a-z]+[0-9]+, [\w-]+\.[\w-]+) is linear and safe.
+function hasOverlappingAdjacentQuantifiers(s) {
+  const pair = new RegExp(`(${RX_ATOM})${RX_VAR_QUANT}(${RX_ATOM})${RX_VAR_QUANT}`, 'g');
+  let m;
+  while ((m = pair.exec(s)) !== null) {
+    if (atomsOverlap(m[1], m[2])) return true;
+  }
+  return false;
+}
+
+// A body that starts with a plain literal which the rest of the body cannot
+// match again has exactly one way to split between repetitions: (-[a-z0-9]+)*
+// and (ab+)+ are linear. Classic (a+)+ is not anchored — its first atom is
+// itself repeated, so the loop can split the same run of a's every way.
+function bodyStartsAnchored(inner) {
+  const b = groupBody(inner).trim();
+  if (!b) return false;
+  const first = b[0];
+  if (first === '\\' || first === '[' || first === '.' || first === '(' ||
+      first === '^' || first === '$' || first === '|') return false;
+  const afterFirst = b.slice(1);
+  // The anchor is repeated itself (a+, a*, a{2,}) — no fixed split point.
+  if (afterFirst[0] === '+' || afterFirst[0] === '*') return false;
+  if (/^\{\s*\d+\s*,\s*\d*\s*\}/.test(afterFirst)) return false;
+  // Alternation can enter the loop through another branch.
+  if (splitTopLevel(b).length > 1) return false;
+  // The final consuming atom must exclude the anchor character.
+  const last = /(\\.|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?])\s*(?:[+*?]|\{\s*\d+(?:\s*,\s*\d*)?\s*\})?\s*$/.exec(b);
+  if (!last) return false;
+  const pred = charSetPredicate(last[1]);
+  if (!pred) return false;
+  return !pred(first) && !pred(first.toLowerCase()) && !pred(first.toUpperCase());
 }
 
 // Split a group body on top-level | only (nested groups/classes skipped).
@@ -123,11 +291,14 @@ export function hasNestedQuantifier(pat) {
   for (const [l, r] of spans) {
     if (!isOuterQuant(s, r)) continue;
     const inner = s.slice(l + 1, r);
+    // A literal-anchored body cannot split a run ambiguously.
+    if (bodyStartsAnchored(inner)) continue;
+    const body = groupBody(inner);
     // Variable repetition inside + quantifier outside: (a+)+, ((a+))+,
     // (a{2,})+, (a+|b)+ — each ambiguous split point doubles the search.
-    if (hasInnerVariable(inner)) return true;
+    if (hasInnerVariable(body)) return true;
     // Overlapping alternation under a quantifier: (a|aa)+, (\w|\d)*.
-    const branches = splitTopLevel(inner);
+    const branches = splitTopLevel(body);
     if (branches.length > 1) {
       // An empty alternative matches empty and always overlaps.
       if (branches.some((b) => b.trim() === '')) return true;
@@ -146,14 +317,79 @@ export function hasNestedQuantifier(pat) {
   // variable group elsewhere: (a+)\1 (a bare (a)\1 is linear).
   if (/\\[1-9]\s*[+*{?]/.test(s)) return true;
   if (/\\[1-9]/.test(s) && spans.some(([l, r]) => isOuterQuant(s, r) && hasInnerVariable(s.slice(l + 1, r)))) return true;
-  // Adjacent overlapping quantifiers without grouping (a+a+, \d+\d+, .*.*):
-  // strip classes/escapes, then flag two variable repetitions in a row on
-  // overlapping atoms. Single exec() is uninterruptible, so be conservative.
-  try {
-    const stripped = s.replace(/\\./g, '').replace(/\[[^\]]*\]/g, '□');
-    if (/(?:[+*?]|\{\d+\s*,[^}]*\})\s*[□\w.)]\s*(?:[+*?]|\{\d+\s*,[^}]*\})/.test(stripped)) return true;
-  } catch { /* heuristic is best-effort */ }
+  // Adjacent quantified atoms (a+a+a+b, .*.*). Only overlapping sets are
+  // flagged: [a-z]+[0-9]+ and [\w-]+\.[\w-]+ are linear and must keep working.
+  return hasOverlappingAdjacentQuantifiers(s);
+}
+
+// True when some atom after `start` MUST match: atoms/groups whose own
+// quantifier is optional (?, *, {0,...}) are skipped, as are anchors and a
+// closing paren. Used to tell ".*" (cheap) from ".*x" (scans to end).
+function hasRequiredAtomAfter(s, start) {
+  let i = start;
+  while (i < s.length) {
+    const c = s[i];
+    if (/\s/.test(c) || c === '$' || c === ')' || c === '|') { i++; continue; }
+    if (c === '(') {
+      // Skip the whole group, then judge it by its own quantifier.
+      let depth = 0;
+      let j = i;
+      for (; j < s.length; j++) {
+        if (s[j] === '\\') { j++; continue; }
+        if (s[j] === '(') depth++;
+        else if (s[j] === ')' && --depth === 0) break;
+      }
+      if (depth !== 0) return false; // unbalanced — leave to RegExp to reject
+      i = j + 1;
+      const q = s[i];
+      if (q === '?' || q === '*') { i++; continue; }
+      if (q === '{' && /^\{\s*0\s*[,}]/.test(s.slice(i))) { i++; continue; }
+      return true;
+    }
+    // Plain atom (escape sequence, character class or single character).
+    if (c === '\\') i += 2;
+    else if (c === '[') {
+      let j = i + 1;
+      if (s[j] === '^') j++;
+      if (s[j] === ']') j++;
+      while (j < s.length && s[j] !== ']') { if (s[j] === '\\') j++; j++; }
+      i = j + 1;
+    } else i++;
+    const q = s[i];
+    if (q === '?' || q === '*') { i++; continue; }
+    if (q === '{' && /^\{\s*0\s*[,}]/.test(s.slice(i))) { i++; continue; }
+    return true;
+  }
   return false;
+}
+
+// Heuristic (testable): pattern can scan to the end of the text from every
+// start position. A leading "^" or the sticky "y" flag pins the start, so the
+// scan happens once and the pattern stays linear.
+export function hasSlowShape(pat, flags = '') {
+  const s = String(pat == null ? '' : pat);
+  if (!s) return false;
+  if (String(flags || '').includes('y') || s.startsWith('^')) return false;
+  const q = new RegExp(`(?:\\)|${RX_ATOM})\\s*([+*]|\\{\\s*\\d+\\s*,\\s*\\d*\\s*\\})`, 'g');
+  let m;
+  while ((m = q.exec(s)) !== null) {
+    if (hasRequiredAtomAfter(s, m.index + m[0].length)) return true;
+  }
+  return false;
+}
+
+// Advance past a zero-length match like the spec's AdvanceStringIndex: with
+// the u/v flag, step over a whole surrogate pair. Plain lastIndex++ landed
+// inside an astral character, where V8 restarts the match at the pair's first
+// half — an empty pattern then re-matched index 0 until the 200-match cap.
+function advanceStringIndex(src, i, fullUnicode) {
+  if (!fullUnicode || i + 1 >= src.length) return i + 1;
+  const first = src.charCodeAt(i);
+  if (first >= 0xd800 && first <= 0xdbff) {
+    const second = src.charCodeAt(i + 1);
+    if (second >= 0xdc00 && second <= 0xdfff) return i + 2;
+  }
+  return i + 1;
 }
 
 // Pure matcher (testable): pattern + flags + text -> matches or error
@@ -169,6 +405,11 @@ export function findMatches(pattern, flags, text) {
   if (src.length > RX_RISKY_TEXT && hasNestedQuantifier(pat)) {
     return { ok: false, error: `Risky pattern (nested/overlapping quantifier) with ${src.length.toLocaleString('en-US')}-char text — keep the text to 20 chars or fewer, or simplify the pattern (e.g. (a+)+ to (a+))` };
   }
+  if (src.length > RX_SLOW_TEXT && hasSlowShape(pat, String(flags || ''))) {
+    // kind:'slow' lets the UI say "valid but too slow for this text" instead
+    // of "invalid pattern", which would send users hunting for a syntax error.
+    return { ok: false, kind: 'slow', error: `This pattern can rescan the whole text from every position, so it is limited to ${RX_SLOW_TEXT.toLocaleString('en-US')}-char text (yours has ${src.length.toLocaleString('en-US')}) — shorten the text, or anchor the pattern with ^` };
+  }
   const fl = sanitizeFlags(flags);
   let re;
   try {
@@ -178,6 +419,7 @@ export function findMatches(pattern, flags, text) {
   }
   const matches = [];
   let truncated = false;
+  const fullUnicode = fl.includes('u') || fl.includes('v');
   const wantIndices = fl.includes('d');
   const pack = (m) => ({
     index: m.index,
@@ -200,9 +442,10 @@ export function findMatches(pattern, flags, text) {
         break;
       }
       matches.push(pack(m));
-      // Zero-length matches would loop forever — always advance
+      // Zero-length matches would loop forever — always advance (by a whole
+      // code point under u/v so astral characters are never split).
       if (m[0] === '') {
-        re.lastIndex++;
+        re.lastIndex = advanceStringIndex(src, m.index, fullUnicode);
         if (re.lastIndex > src.length) break;
       }
       if (m.index === src.length && m[0] === '') break;
@@ -320,8 +563,13 @@ export function initRegexTool() {
       err.className = 'json-error';
       err.textContent = res.error;
       rxError.appendChild(err);
-      rxStatus.appendChild(makeBadge('err', 'Invalid pattern'));
-      rxStatus.appendChild(document.createTextNode(' Fix the pattern and try again.'));
+      if (res.kind === 'slow') {
+        rxStatus.appendChild(makeBadge('warn', 'Too slow for this text'));
+        rxStatus.appendChild(document.createTextNode(' The pattern is valid, but it would rescan the whole text from every position — shorten the text or anchor the pattern.'));
+      } else {
+        rxStatus.appendChild(makeBadge('err', 'Invalid pattern'));
+        rxStatus.appendChild(document.createTextNode(' Fix the pattern and try again.'));
+      }
       if (rxCount) rxCount.textContent = '';
       renderHighlight('', []);
       return;
@@ -331,7 +579,8 @@ export function initRegexTool() {
     if (res.truncated) rxStatus.appendChild(document.createTextNode(` Showing first ${RX_MAX_MATCHES} matches — refine the pattern or text.`));
     if (rxCount) rxCount.textContent = res.matches.length ? `${res.matches.length} matches` : '';
     // NOTE: no automatic URL sync — patterns and test text may be sensitive.
-    // Sharing is explicit via the Copy Link button.
+    // Per-tool Copy is the only export path; the topbar Share sends just the
+    // clean page URL.
     if (!skipFocus && rxResults) focusResult(rxResults);
   }
 
@@ -346,7 +595,17 @@ export function initRegexTool() {
   if (rxPattern) rxPattern.addEventListener('input', scheduleLive);
   if (rxText) rxText.addEventListener('input', scheduleLive);
   for (const f of RX_FLAGS) {
-    if (flagEls[f]) flagEls[f].addEventListener('change', () => runRegex(true));
+    if (!flagEls[f]) continue;
+    flagEls[f].addEventListener('change', () => {
+      // u and v are mutually exclusive (RegExp throws with both). Enforce it in
+      // the UI too: checking one clears the other, so the ticked boxes always
+      // match the flags actually applied instead of v being silently dropped.
+      if ((f === 'u' || f === 'v') && flagEls[f].checked) {
+        const other = f === 'u' ? 'v' : 'u';
+        if (flagEls[other]) flagEls[other].checked = false;
+      }
+      runRegex(true);
+    });
   }
 
   if ($('rxClear')) {

@@ -41,7 +41,19 @@ function charCount(s) {
       return n;
     }
   } catch { /* fall through */ }
-  return [...s].length;
+  // Code-point fallback WITHOUT materializing an array: [...s] allocates one
+  // entry per code point (~40 MB for a 5 MB paste) on engines without
+  // Intl.Segmenter. Counting surrogate pairs in place is O(1) memory.
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xDC00 && d <= 0xDFFF) i++;
+    }
+    n++;
+  }
+  return n;
 }
 
 let encCache = null;

@@ -14,7 +14,7 @@
  - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback.
  - **RFC 9562** compliant **UUIDv4** and time-ordered **UUIDv7** generators using `crypto.getRandomValues()`.
 - **Resilient Network Tools**:
- - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **Quad9** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
+ - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **DNS.SB** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
  - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
  - **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
 - **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication, per-tool FAQ, per-tool BreadcrumbList), and an XML sitemap.
@@ -40,7 +40,7 @@
 | **Reverse Shell** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
 | **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Directory Listings, Config Files, DB Backups, Login Panels, IoT/Cameras, Vulnerabilities…) with live filter and Google Search launch. |
 | **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
-| **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and Quad9 for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
+| **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and DNS.SB for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
 | **Subnet / CIDR** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
 | **JSON Parser** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree view (large structures truncated for responsiveness), and file drag-and-drop (max 5 MB). |
 | **Unix Timestamp Converter** | [`/ts/`](./ts/) | Epoch timestamp converter with seconds/ms/µs/ns auto-detect, live current timestamp counter, custom calendar date-time picker, and explicit IANA time-zone display. |
@@ -61,23 +61,32 @@ NaaBTools/
 ├── favicon.ico # Legacy favicon fallback (modern browsers use assets/favicon.svg + icon-192.png)
 ├── sw.js # Offline Service Worker (cache-first app shell, network-first navigations)
 ├── .htaccess # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching, method guard
+├── _headers # Cloudflare Pages/Netlify mirror of the same CSP + security headers
 ├── sitemap.xml # XML Sitemap for search engines
 ├── robots.txt # Robots exclusion standard file
+├── CNAME # Custom domain (naabtools.ir)
 ├── README.md # Repository documentation
 ├── LICENSE # Proprietary license (All rights reserved)
 ├── SECURITY.md # Security reporting policy
+├── CHANGELOG.md # Release notes (Unreleased section + dated versions)
+├── VERSION # Released product version (semver, validated against CHANGELOG.md)
 ├── .nojekyll # GitHub Pages: disable Jekyll processing
 ├── .well-known/
 │ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
-│ └── workflows/ci.yml # CI: 5 gates — syntax, behavioral, init smoke, E2E smoke, validate.py
+│ └── workflows/ci.yml # CI: 6 gates — 2 syntax, behavioral, init smoke, E2E smoke, validate.py
+├── docs/
+│ ├── ADDING_A_TOOL.md # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
+│ └── BROWSER_CHECKLIST.md # Manual Firefox/Safari coverage for css/ and js/core/ changes
 ├── scripts/
 │ ├── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
 │ ├── behavioral-tests.mjs # Pure-logic regression suite (vectors, roundtrips, fuzz)
 │ ├── init-smoke.mjs # Boots every tool + core init under a DOM stub
 │ ├── e2e-smoke.mjs # Real system Chrome over CDP, zero dependencies
+│ ├── check-providers.mjs # Opt-in live DoH provider probe (network; not in per-push CI)
+│ ├── verify-deploy.mjs # Post-deploy check of the live origin (content types, SW, CSP, sitemap)
 │ ├── bump-sitemap.cjs # Refreshes sitemap.xml <lastmod> dates
-│ └── release.mjs # One command: sitemap bump + SW reminder + all five CI gates
+│ └── release.mjs # One command: sitemap bump + SW reminder + all CI gates
 ├── assets/
 │ ├── favicon.svg # Favicon SVG
 │ ├── logo.svg # Brand logo SVG
@@ -186,6 +195,9 @@ node scripts/init-smoke.mjs
 # every page loads, every tool runs once, zero page/console errors
 python -m http.server 8123 &  # serve repo root first (background)
 node scripts/e2e-smoke.mjs    # E2E_CHROME=... to override browser discovery
+# ...which also runs an axe-core WCAG 2.0/2.1/2.2 A+AA pass on every page.
+# axe is fetched once (pinned + SHA-384 checked + cached in the temp dir);
+# offline: AXE_PATH=/path/to/axe.min.js, otherwise the pass reports SKIP.
 
 # Full static-site checks: links, CSP (incl. _headers parity), manifest, sitemap,
 # JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
@@ -193,6 +205,17 @@ python scripts/validate.py
 
 # One command for all gates above + sitemap bump + SW_VERSION reminder:
 node scripts/release.mjs           # flags: --no-bump, --bump-sw, --skip-e2e
+```
+
+Two checks need something CI does not have:
+
+```bash
+# Live DoH providers (needs an unfiltered network — ISPs commonly block them):
+# exit 0 = verified, 1 = provider JSON shape drifted, 2 = network blocked (inconclusive)
+node scripts/check-providers.mjs [example.com]
+
+# Firefox/Safari + screen-reader coverage: automated gates only drive Chrome
+# See docs/BROWSER_CHECKLIST.md and record the result in the release notes.
 ```
 
 Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — run
@@ -209,26 +232,38 @@ scheduled CI run also guards staleness between pushes).
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
-   on `connect-src` drift.
+   on `connect-src` drift. In `_headers` a path pattern is a bare line (no trailing
+   colon) followed by its indented headers; `validate.py` rejects `/*:` style
+   patterns, which match nothing and would disable the whole block silently.
 4. `python scripts/validate.py` must exit 0 (links, CSP, manifest, sitemap, JSON-LD,
    JS hygiene, `security.txt`, CNAME, `.htaccess`, `_headers`, version files).
 5. `node scripts/behavioral-tests.mjs` must exit 0 (vectors, roundtrips, fuzz).
 6. `node scripts/init-smoke.mjs` must exit 0 (all tool + core inits boot).
-7. E2E smoke must pass (see `scripts/e2e-smoke.mjs`, needs a system Chrome and Node >= 22, zero dependencies).
+7. E2E smoke must pass (see `scripts/e2e-smoke.mjs`, needs a system Chrome and Node >= 22, zero dependencies), including its accessibility pass — a WCAG A/AA violation fails the run with the measured ratio and selector.
+8. After publishing, verify the **deployment** (not just the files):
+   `node scripts/verify-deploy.mjs https://naabtools.ir`. It checks the failures a
+   static host actually causes — CSS/JS/manifest served with the wrong content-type
+   (the classic misconfigured 404 rewrite), sitemap/robots/`security.txt` reachable and
+   pointing at the live origin, `sw.js` shipping the expected `SW_VERSION` and not being
+   long-cached, unknown paths answering 404 rather than a fake page, and CSP header/
+   `connect-src` parity. Header checks are advisory: GitHub Pages cannot set custom
+   headers, so the meta CSP and the SW precache are the enforcement there.
 
 Steps 1–7 run in order with one command: `node scripts/release.mjs` (it refreshes the
 sitemap, prints/bumps `SW_VERSION`, then executes every gate and stops on the first failure).
+Step 8 is deliberately separate — it needs the live origin, so it runs after the upload.
 
 ### Versioning & release process
 
 - The product version lives in [`VERSION`](./VERSION) — currently
-  **`1.0.0` (pre-launch)**: the project has not been officially launched yet,
-  so every change accumulates under `1.0.0` — do **not** bump it until the
-  official launch is announced. (No `package.json` exists by policy: this is
-  a zero-dependency static site, so there is nothing to keep in sync.)
-- After the launch announcement, each release ships as a version update
-  (patch/minor/major per semver): bump `VERSION`, add a dated
-  `CHANGELOG.md` section, and tag the commit (`git tag v1.0.1`).
+  **`1.0.0`**, the first release, not yet published (pre-launch). (No
+  `package.json` exists by policy: this is a zero-dependency static site, so
+  there is nothing to keep in sync.)
+- While `1.0.0` is still unreleased, `VERSION` and `SW_VERSION` stay put and the
+  `CHANGELOG.md` section stays `Unreleased`. Publishing turnaround: date that
+  section, then every later release ships as a version update (patch/minor/major
+  per semver) — bump `VERSION`, add a dated `CHANGELOG.md` section above the
+  older ones, bump `SW_VERSION`, and tag the commit (`git tag v1.0.1`).
 - `python scripts/validate.py` enforces the bookkeeping: `VERSION` must be
   `MAJOR.MINOR.PATCH` and `CHANGELOG.md` must contain a `## [x.y.z]` entry.
 
@@ -250,7 +285,7 @@ The topbar Share button shares the clean canonical page URL (no tool state or in
 ## Security & Privacy Policy
 
 1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
-2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `dns.quad9.net`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
+2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.
 

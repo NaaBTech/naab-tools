@@ -26,6 +26,14 @@ export function isPrivateIpTarget(v) {
     // false-positive on 'fc::1' which is 00fc::1, not ULA).
     const h0 = parseInt((low.split(':')[0] || ''), 16);
     if (Number.isFinite(h0) && h0 >= 0xfc00 && h0 <= 0xfdff) return true;
+    // Multicast ff00::/8 — never a geolocation/DNS lookup target. Without
+    // this, ff02::1 (all-nodes link-local) was sent to public IP services.
+    if (Number.isFinite(h0) && h0 >= 0xff00) return true;
+    // Deprecated site-local fec0::/10 and documentation 3fff::/20 (RFC 9637).
+    if (Number.isFinite(h0) && ((h0 >= 0xfec0 && h0 <= 0xfeff) || h0 === 0x3fff)) return true;
+    // ORCHID / ORCHIDv2 (2001:10::/28, 2001:20::/28) are non-routable IDs.
+    const h1 = parseInt((low.split(':')[1] || ''), 16);
+    if (h0 === 0x2001 && Number.isFinite(h1) && ((h1 >= 0x10 && h1 <= 0x1f) || (h1 >= 0x20 && h1 <= 0x2f))) return true;
     const firstHextet = low.split(':')[0] || '';
     if (/^fe[89ab][0-9a-f]{0,2}$/i.test(firstHextet)) return true; // fe80::/10
     if (low.startsWith('2001:db8:') || low.startsWith('2001:0db8:') || low.startsWith('2001:db8::') || low === '2001:db8::') return true; // documentation
@@ -44,24 +52,31 @@ export function isPrivateIpTarget(v) {
     // Any other IPv6 containing a private IPv4 tail (e.g. ::10.0.0.1)
     const tail = low.match(/(\d+\.\d+\.\d+\.\d+)$/);
     if (tail && isIPv4(tail[1]) && isPrivateIpTarget(tail[1])) return true;
+    // IPv4-compatible (::/96, e.g. ::8.8.8.8) is reserved/deprecated and not
+    // an address a public geolocation service can resolve. IPv4-mapped
+    // (::ffff:a.b.c.d) is handled above and keeps normal public behaviour.
+    if (low.startsWith('::') && !low.startsWith('::ffff:')) return true;
     return false;
   }
   if (!isIPv4(s)) {
     // Internal-only hostnames identify local networks just like RFC 1918
     // addresses do — localhost, mDNS (.local), corp (.internal/.lan),
     // residential (home.arpa, RFC 8375) and non-resolvable (.invalid).
-    // Also blocks middle-label internals (db.internal.example.com), single-label
-    // intranet names, RFC 2606 .test/.example, and known wildcard-DNS rebinding
-    // suffixes (nip.io/sslip.io/xip.io/localtest.me/lvh.me).
+    // Single-label intranet names and RFC 2606 .test/.example are blocked too,
+    // as are known wildcard-DNS rebinding suffixes
+    // (nip.io/sslip.io/xip.io/localtest.me/lvh.me).
+    // Only the LAST label may match an internal suffix: matching these words in
+    // any position wrongly blocked public domains such as example.com,
+    // test.com, home.com and corp.com from ever reaching a resolver.
     const host = s.toLowerCase().replace(/\.+$/, '');
     if (!host || /\s/.test(host)) return false;
     if (host === 'localhost' || host === 'home.arpa' || host === 'invalid') return true;
-    if (host.endsWith('.localhost') || host.endsWith('.local') ||
-      host.endsWith('.internal') || host.endsWith('.lan') ||
-      host.endsWith('.home.arpa') || host.endsWith('.invalid')) return true;
-    const labels = host.split('.');
-    const INTERNAL_LABELS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid']);
-    if (labels.some((lb) => INTERNAL_LABELS.has(lb))) return true;
+    const labels = host.split('.').filter(Boolean);
+    if (!labels.length) return false;
+    if (labels.length === 1) return true;
+    const INTERNAL_TLDS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid']);
+    if (INTERNAL_TLDS.has(labels[labels.length - 1])) return true;
+    if (host.endsWith('.home.arpa')) return true;
     const WILD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me'];
     if (WILD_DNS.some((suf) => host === suf || host.endsWith('.' + suf))) return true;
     return false;
@@ -69,7 +84,9 @@ export function isPrivateIpTarget(v) {
   return (
     s.startsWith('10.') || s.startsWith('192.168.') || s.startsWith('127.') ||
     s.startsWith('169.254.') || /^172\.(1[6-9]|2\d|3[01])\./.test(s) || s === '0.0.0.0' ||
-    s === '255.255.255.255' || s.startsWith('240.') || /^24[0-9]\./.test(s) || /^25[0-5]\./.test(s) ||
+    // Multicast 224.0.0.0/4 + reserved 240.0.0.0/4: no address in either block
+    // is a real host, and multicast was previously sent to IP providers.
+    /^2(2[4-9]|3\d|4\d|5[0-5])\./.test(s) ||
     // CGNAT shared space 100.64.0.0/10 (100.64–100.127)
     /^100\.(6[4-9]|[78]\d|9\d|1[01]\d|12[0-7])\./.test(s) ||
     // TEST-NET documentation ranges (RFC 5737) + benchmarking (RFC 2544 198.18/15) + reserved
@@ -77,6 +94,21 @@ export function isPrivateIpTarget(v) {
     /^198\.(1[89])\./.test(s) ||
     s.startsWith('192.0.0.') || s.startsWith('192.88.99.') || s.startsWith('0.')
   );
+}
+
+// Pure (testable): convert an IDN to its ASCII/punycode form. Resolvers reject
+// raw Unicode names (Cloudflare answers HTTP 400 "Invalid query name"), while
+// isDomain() accepts them — so a lookup must send the A-label, not the U-label.
+// The URL parser performs IDNA ToASCII (lowercasing + punycode) for us.
+export function domainToAscii(domain) {
+  const d = String(domain == null ? '' : domain).trim().replace(/\.+$/, '');
+  if (!d) return '';
+  if (!/[^\x00-\x7F]/.test(d)) return d.toLowerCase();
+  try {
+    return new URL('http://' + d).hostname;
+  } catch {
+    return d;
+  }
 }
 
 // DNS response codes (DoH JSON "Status" field, RFC 8484 §4.2.1)
@@ -94,6 +126,28 @@ export function parseHackertargetDoh(text) {
     (byType[t] = byType[t] || []).push(v);
   }
   return Object.keys(byType).length ? byType : null;
+}
+
+// Pure (testable): turn one provider's DoH JSON into a table row. The providers
+// are third-party and drift without notice, so this tolerates every shape seen
+// in the wild instead of throwing: missing/absent `Status`, `Answer` omitted
+// (NXDOMAIN/SERVFAIL), `Answer` present but not an array, records without
+// `data`, `data` that is not a string (some implementations send objects for
+// CAA/SRV), and oversized TXT blobs that would otherwise blow up the DOM.
+export function normalizeDohAnswer(type, data) {
+  const dnsStatus = (data && typeof data.Status === 'number') ? data.Status : -1;
+  const answerArr = (data && Array.isArray(data.Answer)) ? data.Answer : [];
+  const count = answerArr.length;
+  // TXT records legitimately contain commas — join with '; ' to stay unambiguous.
+  const answers = answerArr.map((a) => {
+    let raw = '';
+    if (typeof a === 'string') raw = a;
+    else if (a && a.data !== undefined && a.data !== null) raw = String(a.data);
+    raw = raw.trim();
+    return raw.length > 2000 ? raw.slice(0, 2000) + '… [truncated]' : raw;
+  }).filter(Boolean).join('; ') || '—';
+  const safeAnswers = answers.length > 8000 ? answers.slice(0, 8000) + '… [truncated]' : answers;
+  return { type, answers: safeAnswers, count, success: true, dnsStatus };
 }
 
 // Pure helper (testable): classify aggregate DoH results.
@@ -332,11 +386,17 @@ async function lookupIp(ip, allowFocus = true) {
     return [
       `https://cloudflare-dns.com/dns-query?${q}`,
       `https://dns.google/resolve?${q}`,
-      // Quad9 speaks the same dns-json dialect for common types; kept as
-      // third provider. The old https://1.1.1.1 IP-literal endpoint was
-      // removed: it fails TLS/SNI + CORS in most browsers and only produced
-      // dead requests inside the race.
-      `https://dns.quad9.net/dns-query?${q}`,
+      // DNS.SB is the third provider. Quad9 was dropped: its HTTPS endpoint
+      // speaks only RFC 8484 wireformat and answers HTTP 505 to every dns-json
+      // request, so the third racer could never win. AdGuard was tried and
+      // rejected too: its /resolve JSON API sends no CORS header, so a browser
+      // fetch is blocked (the filtering host also answers 0.0.0.0 for ad
+      // names). doh.sb returns the same dns-json shape for every record type
+      // this tool queries, is non-filtering, and sends `access-control-allow-
+      // origin: *`. The old https://1.1.1.1 IP-literal endpoint stays removed:
+      // it fails TLS/SNI + CORS in most browsers and only produced dead
+      // requests inside the race.
+      `https://doh.sb/dns-query?${q}`,
     ];
   }
 
@@ -396,7 +456,9 @@ async function lookupIp(ip, allowFocus = true) {
         if (myIp) myIp.disabled = false;
       }
     };
-    setStatusSpinner('Resolving DNS for ' + domain + '...');
+    // Wire name: IDN lookups must use punycode or every provider returns 400.
+    const qname = domainToAscii(domain) || domain;
+    setStatusSpinner('Resolving DNS for ' + domain + (qname !== domain ? ` (${qname})` : '') + '...');
 
     const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
     const t0 = performance.now();
@@ -406,19 +468,8 @@ async function lookupIp(ip, allowFocus = true) {
     // of 4 keeps total time ~ one race timeout in the worst case.
     const queryOne = async (t) => {
       try {
-        const data = await fetchDohRace(dohEndpoints(domain, t), 6000);
-        const dnsStatus = (data && typeof data.Status === 'number') ? data.Status : -1;
-        const answerArr = data && Array.isArray(data.Answer) ? data.Answer : [];
-        const count = answerArr.length;
-        // TXT records legitimately contain commas — join with '; ' to stay unambiguous.
-        // Guard against non-string `data` (malicious/buggy DoH) — coerce safely.
-        // Truncate attacker-controlled TXT blobs so one huge record can't blow up the DOM.
-        const answers = answerArr.map(a => {
-          const raw = (a && typeof a.data === 'string' ? a.data : String((a && a.data) ?? '')).trim();
-          return raw.length > 2000 ? raw.slice(0, 2000) + '… [truncated]' : raw;
-        }).filter(Boolean).join('; ') || '—';
-        const safeAnswers = answers.length > 8000 ? answers.slice(0, 8000) + '… [truncated]' : answers;
-        return { type: t, answers: safeAnswers, count, success: true, dnsStatus };
+        const data = await fetchDohRace(dohEndpoints(qname, t), 6000);
+        return normalizeDohAnswer(t, data);
       } catch {
         return { type: t, answers: '—', count: 0, success: false, dnsStatus: -1 };
       }
@@ -447,7 +498,7 @@ async function lookupIp(ip, allowFocus = true) {
       // Every DoH provider filtered -> try the plain-HTTPS fallback API once.
       if (outcome === 'noresponse') {
         setStatusSpinner('DoH unreachable — trying fallback provider...');
-        const fb = await tryHackertargetFallback(domain);
+        const fb = await tryHackertargetFallback(qname);
         if (mySeq !== lookupSeq) return;
         if (fb) {
           rows = fb.rows;
@@ -652,6 +703,9 @@ async function lookupIp(ip, allowFocus = true) {
         toast(`Detected public ${found.version}: ${found.ip}`);
         await lookupIp(found.ip);
       } catch (e) {
+        // A failed detection must not leave the previous target's table and
+        // Copy button beside the new error (same rule as lookupIp/Domain).
+        resetLookupView();
         setStatusBadge('err', 'Error', 'Could not determine public IP: ' + e.message);
       } finally {
         btn.disabled = false;

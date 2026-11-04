@@ -1,0 +1,75 @@
+# Manual cross-browser checklist
+
+The automated gates (`.github/workflows/ci.yml`, `node scripts/release.mjs`) drive a
+single engine: system Chrome over CDP. Firefox and Safari cannot be driven without
+adding a dependency, which the project policy forbids — so this list is the coverage
+for those two engines. Run it before a release that touches `css/` or `js/core/`.
+
+Order matters: Chrome first (cheap sanity that the build is not broken), then
+Firefox, then Safari (desktop) and, if the PWA surface changed, iOS Safari.
+
+## How to run
+
+```bash
+python -m http.server 8123          # any static server; loopback counts as a secure context
+# then open http://127.0.0.1:8123 in each browser
+```
+
+Check the same short path in every engine: **home → one tool (Hash) → mobile width →
+theme toggle → reload**.
+
+## Layout and CSS features
+
+| Check | Expected | Known acceptable degradation |
+|---|---|---|
+| Home hero fills the viewport (`min-height: 100dvh` + `100vh` fallback) | Hero centred, no clipped button | On engines without `dvh` the fallback keeps `100vh`, which is slightly taller than the visible area on mobile |
+| Sticky sidebar height (`calc(100dvh - 68px)`) | Sidebar scrolls independently of the content | `100vh` fallback: the last menu item needs a small scroll on iOS |
+| Breadcrumb + FAQ grid at ≥1024px (`:has(> .breadcrumbs)`) | FAQ card sits in the second row, aligned with the tool panel | Without `:has()` support the FAQ simply flows below — layout is still readable |
+| FAQ expand/collapse animation (`interpolate-size`, `content-visibility`) | Smooth height animation | Instant toggle (no animation) |
+| Mobile drawer at <900px | Slides in, overlay dims the page, body scroll locked | — |
+| Footer columns at <1100px | Two columns | — |
+
+## Keyboard and assistive tech
+
+| Check | Expected |
+|---|---|
+| `Ctrl+K` / `⌘K` opens search, `Escape` closes the list, second `Escape` clears the query | Focus never escapes to the page behind |
+| Search: `↓`/`↑` move the highlight, `Enter` opens the highlighted tool | `aria-activedescendant` follows the highlight (inspect in devtools) |
+| Any `.csel` dropdown: `Enter`/`Space`/`↓` opens, arrows move, `Home`/`End` jump, typing a letter jumps to that option, `Escape` closes and returns focus | Only one dropdown reports `aria-expanded="true"` at a time |
+| Mobile drawer: `Tab`/`Shift+Tab` wrap inside the drawer, `Escape` closes and returns focus to the hamburger | Focus is never behind the overlay; drawer is announced as a dialog |
+| Theme toggle survives a reload | `localStorage` value wins over the system preference |
+
+## Tool behaviour that touches browser APIs
+
+| Check | Expected |
+|---|---|
+| **Copy** buttons (any tool) | Works on `https` and `http://127.0.0.1`; on plain `http` the button shows "Copy failed" instead of throwing |
+| **Hash** tool with a 1 MB input | Progress/spinner appears, tab stays responsive (worker-based) |
+| **Code Screenshot**: generate a PNG | Canvas renders and the image copies/downloads; Safari needs a real user gesture |
+| **Timestamp** picker | Custom calendar/time picker opens, arrows move the day, Enter picks it; no locale crash |
+| **IP/DNS** lookup (needs network) | Three provider rows resolve; a hostile/filtered network shows the fallback message, never a blank table |
+| **File input** (if the tool has one) | Drag-and-drop and the picker both work |
+
+## PWA / service worker
+
+| Check | Expected |
+|---|---|
+| Chrome/Edge: install button appears | Before `beforeinstallprompt` fires it stays hidden — that is correct |
+| Firefox: reload with devtools → Application → Service Workers → "Offline" | Page still renders from the precached shell |
+| Safari: reload offline | Shell renders (Safari 11.1+); the install button never appears on iOS — expected |
+| Deploy a new `SW_VERSION` | After one reload the old `naab-*` cache is gone (Application → Cache Storage) |
+
+## Print and zoom
+
+| Check | Expected |
+|---|---|
+| `Ctrl+P` on a tool page | Chrome/sidebar/buttons hidden, tool output and FAQ printed in black on white |
+| 200% zoom | No horizontal scrolling on the home page or a tool page |
+| `prefers-reduced-motion: reduce` | Drawer/search/FAQ transitions become instant |
+
+## Recording the result
+
+Note the engine + version and any deviation in the release PR description, e.g.
+`Safari 18.2 — FAQ animation absent (expected), drawer focus OK`. If a check fails,
+fix the cause; do not add an engine-specific hack without a comment explaining which
+engine and why.

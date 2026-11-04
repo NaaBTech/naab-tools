@@ -18,6 +18,8 @@ Checks (all offline, no network):
   Precache: sw.js APP_SHELL entries all exist on disk and cover every
           js/css/asset (og-image intentionally excluded)
   Budget: page size, inline <script> and <style> stay within fixed limits
+  Artifacts: no executable payload file (suffix or PE/ELF/Mach-O magic) is
+          ever published — the generators only display text
 Exit non-zero on any failure.
 """
 from __future__ import annotations
@@ -248,7 +250,9 @@ except Exception as e:
     fail(f"tool inventory check failed: {e}")
 
 # Release bookkeeping: VERSION semver + CHANGELOG entry.
-# Pre-launch everything stays 1.0.0; post-launch each release bumps both.
+# 1.0.0 is the first (not yet published) release; every later release bumps
+# VERSION and adds a dated CHANGELOG section (this check catches a bumped
+# VERSION with no entry).
 # Note: no package.json by project policy (zero-dependency static site) —
 # the product version lives only in VERSION (+ CHANGELOG.md).
 _ver_file = ROOT / "VERSION"
@@ -601,6 +605,30 @@ except NameError:
 except Exception as e:
     fail(f"_headers check failed: {e}")
 
+# _headers rule syntax: a path pattern is a bare line, and neither Cloudflare
+# Pages nor Netlify accepts a trailing colon (`/*:`). Such a pattern matches
+# nothing, so the whole block — CSP, HSTS, Cache-Control — is silently inert
+# while every content-level check above still passes. Each pattern must also
+# be followed by at least one indented header line, or it does nothing.
+try:
+    _hlines = _htext.splitlines()
+    _hpat = 0
+    for _i, _ln in enumerate(_hlines, 1):
+        _s = _ln.strip()
+        if not _s or _s.startswith("#"):
+            continue
+        if _ln[0].isspace():
+            continue
+        _hpat += 1
+        if _s.endswith(":"):
+            fail(f"_headers:{_i}: pattern {_s!r} ends with ':' — not a valid match pattern")
+        _nxt = next((x for x in _hlines[_i:] if x.strip() and not x.lstrip().startswith("#")), "")
+        if not (_nxt and _nxt[0].isspace()):
+            fail(f"_headers:{_i}: pattern {_s!r} has no indented header line below it")
+    ok(f"_headers rule syntax ({_hpat} patterns)")
+except Exception as e:
+    fail(f"_headers rule syntax check failed: {e}")
+
 # Only ipdns.js may perform network calls: every other tool page ships
 # connect-src 'self', so a new fetch()/XHR/WebSocket there would break at
 # runtime while CI stays green.
@@ -735,6 +763,138 @@ try:
     ok("a11y lint (icon buttons, svg names, control labels)")
 except Exception as e:
     fail(f"a11y lint failed: {e}")
+
+# --- Heading outline: no skipped levels, no empty headings. The single-<h1>
+# rule is enforced by the structural check above; this covers the other half
+# that screen-reader "jump to heading" navigation depends on — a template edit
+# pasting an <h4> under an <h2> silently degrades every tool page, and review
+# never catches it.
+try:
+    for _f in HTML_FILES:
+        _rel = _f.relative_to(ROOT).as_posix()
+        _t = _f.read_text(encoding="utf-8")
+        _heads = [
+            (int(_m.group(1)), re.sub(r"<[^>]+>", "", _m.group(2)).strip())
+            for _m in re.finditer(r"<h([1-6])\b[^>]*>(.*?)</h\1>", _t, re.S)
+        ]
+        _prev = 0
+        for _lvl, _txt in _heads:
+            if _prev and _lvl > _prev + 1:
+                fail(f"{_rel}: heading level jumps h{_prev} -> h{_lvl} near {_txt[:60]!r}")
+            if not _txt:
+                fail(f"{_rel}: empty h{_lvl} heading")
+            _prev = _lvl
+    ok("heading outline (no skipped levels, no empty headings)")
+except Exception as e:
+    fail(f"heading outline check failed: {e}")
+
+# --- Payload artifact gate: these tools only *display* commands, so nothing
+# an OS, a browser download or a mail gateway treats as an executable payload
+# may ever be published. Shipping a .ps1/.bat/.exe would turn a teaching page
+# into a distribution point — the fastest way to get the whole site classified
+# as a hack tool by endpoint and reputation vendors.
+try:
+    PAYLOAD_SUFFIXES = {
+        ".exe", ".dll", ".scr", ".msi", ".com", ".bat", ".cmd", ".ps1",
+        ".psm1", ".vbs", ".vbe", ".hta", ".jar", ".sh", ".bash", ".apk",
+        ".elf", ".dylib", ".so",
+    }
+    # Extensionless payloads still betray themselves by magic bytes.
+    PAYLOAD_MAGIC = (b"MZ", b"\x7fELF", b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe")
+    SKIP_PARTS = {".git", "node_modules", "__pycache__"}
+    shipped: list[str] = []
+    for _p in sorted(ROOT.rglob("*")):
+        if not _p.is_file():
+            continue
+        _parts = _p.relative_to(ROOT).parts
+        if any(
+            part in SKIP_PARTS or (part.startswith(".") and part != ".well-known")
+            for part in _parts
+        ):
+            continue
+        _rel = _p.relative_to(ROOT).as_posix()
+        if _p.suffix.lower() in PAYLOAD_SUFFIXES:
+            shipped.append(_rel)
+            continue
+        try:
+            _head = _p.open("rb").read(4)
+        except OSError:
+            continue
+        if _head.startswith(PAYLOAD_MAGIC):
+            shipped.append(_rel)
+    for _rel in shipped:
+        fail(f"{_rel}: executable payload artifact must not be published (generators only display text)")
+    if not shipped:
+        ok("no executable payload artifacts (script suffixes, PE/ELF/Mach-O magic)")
+except Exception as e:
+    fail(f"payload artifact gate failed: {e}")
+
+# --- Contrast budget: every text/background pair the tokens can produce has
+# to clear WCAG AA (4.5:1 for normal text). Colour tweaks are invisible in
+# review but break readability for low-vision users, and this project has two
+# themes whose tokens drift independently.
+try:
+    _css = (ROOT / "css" / "style.css").read_text(encoding="utf-8")
+
+    def _tokens(selector: str) -> dict[str, str]:
+        _i = _css.find(selector)
+        if _i < 0:
+            return {}
+        _block = _css[_i:_css.find("}", _i)]
+        return {m.group(1): m.group(2) for m in re.finditer(r"--([a-z0-9-]+):\s*(#[0-9A-Fa-f]{3,8})", _block)}
+
+    def _rgb(h: str) -> tuple[int, int, int]:
+        h = h.lstrip("#")
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+    def _lum(h: str) -> float:
+        def ch(v: int) -> float:
+            s = v / 255
+            return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+        r, g, b = _rgb(h)
+        return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+    def _ratio(a: str, b: str) -> float:
+        la, lb = sorted((_lum(a), _lum(b)), reverse=True)
+        return (la + 0.05) / (lb + 0.05)
+
+    # (threshold, fg, bg) — 4.5 for text, 3.0 for glyph/UI surfaces.
+    TEXT_PAIRS = [
+        ("text", bg) for bg in ("bg", "bg-elev", "bg-elev-2", "code-bg")
+    ] + [
+        ("text-dim", bg) for bg in ("bg", "bg-elev", "bg-elev-2", "code-bg")
+    ] + [
+        ("accent", bg) for bg in ("bg", "bg-elev", "bg-elev-2", "code-bg")
+    ] + [(s, "bg-elev") for s in ("danger", "warning", "success")] + [
+        ("accent-contrast", "accent-strong"),
+    ]
+    THEMES = [("dark", ':root {'), ("light", '[data-theme="light"] {')]
+    _checked = 0
+    for _name, _sel in THEMES:
+        _t = _tokens(_sel)
+        if not _t:
+            fail(f"contrast: could not read the {_name} token block")
+            continue
+        for _fg, _bg in TEXT_PAIRS:
+            if _fg not in _t or _bg not in _t:
+                fail(f"contrast: {_name} token missing for {_fg} on {_bg}")
+                continue
+            _r = _ratio(_t[_fg], _t[_bg])
+            _checked += 1
+            if _r < 4.5:
+                fail(f"contrast [{_name}]: --{_fg} on --{_bg} is {_r:.2f}:1, needs 4.5:1")
+        # Glyphs/icons sit on the brand fill rather than on text surfaces; WCAG
+        # 1.4.11 asks 3:1 for those, not 4.5:1.
+        if "accent-contrast" in _t and "accent" in _t:
+            _r = _ratio(_t["accent-contrast"], _t["accent"])
+            _checked += 1
+            if _r < 3.0:
+                fail(f"contrast [{_name}]: --accent-contrast on --accent is {_r:.2f}:1, needs 3:1 for glyphs")
+    ok(f"contrast budget ({_checked} token pairs >= 4.5:1 text / 3:1 glyphs, both themes)")
+except Exception as e:
+    fail(f"contrast budget check failed: {e}")
 
 # --- Weight budget: pages are hand-built shells; a runaway page or inline
 # block should fail the build, not a visitor's data plan. (Widest page today

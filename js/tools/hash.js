@@ -230,6 +230,10 @@ export function initHashTool() {
     'h-sha3_512': 'SHA3-512'
   };
   const shaAlgos = { 'h-sha1': 'SHA-1', 'h-sha256': 'SHA-256', 'h-sha512': 'SHA-512' };
+  // Pure-JS SHA-3 is ~1 MB/s: at the 1 MB text cap, computing SHA3-256 and
+  // SHA3-512 on the main thread blocks the tab for ~2.7 s. Above this size the
+  // tested worker does the heavy digests off-thread (and can be cancelled).
+  const HASH_WORKER_MIN_BYTES = 256 * 1024;
 
   // skipFocus=true keeps programmatic runs from stealing focus
   async function generateHashes(skipFocus = false) {
@@ -245,11 +249,12 @@ export function initHashTool() {
       toast('Enter text to hash, then click Generate Hashes');
       return;
     }
-    // A file hash in flight owns the result rows: running a text hash now
-    // would interleave both outputs. (File start blocks text via the
-    // disabled Generate button; this covers paths where it is enabled.)
+    // A file hash (or a worker-backed text hash) in flight owns the result
+    // rows: starting another run now would interleave both outputs. (File
+    // start blocks text via the disabled Generate button; this covers paths
+    // where it is enabled.)
     if (hashFile._busy) {
-      toast('Already hashing a file — please wait');
+      toast('Already hashing — please wait');
       return;
     }
     // Guard the tab against multi-MB pastes: pure-JS MD5/SHA-3 + 4 digests
@@ -298,18 +303,63 @@ export function initHashTool() {
         setHash('h-sha3_256', 'Unsupported in HMAC mode (HMAC-SHA3 not implemented)', true);
         setHash('h-sha3_512', 'Unsupported in HMAC mode (HMAC-SHA3 not implemented)', true);
       } else {
-        setHash('h-md5', md5(input), false);
         for (const id in shaAlgos) {
           const v = await sha(shaAlgos[id], input);
           setHash(id, v, false);
         }
-        // Inputs are capped at 1 MB above, so pure-JS SHA-3 stays responsive.
-        const bytes = inputBytes;
-        setHash('h-sha3_256', sha3_pure(256, bytes), false);
-        setHash('h-sha3_512', sha3_pure(512, bytes), false);
+        // Heavy pure-JS digests (MD5 + SHA-3) move to the worker for large
+        // text, exactly like file hashing, so the tab never freezes for
+        // seconds and the run can be cancelled. Small text stays inline:
+        // worker start-up would cost more than the hashing itself.
+        if (inputBytes.length >= HASH_WORKER_MIN_BYTES) {
+          const cancelBtn = $('hashCancel');
+          let handle = null;
+          let completed = false;
+          hashFile._busy = true;
+          try {
+            handle = hashInWorker(inputBytes.buffer, 120000);
+            hashFile._cancel = () => { try { if (handle) handle.cancel(); } catch { /* ignore */ } };
+            if (cancelBtn) {
+              cancelBtn.classList.remove('is-hidden');
+              cancelBtn.onclick = () => { try { if (handle) handle.cancel(); } catch { /* ignore */ } };
+            }
+            const res = await handle.promise;
+            setHash('h-md5', res.md5, false);
+            setHash('h-sha3_256', res.sha3_256, false);
+            setHash('h-sha3_512', res.sha3_512, false);
+            completed = true;
+          } catch (workerErr) {
+            if (workerErr && /cancelled by user/i.test(workerErr.message || '')) {
+              for (const id in hashIds) {
+                const el = $(id);
+                if (el) { el.textContent = '—'; el.classList.add('muted'); }
+              }
+              toast('Hashing cancelled');
+            } else {
+              // Worker unavailable/failed: compute inline. The transferred
+              // buffer is detached, so re-encode the original string.
+              setHash('h-md5', md5(input), false);
+              const bytes = new TextEncoder().encode(input);
+              setHash('h-sha3_256', sha3_pure(256, bytes), false);
+              setHash('h-sha3_512', sha3_pure(512, bytes), false);
+              completed = true;
+            }
+          } finally {
+            hashFile._cancel = null;
+            hashFile._busy = false;
+            if (cancelBtn) { cancelBtn.classList.add('is-hidden'); cancelBtn.onclick = null; }
+          }
+          if (!completed) return;
+        } else {
+          setHash('h-md5', md5(input), false);
+          const bytes = inputBytes;
+          setHash('h-sha3_256', sha3_pure(256, bytes), false);
+          setHash('h-sha3_512', sha3_pure(512, bytes), false);
+        }
       }
       // NOTE: no automatic URL sync here — input text may itself be a secret
-      // (e.g. hashing a password). Sharing is explicit via the Copy Link button.
+      // (e.g. hashing a password). Per-tool Copy is the only export path; the
+      // topbar Share sends just the clean page URL.
       if (!skipFocus) focusResult(hashResultsEl);
       toast('Hashes generated');
     } catch (e) {
@@ -406,7 +456,7 @@ export function initHashTool() {
       return;
     }
     if (hashFile._busy) {
-      toast('Already hashing a file — please wait');
+      toast('Already hashing — please wait');
       return;
     }
     hashFile._busy = true;
@@ -526,7 +576,10 @@ export function initHashTool() {
   hashFile._busy = false;
 
   if (hashDropZone && hashFileInput) {
-    hashDropZone.addEventListener('click', () => { if (!hashFile._busy) hashFileInput.click(); });
+    hashDropZone.addEventListener('click', () => {
+      if (hashFile._busy) { toast('Already hashing — please wait'); return; }
+      hashFileInput.click();
+    });
     hashDropZone.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -541,7 +594,7 @@ export function initHashTool() {
     hashDropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       hashDropZone.classList.remove('dragover');
-      if (hashFile._busy) { toast('Already hashing a file — please wait'); return; }
+      if (hashFile._busy) { toast('Already hashing — please wait'); return; }
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
         if (e.dataTransfer.files.length > 1) toast('Multiple files dropped — hashing the first one only');
         hashFile(e.dataTransfer.files[0]);

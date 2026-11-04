@@ -160,6 +160,9 @@ export function initAesTool() {
         cp.type = 'button';
         cp.className = 'btn';
         cp.textContent = 'Copy';
+        // Two identical "Copy" buttons (salt + IV) need distinct names for
+        // screen-reader users and voice control.
+        cp.setAttribute('aria-label', 'Copy ' + label.split(' (')[0]);
         cp.addEventListener('click', async () => {
           toast(await copyText(val) ? label.split(' (')[0] + ' copied!' : 'Copy failed');
         });
@@ -200,10 +203,15 @@ export function initAesTool() {
       status.appendChild(document.createTextNode(' Enter a passphrase above, then click Execute Operation.'));
       return;
     }
-    if (pass.length < 8 && mode === 'encrypt') {
-      status.appendChild(makeBadge('warn', 'Weak passphrase'));
-      status.appendChild(document.createTextNode(' Passphrase is shorter than 8 characters — use a longer, high-entropy passphrase for real protection.'));
-    }
+    // Built on demand: every phase rebuilds #aesStatus (spinner, then result),
+    // so a warning node created once here would be detached and never seen.
+    const appendPassWarning = (parent) => {
+      if (mode === 'encrypt' && pass.length < 8) {
+        parent.appendChild(makeBadge('warn', 'Weak passphrase'));
+        parent.appendChild(document.createTextNode(' Passphrase is shorter than 8 characters — use a longer, high-entropy passphrase for real protection.'));
+      }
+    };
+    appendPassWarning(status);
     if (!input) {
       failOut();
       status.appendChild(makeBadge('err', 'Input required'));
@@ -260,6 +268,7 @@ export function initAesTool() {
         clearChildren(status);
         status.appendChild(makeBadge('ok', 'Encrypted · AES-256-GCM · v1'));
         status.appendChild(document.createTextNode(' Encrypted with AES-256-GCM. Salt and IV shown below.'));
+        appendPassWarning(status);
         renderAesMeta(salt, iv, `NAL1 · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         focusResult(out);
       } else {
@@ -273,20 +282,25 @@ export function initAesTool() {
           throw new Error('Decoded payload exceeds 1 MB — split it and try again.');
         }
         const parsed = parseAesPayload(rawBytes);
-        if (parsed.iterations > AES_DEFAULT_ITERATIONS) {
-          clearChildren(status);
-          status.appendChild(makeBadge('warn', 'High iteration count'));
-          status.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may take several seconds.`));
-        } else if (parsed.iterations < AES_DEFAULT_ITERATIONS) {
-          clearChildren(status);
-          status.appendChild(makeBadge('warn', 'Weak key derivation'));
-          status.appendChild(document.createTextNode(` Payload uses only ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 (below the ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}× default) — brute-force resistance is reduced.`));
-        }
+        // Same rebuild problem as the passphrase warning: this note must be
+        // re-created for the derivation phase AND for the success message,
+        // otherwise the success clearChildren hides it completely.
+        const appendKdfNote = (parent) => {
+          if (parsed.iterations > AES_DEFAULT_ITERATIONS) {
+            parent.appendChild(makeBadge('warn', 'High iteration count'));
+            parent.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may take several seconds.`));
+          } else if (parsed.iterations < AES_DEFAULT_ITERATIONS) {
+            parent.appendChild(makeBadge('warn', 'Weak key derivation'));
+            parent.appendChild(document.createTextNode(` Payload uses only ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 (below the ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}× default) — brute-force resistance is reduced.`));
+          }
+        };
+        clearChildren(status);
+        appendKdfNote(status);
         const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
         let pt;
         try {
           pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
-        } catch (decryptErr) {
+        } catch {
           throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
         }
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
@@ -299,6 +313,7 @@ export function initAesTool() {
         clearChildren(status);
         status.appendChild(makeBadge('ok', 'Decrypted'));
         status.appendChild(document.createTextNode(` Decrypted and verified · format ${parsed.version} · PBKDF2 ${parsed.iterations.toLocaleString('en-US')}×.`));
+        appendKdfNote(status);
         renderAesMeta(parsed.salt, parsed.iv, parsed.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${parsed.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         focusResult(out);
       }

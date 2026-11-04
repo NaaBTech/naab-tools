@@ -11,8 +11,8 @@ const NEW_THEME_KEY = 'naab_theme';
 const OLD_THEME_KEY = 'psak-theme';
 
 const THEME_COLORS = {
-  dark: '#0D1117',
-  light: '#F8FAFC'
+  dark: '#131922',
+  light: '#F2F5F8'
 };
 
 let themeTransitioning = false;

@@ -121,6 +121,17 @@ export function wordDiff(a, b) {
   return { tokensA: ta, tokensB: tb, changedA, changedB };
 }
 
+// Pure (testable): one rendered diff row -> the line copied to the clipboard.
+// Trailing whitespace is part of the compared text and must survive copy — the
+// previous inline `trimEnd()` silently turned "old line   " into "old line",
+// despite the copy path being documented as byte-identical. Blank-line
+// placeholders are display-only and become a real empty line, sign included.
+export function formatDiffCopyLine(sign, code, isBlank) {
+  const prefix = String(sign == null ? '' : sign).trimEnd();
+  const text = isBlank ? '' : String(code == null ? '' : code);
+  return prefix ? `${prefix} ${text}` : text;
+}
+
 export function initDiffTool() {
   const diffCompareBtn = $('diffCompare');
   if (!diffCompareBtn) return;
@@ -270,7 +281,8 @@ export function initDiffTool() {
       diffStatus.appendChild(document.createTextNode(` ${same} same · ${added} added · ${removed} removed${notes.length ? ` (${notes.join(', ')})` : ''}`));
     }
     // NOTE: no automatic URL sync — compared texts may be sensitive.
-    // Sharing is explicit via the Copy Link button.
+    // Per-tool Copy is the only export path; the topbar Share sends just the
+    // clean page URL.
     if (!skipFocus) focusResult(diffOutput);
   }
 
@@ -330,8 +342,7 @@ export function initDiffTool() {
           ? codeEl.hasAttribute('data-blank')
           : codeEl.textContent === '(blank line)';
         const code = isBlank ? '' : (codeEl.textContent || '');
-        const s = rawSign.trimEnd();
-        return (s ? `${s} ${code}` : code).trimEnd();
+        return formatDiffCopyLine(rawSign, code, isBlank);
       }).join('\n');
       const ok = await copyText(txt);
       toast(ok ? 'Diff copied!' : 'Copy failed');

@@ -148,8 +148,20 @@ export function enhanceSelect(sel) {
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  // Closing another dropdown must reset its FULL open state, not just the
+  // CSS class: leaving aria-expanded="true" (plus a stale
+  // aria-activedescendant pointing into a now-hidden list) tells assistive
+  // tech two comboboxes are open at once, and the second announcement can
+  // send a virtual cursor to an invisible option.
+  function closeSibling(c) {
+    c.classList.remove('open');
+    c.setAttribute('aria-expanded', 'false');
+    c.removeAttribute('aria-activedescendant');
+    c.querySelectorAll('.csel-opt.focused').forEach((li) => li.classList.remove('focused'));
+  }
+
   function open() {
-    document.querySelectorAll('.csel.open').forEach(c => c !== wrap && c.classList.remove('open'));
+    document.querySelectorAll('.csel.open').forEach(c => c !== wrap && closeSibling(c));
     wrap.classList.add('open');
     wrap.setAttribute('aria-expanded', 'true');
     focusIdx = optEls.findIndex(li => li.classList.contains('selected'));
@@ -344,11 +356,29 @@ export function initNavigation() {
       }
     } catch { /* ignore */ }
     document.body.style.overflow = 'hidden';
-    // Only steal focus for keyboard users (mouse click would otherwise jump unexpectedly)
+    // Flush style + layout: `.open` must be applied before the handoff so the
+    // drawer is not still laid out at translateX(-100%) when we focus into it.
+    try { void sidebar.offsetWidth; } catch { /* ignore */ }
+    // Only steal focus for keyboard users (mouse click would otherwise jump
+    // unexpectedly).
+    //
+    // Deferred to the first painted frame, not done synchronously: the closed
+    // drawer is `visibility: hidden`, the flip lands on the next style/paint
+    // pass, and focusing a still-hidden node is a silent no-op in every
+    // browser. Doing it inline left focus on the hamburger BEHIND the overlay
+    // (while the drawer announced itself as aria-modal); a single rAF was still
+    // dropped in Chrome, so the handoff waits for the frame after that.
     try {
       if (document.activeElement === hamburger) {
         const firstItem = sidebar.querySelector('.cat-menu a');
-        if (firstItem) firstItem.focus({ preventScroll: true });
+        if (firstItem) {
+          const focusFirst = () => {
+            try { firstItem.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
+          };
+          const raf = window.requestAnimationFrame;
+          if (typeof raf === 'function') raf(() => raf(focusFirst));
+          else focusFirst();
+        }
       }
     } catch { /* focus is best-effort */ }
   }
@@ -504,10 +534,14 @@ export function initNavigation() {
   }
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.csel')) {
-      document.querySelectorAll('.csel.open').forEach(c => {
+      document.querySelectorAll('.csel.open').forEach((c) => {
         c.classList.remove('open');
         c.setAttribute('aria-expanded', 'false');
         c.removeAttribute('aria-activedescendant');
+        // Drop the visual focus marker too: a reopened dropdown recomputes
+        // it, so a leftover .focused row would highlight two options for the
+        // instant before the next open() runs.
+        c.querySelectorAll('.csel-opt.focused').forEach((li) => li.classList.remove('focused'));
       });
     }
   });

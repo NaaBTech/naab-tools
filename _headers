@@ -1,8 +1,10 @@
 # NaaB Tools — static-host headers mirror of .htaccess (Cloudflare Pages / Netlify).
 # GitHub Pages ignores both files; the meta CSP + init.js frame-bust remain the fallback there.
+# Path patterns are bare lines (no trailing colon — `/*:` is not a matchable
+# pattern in either host's syntax); their headers are the indented lines below.
 # Keep connect-src in sync with .htaccess and ipdns/index.html meta CSP
 # (scripts/validate.py checks the three-way parity).
-/*:
+/*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -10,29 +12,29 @@
   X-Permitted-Cross-Domain-Policies: none
   Cross-Origin-Opener-Policy: same-origin
   Origin-Agent-Cluster: ?1
-  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://dns.quad9.net https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://doh.sb https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000
-/sw.js:
+/sw.js
   Cache-Control: no-cache, must-revalidate
-/*.html:
+/*.html
   Cache-Control: no-cache, must-revalidate
-/*.css:
+/*.css
   Cache-Control: public, max-age=86400
-/*.js:
+/*.js
   Cache-Control: public, max-age=86400
-/*.mjs:
+/*.mjs
   Cache-Control: public, max-age=86400
-/*.png:
+/*.png
   Cache-Control: public, max-age=2592000
-/*.ico:
+/*.ico
   Cache-Control: public, max-age=2592000
-/*.svg:
+/*.svg
   Cache-Control: public, max-age=2592000
-/*.webmanifest:
+/*.webmanifest
   Cache-Control: public, max-age=3600, must-revalidate
-/*.xml:
+/*.xml
   Cache-Control: public, max-age=3600, must-revalidate
-/*.txt:
+/*.txt
   Cache-Control: public, max-age=3600, must-revalidate
-/404.html:
+/404.html
   X-Robots-Tag: noindex, follow

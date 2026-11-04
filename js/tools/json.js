@@ -6,10 +6,11 @@
 
 import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
 
-// Pure (testable): true when a bare integer literal outside strings has 16+
-// significant digits. float64 JSON.parse rounds such values silently, so the
-// tool warns instead of displaying/coping corrupted digits. String contents
-// (hashes, UUIDs, phone numbers) are skipped — only real number tokens count.
+// Pure (testable): true when a bare integer literal outside strings exceeds
+// Number.MAX_SAFE_INTEGER (9007199254740991). float64 JSON.parse rounds larger
+// values silently, so the tool warns instead of displaying/coping corrupted
+// digits. String contents (hashes, UUIDs, phone numbers) are skipped — only
+// real number tokens count.
 export function hasUnsafeIntegers(src) {
   const s = String(src == null ? '' : src);
   const n = s.length;
@@ -34,7 +35,11 @@ export function hasUnsafeIntegers(src) {
       const next = s[j] || '';
       if (next !== '.' && next !== 'e' && next !== 'E') {
         const sig = s.slice(i, j).replace(/^-/, '').replace(/^0+/, '');
-        if (sig.length >= 16) return true;
+        // Compare the magnitude against MAX_SAFE_INTEGER: a 16-digit value can
+        // still be safe (9007199254740991 is exact), so digit count alone
+        // warned on the largest representable integer. Longer values are
+        // always larger; equal lengths compare correctly as digit strings.
+        if (sig.length > 16 || (sig.length === 16 && sig > '9007199254740991')) return true;
       }
       i = j;
       continue;
@@ -45,9 +50,9 @@ export function hasUnsafeIntegers(src) {
 }
 
 // Pure (testable): first duplicate object key, or null. JSON.parse applies
-// last-wins silently, so a formatter should surface it. String-aware scan
-// (escapes honored); differently-escaped spellings of one key may miss —
-// acceptable, the document is still valid JSON either way.
+// last-wins silently, so a formatter should surface it. String-aware scan;
+// keys are compared by decoded value, so {"a":1,"\u0061":2} is still reported
+// as a duplicate of "a".
 export function findDuplicateKey(src) {
   const s = String(src == null ? '' : src);
   const n = s.length;
@@ -67,7 +72,14 @@ export function findDuplicateKey(src) {
         let j = i + 1;
         while (j < n && (s[j] === ' ' || s[j] === '\t' || s[j] === '\n' || s[j] === '\r')) j++;
         if (j < n && s[j] === ':' && stack.length && stack[stack.length - 1]) {
-          const key = s.slice(strStart, i);
+          const rawKey = s.slice(strStart, i);
+          // Decode escapes so differently-spelled keys collide like they do
+          // after JSON.parse. Wrapping the body in quotes is safe: the scan
+          // stopped at the terminating quote, and a failure just falls back.
+          let key = rawKey;
+          if (rawKey.includes('\\')) {
+            try { key = JSON.parse('"' + rawKey + '"'); } catch { key = rawKey; }
+          }
           const set = stack[stack.length - 1];
           if (set.has(key)) return key.slice(0, 64);
           set.add(key);
@@ -85,12 +97,128 @@ export function findDuplicateKey(src) {
   return null;
 }
 
+// Pure (testable): locate the first JSON syntax error. Modern V8 no longer
+// includes "at position N" in JSON.parse errors (e.g. `{"a": }` reports only
+// "Unexpected token '}'"), which left the tool's line/column display empty.
+// This scanner returns { index, message } for the first offending character
+// (or null when valid). It runs ONLY after JSON.parse already failed.
+export function findJsonSyntaxError(src) {
+  const s = String(src == null ? '' : src);
+  const n = s.length;
+  let i = 0;
+  const fail = (index, message) => ({ index: Math.min(Math.max(index, 0), n), message });
+  const ws = () => {
+    while (i < n) {
+      const c = s.charCodeAt(i);
+      if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d) i++;
+      else break;
+    }
+  };
+  const isDigit = (c) => c >= '0' && c <= '9';
+
+  function parseString() {
+    if (s[i] !== '"') return fail(i, 'Expected a string in double quotes');
+    i++;
+    while (i < n) {
+      const c = s[i];
+      if (c === '"') { i++; return null; }
+      if (c === '\\') {
+        i++;
+        if (i >= n) return fail(i, 'Unterminated escape sequence in string');
+        const e = s[i];
+        if (e === 'u') {
+          i++;
+          for (let k = 0; k < 4; k++, i++) {
+            if (!/^[0-9a-fA-F]$/.test(s[i] || '')) return fail(i, 'Invalid \\u escape in string');
+          }
+          continue;
+        }
+        if (!'"\\/bfnrt'.includes(e)) return fail(i, 'Invalid escape character in string');
+        i++;
+        continue;
+      }
+      if (c.charCodeAt(0) < 0x20) return fail(i, 'Unescaped control character in string');
+      i++;
+    }
+    return fail(n, 'Unterminated string');
+  }
+
+  function parseNumber() {
+    if (s[i] === '-') i++;
+    if (s[i] === '0') i++;
+    else if (s[i] >= '1' && s[i] <= '9') { while (isDigit(s[i] || '')) i++; }
+    else return fail(i, 'Invalid number');
+    if (s[i] === '.') {
+      i++;
+      if (!isDigit(s[i] || '')) return fail(i, 'Invalid number: expected a digit after "."');
+      while (isDigit(s[i] || '')) i++;
+    }
+    if (s[i] === 'e' || s[i] === 'E') {
+      i++;
+      if (s[i] === '+' || s[i] === '-') i++;
+      if (!isDigit(s[i] || '')) return fail(i, 'Invalid number: expected a digit in the exponent');
+      while (isDigit(s[i] || '')) i++;
+    }
+    return null;
+  }
+
+  function parseValue(depth) {
+    if (depth > 200) return fail(i, 'Nesting is too deep');
+    ws();
+    if (i >= n) return fail(i, 'Unexpected end of input');
+    const c = s[i];
+    if (c === '{') {
+      i++; ws();
+      if (s[i] === '}') { i++; return null; }
+      for (;;) {
+        ws();
+        const keyErr = parseString();
+        if (keyErr) return keyErr;
+        ws();
+        if (s[i] !== ':') return fail(i, "Expected ':' after property name");
+        i++;
+        const valErr = parseValue(depth + 1);
+        if (valErr) return valErr;
+        ws();
+        if (s[i] === '}') { i++; return null; }
+        if (s[i] !== ',') return fail(i, "Expected ',' or '}' after property value");
+        i++; ws();
+        if (s[i] === '}') return fail(i, 'Trailing comma in object');
+      }
+    }
+    if (c === '[') {
+      i++; ws();
+      if (s[i] === ']') { i++; return null; }
+      for (;;) {
+        const valErr = parseValue(depth + 1);
+        if (valErr) return valErr;
+        ws();
+        if (s[i] === ']') { i++; return null; }
+        if (s[i] !== ',') return fail(i, "Expected ',' or ']' after array element");
+        i++; ws();
+        if (s[i] === ']') return fail(i, 'Trailing comma in array');
+      }
+    }
+    if (c === '"') return parseString();
+    if (c === 't' && s.startsWith('true', i)) { i += 4; return null; }
+    if (c === 'f' && s.startsWith('false', i)) { i += 5; return null; }
+    if (c === 'n' && s.startsWith('null', i)) { i += 4; return null; }
+    if (c === '-' || isDigit(c)) return parseNumber();
+    return fail(i, `Unexpected character '${c}'`);
+  }
+
+  const err = parseValue(0);
+  if (err) return err;
+  ws();
+  if (i < n) return fail(i, 'Unexpected data after the JSON value');
+  return null;
+}
+
 export function initJsonTool() {
   const jsonParseBtn = $('jsonParse');
   if (!jsonParseBtn) return;
 
   const jsonInput = $('jsonInput');
-  const jsonOutput = $('jsonOutput');
   const jsonFormatted = $('jsonFormatted');
   const jsonTree = $('jsonTree');
   const jsonStatus = $('jsonStatus');
@@ -106,7 +234,15 @@ export function initJsonTool() {
   let jsonNodeCount = 0;
   const resetNodeBudget = () => { jsonNodeCount = 0; };
   const pathMap = new Map();
+  const pathParents = new Map();
+  const clearPathState = () => { pathMap.clear(); pathParents.clear(); };
   let lastValidJsonText = '';
+  // The "Formatted" view button doubles as the label of the pretty/minified
+  // mode, so it has to name what the pane actually shows after Minify.
+  const jsonFormattedViewBtn = document.querySelector('.json-view[data-jview="formatted"]');
+  const setFormattedViewLabel = (minified) => {
+    if (jsonFormattedViewBtn) jsonFormattedViewBtn.textContent = minified ? 'Minified' : 'Formatted';
+  };
 
   function escapeAttr(s) {
     return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -186,9 +322,6 @@ export function initJsonTool() {
     const row = document.createElement('div');
     row.className = 'json-row';
     row.dataset.path = path;
-    row.setAttribute('tabindex', '0');
-    row.setAttribute('role', 'button');
-    row.setAttribute('aria-expanded', 'true');
 
     if (!pathMap.has(path)) pathMap.set(path, {});
     pathMap.get(path).row = row;
@@ -226,6 +359,10 @@ export function initJsonTool() {
     const childrenContainer = document.createElement('div');
     childrenContainer.className = 'json-children';
     node.appendChild(childrenContainer);
+    // Exposed for expandAncestors(): highlighting a nested path from the
+    // formatted view must first reveal any collapsed parents.
+    pathMap.get(path).children = childrenContainer;
+    pathMap.get(path).toggle = toggle;
 
     let hasChildren = false;
 
@@ -243,7 +380,11 @@ export function initJsonTool() {
         hasChildren = true;
         preview.textContent = `Array(${value.length})`;
         const CAP = 1000;
-        value.slice(0, CAP).forEach((v, i) => childrenContainer.appendChild(renderTree(String(i), v, `${path}[${i}]`, false, depth + 1)));
+        value.slice(0, CAP).forEach((v, i) => {
+          const cp = `${path}[${i}]`;
+          pathParents.set(cp, path);
+          childrenContainer.appendChild(renderTree(String(i), v, cp, false, depth + 1));
+        });
         if (value.length > CAP) {
           const trunc = document.createElement('div');
           trunc.className = 'field-hint';
@@ -261,7 +402,11 @@ export function initJsonTool() {
         hasChildren = true;
         preview.textContent = `Object{${keys.length}}`;
         const CAP = 1000;
-        keys.slice(0, CAP).forEach((k) => childrenContainer.appendChild(renderTree(k, value[k], path + keyToPathSegment(k), false, depth + 1)));
+        keys.slice(0, CAP).forEach((k) => {
+          const cp = path + keyToPathSegment(k);
+          pathParents.set(cp, path);
+          childrenContainer.appendChild(renderTree(k, value[k], cp, false, depth + 1));
+        });
         if (keys.length > CAP) {
           const trunc = document.createElement('div');
           trunc.className = 'field-hint';
@@ -309,10 +454,39 @@ export function initJsonTool() {
       }
     });
 
+    // Only expandable nodes are buttons and announce a state. A leaf row is
+    // display-only: `role="button" aria-expanded="true"` on a scalar made
+    // every primitive look like an expanded control and added one tab stop
+    // per value.
+    if (hasChildren) {
+      row.setAttribute('tabindex', '0');
+      row.setAttribute('role', 'button');
+      row.setAttribute('aria-expanded', 'true');
+    }
+
     return node;
   }
 
+  function expandAncestors(path) {
+    const chain = [];
+    let parent = pathParents.get(path);
+    while (parent) {
+      chain.push(parent);
+      parent = pathParents.get(parent);
+    }
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const entry = pathMap.get(chain[i]);
+      if (!entry) continue;
+      if (entry.children) entry.children.style.display = '';
+      if (entry.toggle) entry.toggle.classList.remove('collapsed');
+      if (entry.row && entry.row.hasAttribute('aria-expanded')) entry.row.setAttribute('aria-expanded', 'true');
+    }
+  }
+
   function highlightPath(path) {
+    // Reveal collapsed ancestors first, otherwise the highlighted tree row
+    // stays hidden inside a closed parent and the click appears to do nothing.
+    expandAncestors(path);
     if (jsonFormatted) {
       jsonFormatted.querySelectorAll('.json-region.active').forEach((el) => el.classList.remove('active'));
     }
@@ -334,7 +508,6 @@ export function initJsonTool() {
     clearChildren(jsonStatus);
     resetNodeBudget();
     if (!raw.trim()) {
-      if (jsonOutput) jsonOutput.textContent = '';
       jsonFormatted.innerHTML = '';
       {
         const hint = document.createElement('div');
@@ -348,7 +521,7 @@ export function initJsonTool() {
       h.textContent = 'Tree view will appear here after successful parsing.';
       jsonTree.appendChild(h);
       lastValidJsonText = '';
-      pathMap.clear();
+      clearPathState();
       jsonStatus.appendChild(makeBadge('warn', 'Empty input'));
       jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Format / Validate.'));
       return;
@@ -357,8 +530,7 @@ export function initJsonTool() {
     // (file input is capped at 5 MB — paste gets the same budget).
     if (raw.length > 5 * 1024 * 1024) {
       lastValidJsonText = '';
-      pathMap.clear();
-      if (jsonOutput) jsonOutput.textContent = '';
+      clearPathState();
       clearChildren(jsonFormatted);
       clearChildren(jsonTree);
       jsonStatus.appendChild(makeBadge('err', 'Input too large'));
@@ -391,10 +563,21 @@ export function initJsonTool() {
           errorDetail = `Line ${line}, Column ${col}`;
         }
       }
+      // Current V8 reports only "Unexpected token '}'" with no position, so
+      // locate the first structural error ourselves rather than showing an
+      // error with no line/column at all.
+      if (!errorDetail) {
+        const located = findJsonSyntaxError(src);
+        if (located) {
+          const { line, col } = getLineColFromPosition(src, located.index);
+          errorLoc = ` [Line ${line}, Col ${col}]`;
+          errorDetail = `Line ${line}, Column ${col} — ${located.message}`;
+        }
+      }
       lastValidJsonText = '';
-      pathMap.clear();
-      if (jsonOutput) jsonOutput.textContent = 'Invalid JSON:\n' + msg;
+      clearPathState();
       clearChildren(jsonFormatted);
+      setFormattedViewLabel(false);
       {
         const errBox = document.createElement('div');
         errBox.className = 'json-error';
@@ -422,13 +605,13 @@ export function initJsonTool() {
       return;
     }
 
-    pathMap.clear();
+    clearPathState();
     resetNodeBudget();
     const formatted = JSON.stringify(parsed, null, 2);
     lastValidJsonText = formatted;
-    if (jsonOutput) jsonOutput.textContent = formatted;
     // Reset any minify styling — pretty view must wrap normally
     if (jsonFormatted) jsonFormatted.style.whiteSpace = '';
+    setFormattedViewLabel(false);
     jsonFormatted.innerHTML = formatJsonValue(parsed, 0, '$root', 0);
     jsonFormatted.querySelectorAll('.json-region').forEach((el) => {
       const p = el.getAttribute('data-path');
@@ -456,12 +639,26 @@ export function initJsonTool() {
       jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
       jsonStatus.appendChild(document.createTextNode(` Key "${dupKey}" appears more than once — the last value wins.`));
     }
-    // NOTE: no automatic URL sync — JSON often contains secrets (tokens, passwords).
-    // Sharing is explicit via the Copy Link button.
+    // NOTE: no automatic URL sync — JSON often contains secrets (tokens,
+    // passwords). Per-tool Copy is the only export path; the topbar Share
+    // sends just the clean page URL.
     if (!skipFocus) focusResult(jsonFormatted);
   }
 
   jsonParseBtn.addEventListener('click', () => parseAndDisplay(jsonInput.value));
+
+  // Formatted -> tree direction of the path highlighting. The CSS already
+  // presents .json-region as clickable (pointer cursor, hover/active state);
+  // without this listener clicking a bracket did nothing. Keyboard users get
+  // the same mapping from the focusable tree rows.
+  if (jsonFormatted) {
+    jsonFormatted.addEventListener('click', (e) => {
+      const region = e.target && e.target.closest ? e.target.closest('.json-region') : null;
+      if (!region) return;
+      const p = region.getAttribute('data-path');
+      if (p) highlightPath(p);
+    });
+  }
 
   if ($('jsonMinify')) {
     $('jsonMinify').addEventListener('click', () => {
@@ -486,12 +683,12 @@ export function initJsonTool() {
         const parsed = JSON.parse(src);
         const minified = JSON.stringify(parsed);
         lastValidJsonText = minified;
-        pathMap.clear();
+        clearPathState();
         resetNodeBudget();
-        if (jsonOutput) jsonOutput.textContent = minified;
         // Show the minified document on one line, exactly as produced
         jsonFormatted.textContent = minified;
         jsonFormatted.style.whiteSpace = 'pre-wrap';
+        setFormattedViewLabel(true);
         clearChildren(jsonTree);
         resetNodeBudget();
         jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
@@ -521,21 +718,21 @@ export function initJsonTool() {
     $('jsonClear').addEventListener('click', () => {
       jsonInput.value = '';
       jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
-      if (jsonOutput) jsonOutput.textContent = '';
       jsonFormatted.innerHTML = '';
       clearChildren(jsonTree);
       clearChildren(jsonStatus);
       lastValidJsonText = '';
-      pathMap.clear();
+      clearPathState();
+      setFormattedViewLabel(false);
       jsonInput.focus();
     });
   }
 
   if ($('jsonCopy')) {
     $('jsonCopy').addEventListener('click', async () => {
-      // lastValidJsonText is the single source of truth: after a failed
-      // parse it is '' while jsonOutput holds the "Invalid JSON:..." error
-      // text — copying that with a success toast would be a lie.
+      // lastValidJsonText is the single source of truth: a failed parse
+      // clears it while the panel shows only the error — copying the error
+      // text with a success toast would be a lie.
       const txt = lastValidJsonText;
       if (!txt) {
         toast('Nothing to copy — format valid JSON first');

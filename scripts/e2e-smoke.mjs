@@ -3,7 +3,13 @@
  * Loads every page, runs each tool once with known inputs, and fails on
  * any page error or console error. This is the only suite that executes
  * the app the way users do: real DOM, real layout, real module loading
- * (init.js <head> pre-hydration, app.js lazy tool imports, service worker).
+ * (init.js <head> pre-hydration, app.js lazy tool imports, service worker),
+ * plus a keyboard/ARIA pass with CDP-level key events — custom dropdowns
+ * (including the "only one expanded at a time" invariant), the Ctrl+K
+ * combobox, theme persistence across a reload, and the mobile drawer's
+ * modal semantics, focus trap and Escape focus restore — and a service-worker
+ * pass that proves the app shell really renders offline and that a new SW
+ * version purges the previous versioned cache.
  *
  * No npm, no Playwright, no package.json — by project policy. It drives a
  * system Chrome/Chromium over the DevTools Protocol (CDP) using only Node
@@ -23,7 +29,8 @@
  * (they call metered third-party APIs — page load alone is asserted).
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -90,7 +97,9 @@ class Cdp {
     this.handlers.get(method).push(fn);
   }
 
-  send(method, params = {}) {
+  // sessionId targets an attached sub-target (service worker). Flattened
+  // sessions share this socket, so protocol messages carry the id.
+  send(method, params = {}, sessionId = undefined) {
     const id = ++this.id;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -99,7 +108,9 @@ class Cdp {
       }, WS_TIMEOUT);
       this.pending.set(id, { resolve, reject, timer });
       try {
-        this.ws.send(JSON.stringify({ id, method, params }));
+        const msg = { id, method, params };
+        if (sessionId) msg.sessionId = sessionId;
+        this.ws.send(JSON.stringify(msg));
       } catch (e) {
         this.pending.delete(id);
         clearTimeout(timer);
@@ -168,6 +179,11 @@ try {
   await session.send('Page.enable');
   await session.send('Runtime.enable');
   await session.send('Log.enable');
+  // Attach to the page's related targets so the service worker's OWN network
+  // stack can be emulated offline. Without this, `Network.emulateNetworkConditions`
+  // only affects the document: the SW's fetch() still reaches the server, so an
+  // offline test silently passes while proving nothing.
+  await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }).catch(() => {});
 
   const pageErrors = [];
   const consoleErrors = [];
@@ -180,6 +196,38 @@ try {
     if (e.source === 'javascript' && e.level === 'error' && !/favicon/i.test(e.text || '')) {
       consoleErrors.push(e.text || 'console error');
     }
+  });
+
+  // Network emulation that also covers the service worker's own connection.
+  const swSessions = new Set();
+  let offlineState = false;
+  const netParams = (on) => ({ offline: on, latency: 0, downloadThroughput: on ? 0 : -1, uploadThroughput: on ? 0 : -1 });
+  async function emulateNet(sessionId) {
+    const params = netParams(offlineState);
+    if (sessionId) {
+      try { await session.send('Network.enable', {}, sessionId); } catch { /* oldest targets */ }
+      await session.send('Network.emulateNetworkConditions', params, sessionId);
+    } else {
+      await session.send('Network.emulateNetworkConditions', params);
+    }
+  }
+  async function setOffline(on) {
+    offlineState = on;
+    await emulateNet();
+    for (const sid of [...swSessions]) {
+      try { await emulateNet(sid); } catch { /* worker already stopped */ }
+    }
+  }
+  session.on('Target.attachedToTarget', (p) => {
+    const t = p.targetInfo || {};
+    if (t.type === 'service_worker' && p.sessionId) {
+      swSessions.add(p.sessionId);
+      // A worker that starts while the test is offline must inherit that state.
+      if (offlineState) emulateNet(p.sessionId).catch(() => {});
+    }
+  });
+  session.on('Target.detachedFromTarget', (p) => {
+    if (p && p.sessionId) swSessions.delete(p.sessionId);
   });
 
   let loadResolve = null;
@@ -257,9 +305,127 @@ try {
     }
   }
 
+  // Real key events through CDP (not synthetic dispatchEvent): Tab focus
+  // traversal, Escape and modifier handling only exist at the browser level,
+  // so dispatching JS KeyboardEvents would silently pass a broken UI.
+  const VK = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, ' ': 32 };
+  async function key(name, { modifiers = 0 } = {}) {
+    const vk = VK[name] ?? (name.length === 1 ? name.toUpperCase().charCodeAt(0) : 0);
+    const code = name.length === 1 ? (/[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : name) : name;
+    const base = { modifiers, key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
+    await session.send('Input.dispatchKeyEvent', { ...base, type: 'rawKeyDown' });
+    await session.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
+    // Input.dispatchKeyEvent resolves once the event is queued for the
+    // renderer, not after its handlers ran. Focus moves and default-action
+    // cancellations land on the next task, so settle before asserting them.
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  // Focusable items exactly as js/core/navigation.js builds them (visible only),
+  // so the focus-trap assertions test the same list the app walks.
+  const DRAWER_ITEMS = `[...document.getElementById('sidebar').querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length > 0 || el === document.activeElement)`;
+
+  // --- accessibility: axe-core, WCAG 2.0 / 2.1 / 2.2 A + AA ---
+  // Test-time only. The bundle is fetched once (pinned version + integrity
+  // check, cached in the OS temp dir) and evaluated over CDP, which bypasses
+  // the page's `script-src 'self'` CSP — so the audit costs the product no
+  // dependency and no CSP widening. Offline runs point AXE_PATH at a local
+  // copy; with neither network nor AXE_PATH the pass reports SKIP and adds no
+  // assertion (a silent pass would look identical to a clean audit).
+  const AXE_URL = 'https://cdn.jsdelivr.net/npm/axe-core@4.10.2/axe.min.js';
+  const AXE_SHA384 = 'sha384-3NYxCdpLKVHfNs2FHPtg3qqaYuhq85m4mMnlHBlN0JzSpKYKct2PMGYfsKGaKIj4';
+  const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+  async function loadAxe() {
+    if (process.env.AXE_PATH) return { src: readFileSync(process.env.AXE_PATH, 'utf8'), from: 'AXE_PATH' };
+    const cache = join(tmpdir(), 'naab-axe-4.10.2.min.js');
+    if (existsSync(cache)) return { src: readFileSync(cache, 'utf8'), from: 'cache' };
+    const res = await fetch(AXE_URL, { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const got = 'sha384-' + createHash('sha384').update(buf).digest('base64');
+    if (got !== AXE_SHA384) throw new Error(`integrity mismatch, got ${got}`);
+    writeFileSync(cache, buf);
+    return { src: buf.toString('utf8'), from: 'network' };
+  }
+
+  let axeSrc = null;
+  try {
+    const a = await loadAxe();
+    axeSrc = a.src;
+    console.log(`a11y: axe-core ready (${a.from}, ${Math.round(a.src.length / 1024)} KB)`);
+  } catch (e) {
+    console.log(`SKIP a11y audit — axe-core unavailable (${(e && e.message) || e}); set AXE_PATH=<axe.min.js> to run offline`);
+  }
+
+  async function a11y(name) {
+    if (!axeSrc) return;
+    const label = `${name} a11y (WCAG A/AA)`;
+    try {
+      // A navigation creates a new document, so the global must be re-injected.
+      const resident = await ev('typeof window.axe !== "undefined"').catch(() => false);
+      if (!resident) {
+        const inj = await session.send('Runtime.evaluate', { expression: axeSrc });
+        if (inj && inj.exceptionDetails) {
+          throw new Error(`inject failed: ${inj.exceptionDetails.text || 'exception'}`);
+        }
+      }
+      const res = await ev(`(async () => {
+        if (typeof window.axe === 'undefined') return { error: 'axe global missing after inject' };
+        // The toast pill is transient: mid-fade its colours are blended with
+        // the page, so an audit that happens to land inside the 250ms
+        // transition reports a contrast failure that does not exist in the
+        // final state. Pin it to its designed (shown, transition-free) look
+        // for the duration of the run, then put the DOM back exactly as found.
+        const toast = document.getElementById('toast');
+        const toastWasShown = toast ? toast.classList.contains('show') : false;
+        const toastInline = toast ? toast.getAttribute('style') || '' : '';
+        if (toast) { toast.style.transition = 'none'; toast.classList.add('show'); }
+        let r;
+        try {
+          r = await window.axe.run(document, {
+            runOnly: { type: 'tag', values: ${JSON.stringify(AXE_TAGS)} },
+            resultTypes: ['violations'],
+          });
+        } finally {
+          if (toast) {
+            if (toastInline) toast.setAttribute('style', toastInline);
+            else toast.removeAttribute('style');
+            if (!toastWasShown) toast.classList.remove('show');
+          }
+        }
+        return {
+          violations: r.violations.map((v) => ({
+            id: v.id,
+            impact: v.impact,
+            nodes: v.nodes.length,
+            target: (v.nodes[0] && v.nodes[0].target && v.nodes[0].target.join(' ')) || '',
+            // Contrast/failure payload for the first node: without it a failure
+            // says "colour contrast" but not which ratio was measured.
+            detail: (() => {
+              const d = v.nodes[0] && v.nodes[0].any && v.nodes[0].any[0] && v.nodes[0].any[0].data;
+              if (!d) return '';
+              if (d.contrastRatio) return d.contrastRatio + ':1 vs ' + d.expectedContrastRatio + ' (' + d.fgColor + ' on ' + d.bgColor + ')';
+              return String(d.message || '').slice(0, 120);
+            })(),
+          })),
+        };
+      })()`);
+      if (res && res.error) throw new Error(res.error);
+      const vs = (res && res.violations) || [];
+      ok(label, vs.length === 0, vs
+        .map((v) => `${v.id}${v.impact ? '[' + v.impact + ']' : ''}x${v.nodes} ${v.target}${v.detail ? ' — ' + v.detail : ''}`)
+        .slice(0, 4).join(' | '));
+    } catch (e) {
+      ok(label, false, String((e && e.message) || e));
+    }
+    // Keep the per-page error baselines clean of anything the audit itself logged.
+    pageErrors.length = 0;
+    consoleErrors.length = 0;
+  }
+
   // --- home ---
   await load('/', 'home');
   drainErrors('home');
+  await a11y('home');
 
   // --- encoder: b64 constant (native select is .csel-enhanced/hidden — set programmatically) ---
   await load('/encoder/', 'encoder');
@@ -269,6 +435,7 @@ try {
   await waitFor(`!document.getElementById('encOutput')?.classList.contains('empty')`, 'encoder output');
   ok('encoder b64 output', (await text('encOutput')).trim() === 'aGVsbG8gd29ybGQ=');
   drainErrors('encoder interact');
+  await a11y('encoder');
 
   // --- hash: MD5('abc') known vector (pure-JS, no network) ---
   await load('/hash/', 'hash');
@@ -276,7 +443,44 @@ try {
   await click('hashGenBtn');
   await waitFor(`document.getElementById('h-md5') && !document.getElementById('h-md5').classList.contains('muted')`, 'hash rows');
   ok("hash md5('abc')", (await text('h-md5')).trim() === '900150983cd24fb0d6963f7d28e17f72');
+  // Text above the worker threshold takes the off-thread path (MD5 + SHA-3 in
+  // hash-worker.js). The digests must still match the known vectors — a
+  // transfer/encoding mistake there would only show up for big pastes.
+  await ev(`(() => {
+    const inp = document.getElementById('hashInput');
+    inp.value = 'a'.repeat(300 * 1024);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('hashGenBtn').click();
+  })()`);
+  await waitFor(
+    `document.getElementById('h-md5').textContent.trim() === '55561b565c6ea49ed080d10b945753d2'
+      && document.getElementById('h-sha3_256').textContent.trim() === '8e9153bd353424c9b87cb08c47a95c6aadef9fa7434a599ede02d61903fbb2f1'`,
+    'hash large text in worker'
+  );
+  ok('hash large text matches MD5 + SHA3-256 vectors', true);
+  ok('hash cancel button hidden again after the run', await ev(`document.getElementById('hashCancel').classList.contains('is-hidden')`));
   drainErrors('hash interact');
+  // Structural companion to the a11y pass: the picker must stay OUTSIDE the
+  // role="button" zone (a control nested in a button is unreachable to
+  // assistive tech). Asserted here too so the invariant still holds on runs
+  // where axe is skipped for lack of network.
+  ok('hash file picker sits outside the button zone', await ev(`(() => {
+    const dz = document.getElementById('hashDropZone');
+    const inp = document.getElementById('hashFileInput');
+    return !!dz && !!inp && dz.getAttribute('role') === 'button' && !dz.contains(inp);
+  })()`));
+  // ...and the move must not have cut the wire: the zone still opens the picker.
+  ok('hash drop zone still opens the picker', await ev(`(() => {
+    const dz = document.getElementById('hashDropZone');
+    const inp = document.getElementById('hashFileInput');
+    if (!dz || !inp) return false;
+    const orig = inp.click;
+    let opened = false;
+    inp.click = () => { opened = true; };
+    try { dz.click(); } finally { inp.click = orig; }
+    return opened;
+  })()`));
+  await a11y('hash');
 
   // --- aes: encrypt roundtrip stays in-page ---
   await load('/aes/', 'aes');
@@ -286,6 +490,7 @@ try {
   await waitFor(`!document.getElementById('aesOutput')?.classList.contains('empty')`, 'aes output');
   ok('aes encrypt output', (await text('aesOutput')).trim().length > 0);
   drainErrors('aes interact');
+  await a11y('aes');
 
   // --- revshell: template renders target ---
   await load('/revshell/', 'revshell');
@@ -295,6 +500,7 @@ try {
   await waitFor(`!document.getElementById('rsOutput')?.classList.contains('empty')`, 'revshell output');
   ok('revshell renders target', (await text('rsOutput')).includes('8.8.8.8'));
   drainErrors('revshell interact');
+  await a11y('revshell');
 
   // --- dork: keyword flows into preview (no Google navigation) ---
   await load('/dork/', 'dork');
@@ -302,6 +508,7 @@ try {
   await waitFor(`(document.getElementById('dorkPreview')?.textContent || '').includes('e2e-probe-123')`, 'dork preview');
   ok('dork preview sync', true);
   drainErrors('dork interact');
+  await a11y('dork');
 
   // --- jwt: sample decodes, signature verifies with the known secret ---
   await load('/jwt/', 'jwt');
@@ -314,10 +521,12 @@ try {
   await waitFor(`((document.getElementById('jwtVerifyStatus')?.textContent) || '').trim().length > 0`, 'jwt verify');
   ok('jwt verifies HS256 sample', /valid/i.test(await text('jwtVerifyStatus')));
   drainErrors('jwt interact');
+  await a11y('jwt');
 
   // --- ipdns: load only (lookups call metered third-party APIs) ---
   await load('/ipdns/', 'ipdns');
   drainErrors('ipdns load');
+  await a11y('ipdns');
 
   // --- cidr: calculate + table ---
   await load('/cidr/', 'cidr');
@@ -327,6 +536,7 @@ try {
   ok('cidr renders table', true);
   ok('cidr network address', (await text('cidrResults')).includes('192.168.1.0'));
   drainErrors('cidr interact');
+  await a11y('cidr');
 
   // --- json: format ---
   await load('/json/', 'json');
@@ -335,6 +545,58 @@ try {
   await waitFor(`(document.getElementById('jsonFormatted')?.textContent || '').includes('"a"')`, 'json output');
   ok('json formats', true);
   drainErrors('json interact');
+  ok('json file picker sits outside the button zone', await ev(`(() => {
+    const dz = document.getElementById('jsonDropZone');
+    const inp = document.getElementById('jsonFile');
+    return !!dz && !!inp && dz.getAttribute('role') === 'button' && !dz.contains(inp);
+  })()`));
+  ok('json drop zone still opens the picker', await ev(`(() => {
+    const dz = document.getElementById('jsonDropZone');
+    const inp = document.getElementById('jsonFile');
+    if (!dz || !inp) return false;
+    const orig = inp.click;
+    let opened = false;
+    inp.click = () => { opened = true; };
+    try { dz.click(); } finally { inp.click = orig; }
+    return opened;
+  })()`));
+  await a11y('json');
+
+  // JSON tree semantics: containers are buttons with a state, leaves are not.
+  await fill('jsonInput', '{"a":1,"b":{"c":2}}');
+  await click('jsonParse');
+  await waitFor(`document.querySelectorAll('#jsonTree .json-row').length >= 3`, 'json tree rows');
+  ok('json container row is an expandable button', await ev(`(() => {
+    const r = document.querySelector('#jsonTree .json-row[data-path="$root.b"]');
+    return !!r && r.getAttribute('role') === 'button' && r.getAttribute('aria-expanded') === 'true' && r.getAttribute('tabindex') === '0';
+  })()`));
+  ok('json leaf row is not a fake expanded button', await ev(`(() => {
+    const r = document.querySelector('#jsonTree .json-row[data-path="$root.a"]');
+    return !!r && !r.hasAttribute('aria-expanded') && !r.hasAttribute('role') && !r.hasAttribute('tabindex');
+  })()`));
+  // Formatted -> tree direction: clicking a bracket must reveal collapsed
+  // ancestors and mark the matching tree row (not a no-op).
+  await ev(`document.querySelector('#jsonTree .json-row[data-path="$root"]').click()`);
+  ok('json tree collapses', await ev(`(() => {
+    const root = document.querySelector('#jsonTree .json-row[data-path="$root"]');
+    const kids = root && root.parentElement && root.parentElement.querySelector(':scope > .json-children');
+    return !!kids && kids.style.display === 'none' && root.getAttribute('aria-expanded') === 'false';
+  })()`));
+  await ev(`document.querySelector('#jsonFormatted .json-region[data-path="$root.b"]').click()`);
+  ok('json formatted click expands ancestors', await ev(`(() => {
+    const root = document.querySelector('#jsonTree .json-row[data-path="$root"]');
+    const b = document.querySelector('#jsonTree .json-row[data-path="$root.b"]');
+    const kids = root && root.parentElement && root.parentElement.querySelector(':scope > .json-children');
+    return !!kids && kids.style.display !== 'none' && root.getAttribute('aria-expanded') === 'true' && !!b && b.classList.contains('json-hl');
+  })()`));
+
+  // Modern V8 dropped "at position N" from JSON.parse errors; the tool must
+  // still report a line/column for the offending character.
+  await fill('jsonInput', '{"a": }');
+  await click('jsonParse');
+  await waitFor(`document.querySelector('#jsonFormatted .json-error')`, 'json error box');
+  ok('json syntax error keeps a located line/column', /Line 1, Column 7/.test(await text('jsonFormatted')));
+  drainErrors('json extras');
 
   // --- ts: epoch 0 is 1970 ---
   await load('/ts/', 'ts');
@@ -342,6 +604,7 @@ try {
   await waitFor(`(document.getElementById('tsUtc')?.textContent || '').includes('1970')`, 'ts output');
   ok('ts epoch renders', true);
   drainErrors('ts interact');
+  await a11y('ts');
 
   // --- regex: live match ---
   await load('/regex/', 'regex');
@@ -351,6 +614,7 @@ try {
   await waitFor(`(document.getElementById('rxResults')?.textContent || '').includes('123')`, 'regex hits');
   ok('regex matches', true);
   drainErrors('regex interact');
+  await a11y('regex');
 
   // --- diff: two texts produce rows ---
   await load('/diff/', 'diff');
@@ -360,6 +624,23 @@ try {
   await waitFor(`document.querySelectorAll('#diffOutput .diff-row').length > 0`, 'diff rows');
   ok('diff renders rows', true);
   drainErrors('diff interact');
+  await a11y('diff');
+
+  // Copy must be byte-faithful: trailing spaces are content, not formatting.
+  await fill('diffA', 'same  \nold   ');
+  await fill('diffB', 'same  \nnew   ');
+  await click('diffCompare');
+  await waitFor(`document.querySelectorAll('#diffOutput .diff-row').length >= 3`, 'diff copy rows');
+  await ev(`(() => {
+    window.__naabCopied = null;
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__naabCopied = t; } } });
+    } catch { /* clipboard override is best-effort */ }
+    document.getElementById('diffCopy').click();
+  })()`);
+  await waitFor(`window.__naabCopied !== null`, 'diff copy');
+  ok('diff copy keeps trailing whitespace', await ev(`window.__naabCopied`) === 'same  \n- old   \n+ new   ');
+  drainErrors('diff copy');
 
   // --- codeshot: canvas renders ---
   await load('/codeshot/', 'codeshot');
@@ -368,6 +649,7 @@ try {
   await waitFor(`(document.getElementById('shotCanvas')?.width || 0) > 0`, 'shot canvas');
   ok('codeshot canvas renders', true);
   drainErrors('codeshot interact');
+  await a11y('codeshot');
 
   // --- pwgen: password appears ---
   await load('/pwgen/', 'pwgen');
@@ -375,6 +657,7 @@ try {
   await waitFor(`!document.getElementById('pwOutput')?.classList.contains('empty')`, 'pwgen output');
   ok('pwgen generates', (await text('pwOutput')).trim().length >= 4);
   drainErrors('pwgen interact');
+  await a11y('pwgen');
 
   // --- uuid: v4 shape ---
   await load('/uuid/', 'uuid');
@@ -385,11 +668,205 @@ try {
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/m.test(await text('uuidOutput')),
   );
   drainErrors('uuid interact');
+  await a11y('uuid');
+
+  // --- keyboard + ARIA: custom dropdowns (.csel) ---
+  // Regression: opening one dropdown used to leave every other one reporting
+  // aria-expanded="true" with a stale aria-activedescendant into a hidden list.
+  await load('/codeshot/', 'csel');
+  const SEL_OF = (id) => `[...document.querySelectorAll('.csel')].find((c) => c.querySelector('#${id}'))`;
+  ok('native select is replaced by .csel', (await ev(`getComputedStyle(document.getElementById('shotLang')).display`)) === 'none');
+  await ev(`${SEL_OF('shotLang')}.querySelector('.csel-trigger').click()`);
+  ok('first dropdown expands', (await ev(`${SEL_OF('shotLang')}.getAttribute('aria-expanded')`)) === 'true');
+  ok('expanded dropdown marks an option', !!(await ev(`${SEL_OF('shotLang')}.getAttribute('aria-activedescendant')`)));
+  await ev(`${SEL_OF('shotTheme')}.querySelector('.csel-trigger').click()`);
+  ok('opening a sibling collapses the first', (await ev(`${SEL_OF('shotLang')}.getAttribute('aria-expanded')`)) === 'false');
+  ok('collapsed sibling drops activedescendant', (await ev(`${SEL_OF('shotLang')}.getAttribute('aria-activedescendant')`)) === null);
+  ok('collapsed sibling drops focus marker', (await ev(`${SEL_OF('shotLang')}.querySelectorAll('.csel-opt.focused').length`)) === 0);
+  ok('only one dropdown stays open', (await ev(`document.querySelectorAll('.csel.open').length`)) === 1);
+  // Keyboard: ArrowDown moves the active option, Enter commits it to the real <select>.
+  await ev(`${SEL_OF('shotTheme')}.focus()`);
+  const themeBefore = await ev(`document.getElementById('shotTheme').value`);
+  await key('ArrowDown');
+  ok('ArrowDown sets activedescendant', !!(await ev(`${SEL_OF('shotTheme')}.getAttribute('aria-activedescendant')`)));
+  await key('Enter');
+  ok('Enter closes the dropdown', (await ev(`${SEL_OF('shotTheme')}.getAttribute('aria-expanded')`)) === 'false');
+  ok('Enter commits a new value', (await ev(`document.getElementById('shotTheme').value`)) !== themeBefore);
+  ok(
+    'trigger label mirrors the selection',
+    await ev(`${SEL_OF('shotTheme')}.querySelector('.csel-label').textContent === [...document.getElementById('shotTheme').options].find((o) => o.value === document.getElementById('shotTheme').value).textContent`),
+  );
+  // Escape closes without committing and returns focus to the control.
+  await ev(`${SEL_OF('shotTheme')}.querySelector('.csel-trigger').click()`);
+  const themeOpen = await ev(`document.getElementById('shotTheme').value`);
+  await key('Escape');
+  ok('Escape closes the dropdown', (await ev(`${SEL_OF('shotTheme')}.getAttribute('aria-expanded')`)) === 'false');
+  ok('Escape keeps the selection', (await ev(`document.getElementById('shotTheme').value`)) === themeOpen);
+  ok('Escape restores focus to the control', await ev(`document.activeElement === ${SEL_OF('shotTheme')}`));
+  drainErrors('csel keyboard');
+
+  // --- keyboard + ARIA: search combobox (Ctrl+K, arrows, Escape) ---
+  await load('/', 'search keys');
+  await key('k', { modifiers: 2 });
+  ok('Ctrl+K opens the combobox', (await ev(`document.getElementById('toolSearch').getAttribute('aria-expanded')`)) === 'true');
+  ok('Ctrl+K focuses the input', await ev(`document.activeElement === document.getElementById('toolSearch')`));
+  await fill('toolSearch', 'hash');
+  ok('search lists matches', (await ev(`document.querySelectorAll('#searchResults .search-item').length`)) >= 1);
+  await key('ArrowDown');
+  ok('ArrowDown sets aria-activedescendant', (await ev(`document.getElementById('toolSearch').getAttribute('aria-activedescendant')`)) === 'search-item-0');
+  ok('highlighted option is aria-selected', await ev(`document.querySelector('#searchResults .search-item.selected')?.getAttribute('aria-selected') === 'true'`));
+  // Regression: the input is type="search", whose native Escape default action
+  // clears the field — that fired `input`, re-rendered the list and flipped
+  // aria-expanded back to true, so Escape looked like a no-op that ate the query.
+  await key('Escape');
+  ok('Escape closes the result list', (await ev(`document.getElementById('toolSearch').getAttribute('aria-expanded')`)) === 'false');
+  ok('Escape keeps the query on first press', (await ev(`document.getElementById('toolSearch').value`)) === 'hash');
+  ok('Escape hides the result list', (await ev(`!document.getElementById('searchResults').classList.contains('show')`)));
+  await key('Escape');
+  ok('second Escape clears the query', (await ev(`document.getElementById('toolSearch').value`)) === '');
+  ok('second Escape leaves the field', await ev(`document.activeElement !== document.getElementById('toolSearch')`));
+  drainErrors('search keys');
+
+  // --- theme: toggle flips, persists to storage and survives a reload ---
+  // The View Transition applies the switch in a next-frame callback, so poll
+  // instead of reading the attribute synchronously after the click.
+  const themeInitial = await ev(`document.documentElement.getAttribute('data-theme')`);
+  const themeNow = themeInitial === 'light' ? 'dark' : 'light';
+  await click('themeToggle');
+  await waitFor(`document.documentElement.getAttribute('data-theme') === ${JSON.stringify(themeNow)}`, 'theme applies');
+  ok('toggle switches theme', true);
+  await waitFor(`localStorage.getItem('naab_theme') === ${JSON.stringify(themeNow)}`, 'theme stored');
+  ok('theme toggle reflects state', (await ev(`document.getElementById('themeToggle').getAttribute('aria-pressed')`)) === String(themeNow === 'light'));
+  ok('theme-color meta follows the theme', (await ev(`document.querySelector('meta[name="theme-color"]').getAttribute('content')`)) === (themeNow === 'light' ? '#F2F5F8' : '#131922'));
+  await load('/', 'theme reload');
+  ok('stored theme survives reload', (await ev(`document.documentElement.getAttribute('data-theme')`)) === themeNow);
+  drainErrors('theme');
+
+  // --- mobile drawer: modal semantics, focus trap, Escape restore ---
+  await session.send('Emulation.setDeviceMetricsOverride', { width: 480, height: 900, deviceScaleFactor: 1, mobile: true });
+  await load('/', 'mobile drawer');
+  ok('closed drawer is removed from tab order', (await ev(`document.getElementById('sidebar').hasAttribute('inert') || document.getElementById('sidebar').getAttribute('aria-hidden') === 'true'`)));
+  // Open with a REAL mouse click on the hamburger: that is also what makes the
+  // button focused, which is what the drawer's focus handoff keys off.
+  const ACTIVE = `(() => { const el = document.activeElement; return el ? (el.id || el.tagName) + '.' + String(el.className || '') : 'none'; })()`;
+  const hamburgerBox = await ev(`(() => { const r = document.getElementById('hamburger').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hamburgerBox.x, y: hamburgerBox.y, button: 'left', clickCount: 1 });
+  await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hamburgerBox.x, y: hamburgerBox.y, button: 'left', clickCount: 1 });
+  await new Promise((r) => setTimeout(r, 200));
+  ok('hamburger opens the drawer', (await ev(`document.getElementById('sidebar').classList.contains('open')`)), `active=${await ev(ACTIVE)}`);
+  ok('drawer announces a modal dialog', (await ev(`document.getElementById('sidebar').getAttribute('role') === 'dialog' && document.getElementById('sidebar').getAttribute('aria-modal') === 'true'`)));
+  ok('hamburger reports expanded', (await ev(`document.getElementById('hamburger').getAttribute('aria-expanded')`)) === 'true');
+  ok('page scroll is locked', (await ev(`document.body.style.overflow`)) === 'hidden');
+  ok('open drawer is focusable', (await ev(`!document.getElementById('sidebar').hasAttribute('inert')`)));
+  ok('drawer has focusable items', (await ev(`${DRAWER_ITEMS}.length`)) > 1);
+  ok('opening hands focus to the first drawer item', await ev(`document.activeElement === (${DRAWER_ITEMS})[0]`), `active=${await ev(ACTIVE)}`);
+  // Focus trap at both ends, driven by real Tab events.
+  await key('Tab', { modifiers: 8 });
+  ok('Shift+Tab from the first wraps to the last', await ev(`(() => { const items = ${DRAWER_ITEMS}; return document.activeElement === items[items.length - 1]; })()`), `active=${await ev(ACTIVE)}`);
+  await key('Tab');
+  ok('Tab from the last wraps to the first', await ev(`document.activeElement === (${DRAWER_ITEMS})[0]`), `active=${await ev(ACTIVE)}`);
+  await key('Escape');
+  ok('Escape closes the drawer', (await ev(`!document.getElementById('sidebar').classList.contains('open')`)));
+  ok('Escape restores focus to the hamburger', await ev(`document.activeElement === document.getElementById('hamburger')`), `now=${await ev(ACTIVE)}`);
+  ok('page scroll is released', (await ev(`document.body.style.overflow`)) === '');
+  ok('closed drawer leaves the tab order again', (await ev(`document.getElementById('sidebar').hasAttribute('inert') || document.getElementById('sidebar').getAttribute('aria-hidden') === 'true'`)));
+  drainErrors('mobile drawer');
+  await session.send('Emulation.clearDeviceMetricsOverride');
 
   // --- legal + contact: load only (contact submit would open mailto:) ---
   for (const [p, n] of [['/privacy/', 'privacy'], ['/terms/', 'terms'], ['/contact/', 'contact'], ['/disclaimer/', 'disclaimer']]) {
     await load(p, n);
     drainErrors(`${n} load`);
+    await a11y(n);
+  }
+
+  // --- service worker: offline app shell + version purge ---
+  {
+    // Capture the current version from the live registration instead of
+    // hard-coding it: the test must keep working across SW_VERSION bumps.
+    await load('/', 'service worker seed');
+    const registrations = await ev(`(async () => {
+      const r = await navigator.serviceWorker.getRegistration();
+      if (!r) return null;
+      await navigator.serviceWorker.ready;
+      return { state: r.active ? r.active.state : 'none', scope: r.scope };
+    })()`);
+    ok('service worker registers and activates', registrations && registrations.state === 'activated', JSON.stringify(registrations));
+
+    // Wait for the install pre-cache: one entry per APP_SHELL URL, so a
+    // partial precache (the per-URL catch in sw.js keeps going on purpose)
+    // shows up here as a too-small cache instead of a broken offline page.
+    let shellCount = 0;
+    for (let i = 0; i < 40; i++) {
+      shellCount = Number(await ev(`caches.keys().then((ks) => { const k = ks.filter((x) => x.startsWith('naab-'))[0]; return k ? caches.open(k).then((c) => c.keys()).then((e) => e.length) : 0; })`) || 0);
+      if (shellCount >= 55) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    ok('service worker pre-caches the app shell', shellCount >= 55, `entries=${shellCount}`);
+    const swKeys = await ev(`caches.keys()`);
+    const currentCache = (swKeys || []).filter((k) => /^naab-v\d+$/.test(k))[0];
+    ok('exactly one versioned shell cache exists', (swKeys || []).filter((k) => /^naab-v\d+$/.test(k)).length === 1, JSON.stringify(swKeys));
+
+    // Offline: precached pages must render from cache, and a path never
+    // fetched online must still resolve to the cached shell (index.html)
+    // rather than the browser's own error page.
+    await session.send('Network.enable');
+    // Wait until the SW target is attached so `setOffline` can reach it.
+    for (let i = 0; i < 20 && swSessions.size === 0; i++) await new Promise((r) => setTimeout(r, 150));
+    ok('service worker target is attached for network emulation', swSessions.size > 0, `sessions=${swSessions.size}`);
+    const navOnly = async (path) => {
+      const gated = new Promise((resolve, reject) => {
+        const t = setTimeout(() => { loadResolve = null; reject(new Error('offline nav timeout')); }, NAV_TIMEOUT);
+        loadResolve = () => { clearTimeout(t); resolve(); };
+      });
+      await session.send('Page.navigate', { url: BASE + path });
+      await gated;
+      await new Promise((r) => setTimeout(r, 900));
+    };
+    await setOffline(true);
+    pageErrors.length = 0;
+    consoleErrors.length = 0;
+    await navOnly('/hash/');
+    ok('browser reports offline', (await ev('navigator.onLine')) === false);
+    ok('precached tool page renders offline', /hash/i.test(String(await ev('document.title || ""'))), String(await ev('document.title || ""')));
+    ok('offline page is still fully initialised', await ev('!!document.getElementById("main-content") && !!document.getElementById("sidebar")'));
+    await navOnly('/never-visited-offline-probe/');
+    ok('unseen path falls back to the cached shell', /naab/i.test(String(await ev('document.title || ""'))), String(await ev('document.title || ""')));
+    drainErrors('offline navigation');
+
+    await setOffline(false);
+    await load('/', 'back online');
+    ok('online navigation works again after the offline pass', /naab/i.test(String(await ev('document.title || ""'))));
+
+    // Version purge: plant a stale cache under our namespace and force a fresh
+    // install+activate cycle. Activate must delete every `naab-*` cache that is
+    // not the current version (that is how a deploy invalidates old JS).
+    //
+    // A plain unregister + register('/sw.js') does NOT work here: Chromium
+    // restores the byte-identical script from its script cache and the new
+    // registration comes up already-active, so install/activate never run.
+    // Registering the same worker under a distinct URL forces a real update.
+    const planted = await ev(`(async () => {
+      const c = await caches.open('naab-v0-stale');
+      await c.put('/stale-probe', new Response('stale'));
+      return (await caches.keys()).includes('naab-v0-stale');
+    })()`);
+    ok('stale cache planted for the purge test', planted === true);
+    const purge = await ev(`(async () => {
+      const r = await navigator.serviceWorker.register('/sw.js?e2e-purge');
+      await navigator.serviceWorker.ready;
+      return { ok: !!r.active, state: r.active ? r.active.state : 'none' };
+    })()`);
+    ok('a new service worker version installs and activates', purge && purge.ok === true, JSON.stringify(purge));
+    let purged = false;
+    for (let i = 0; i < 50; i++) {
+      const keys = await ev('caches.keys()');
+      purged = !!keys && !keys.includes('naab-v0-stale') && keys.includes(currentCache);
+      if (purged) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    ok('activate purges the stale cache and keeps the current one', purged, `current=${currentCache} keys=${JSON.stringify(await ev('caches.keys()'))}`);
+    drainErrors('service worker');
   }
 
   // --- missing URL: bare static servers answer 404 (production serves 404.html) ---

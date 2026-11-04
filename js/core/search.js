@@ -183,6 +183,12 @@ export function initSearch() {
       if (searchSelected < 0 && searchMatches.length > 0) searchSelected = 0;
       if (searchSelected >= 0) searchSelect(searchSelected);
     } else if (e.key === 'Escape') {
+      // The input is type="search": Chrome and Firefox clear it as the DEFAULT
+      // action of Escape. That native clear fires an `input` event, which
+      // re-renders the list and flips aria-expanded back to "true" — Escape
+      // would silently wipe the query and leave the results open. Suppress the
+      // default so the documented two-step behavior below actually happens.
+      e.preventDefault();
       e.stopPropagation();
       // Two-step Escape: first closes the list, second clears the query
       if (isOpen) closeSearch(false);

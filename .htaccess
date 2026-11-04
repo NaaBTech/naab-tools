@@ -59,7 +59,7 @@ ErrorDocument 403 /404.html
   # Content Security Policy (Server-level enforcement with frame-ancestors)
   # worker-src explicit for the hash Web Worker; connect-src covers DoH/IP APIs.
   # No frames, embeds or fonts are used anywhere — deny/lock them explicitly.
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://dns.quad9.net https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://doh.sb https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;"
 </IfModule>
 
 # Correct MIME Types (modern text/javascript per RFC 9239)
@@ -180,9 +180,10 @@ RedirectMatch 404 /\.github
 # Request-method guard (8G-inspired, deliberately trimmed).
 # The full 8G query-string / request-URI / user-agent blocklists target
 # dynamic PHP/WordPress apps and are intentionally NOT copied: this site has
-# no backend and no query-string handling (tool state lives in location.hash
-# and is never sent to any server), so dozens of aggressive exploit patterns
-# would only add false-positive risk with zero protective value here.
+# no backend and no query-string handling (nothing is ever written to the URL
+# — tool input stays in the page and is never sent to any server), so dozens
+# of aggressive exploit patterns would only add false-positive risk with zero
+# protective value here.
 # What IS portable: refuse non-read methods. Browsers use GET/HEAD on this
 # static site (all API calls go directly from the browser to third-party
 # lookup providers, never through this origin), so TRACE/TRACK/CONNECT/PUT/

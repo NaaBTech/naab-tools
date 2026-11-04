@@ -152,7 +152,6 @@ export function initJwtTool() {
   const jwtDecodeBtn = $('jwtDecodeBtn');
   if (!jwtDecodeBtn) return;
 
-  let parsedHeader = null;
   let jwtTimer = null;
   let jwtCountdownUpdate = null;
   function jwtClearTimer() {
@@ -262,7 +261,6 @@ export function initJwtTool() {
     clearChildren(status);
     jwtResetMeta();
     jwtStopTimer();
-    parsedHeader = null;
 
     if (!token) {
       status.appendChild(makeBadge('warn', 'Enter a JWT'));
@@ -291,7 +289,6 @@ export function initJwtTool() {
 
     try {
       header = JSON.parse(b64urlDecode(parts[0]));
-      parsedHeader = header;
       headerOk = true;
       $('jwtHeader').textContent = prettyJson(header);
     } catch {
@@ -493,7 +490,6 @@ export function initJwtTool() {
         if (parts.length >= 2) {
           try {
             activeHeader = JSON.parse(b64urlDecode(parts[0]));
-            parsedHeader = activeHeader;
           } catch {
             activeHeader = null;
           }
@@ -614,7 +610,6 @@ export function initJwtTool() {
       clearChildren($('jwtStatus'));
       jwtResetMeta();
       jwtStopTimer();
-      parsedHeader = null;
     });
   }
 

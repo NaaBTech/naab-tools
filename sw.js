@@ -6,6 +6,8 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
+// Stays at v1 for the first deploy: no cache exists anywhere yet, so there is
+// nothing to invalidate; start bumping from v1 onward.
 const SW_VERSION = 'naab-v1';
 const APP_SHELL = [
   './',

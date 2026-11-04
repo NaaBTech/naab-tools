@@ -287,8 +287,19 @@ export function initDorkTool() {
     if (q.length > 2048) {
       toast('Query is very long (>2048 chars) — Google may truncate it');
     }
-    const win = window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
-    if (!win) toast('Popup blocked — allow popups for this site, or use Copy Query');
+    // Open via a real anchor instead of window.open(..., 'noopener'): the
+    // spec makes window.open return null whenever noopener is requested, so
+    // the old return-value check announced "Popup blocked" on every success.
+    // An anchor keeps the user gesture, the noopener isolation and never lies
+    // about the outcome (a blocked popup is simply the browser's choice).
+    const a = document.createElement('a');
+    a.href = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   });
 
   if ($('dorkCopyBtn')) {

@@ -64,6 +64,13 @@ export function hexDecode(s) {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
+// URL decoding is character-exact: whitespace is legitimate content here
+// (encodeURIComponent leaves spaces as %20, but a plain "hello world" is still
+// valid input). Stripping it turned "hello world" into "helloworld".
+export function urlDecode(s) {
+  return decodeURIComponent(String(s == null ? '' : s));
+}
+
 export function rot13(s) {
   return s.replace(/[a-zA-Z]/g, c => {
     const base = c <= 'Z' ? 65 : 97;
@@ -93,6 +100,11 @@ export function baseNDecode(s, radix) {
   } else if (radix === 8 && /^[0-7]+$/.test(raw) && raw.length % 3 === 0) {
     // Contiguous octal triplets (e.g. "101102") — each byte is exactly 3 oct digits.
     tokens = raw.match(/.{3}/g) || [];
+  } else if (radix === 10 && /^\d{1,3}$/.test(raw)) {
+    // A single byte has no separator: baseNEncode('a', 10) is "97", so the
+    // decoder must accept 1-3 bare digits — only one byte can be meant.
+    // Longer bare runs ("72101") stay ambiguous and are still rejected.
+    tokens = [raw];
   } else {
     // Octal/decimal REQUIRE whitespace separation (a bare "72101" is ambiguous).
     if (radix !== 2) throw new Error(`Base-${radix} input must be space-separated bytes (e.g. "72 101")`);
@@ -192,7 +204,7 @@ export function initEncoderTool() {
     b64urlenc: s => b64urlEncode(s),
     b64urldec: s => b64urlDecode(s),
     urlenc: s => encodeURIComponent(s),
-    urldec: s => decodeURIComponent(s.replace(/\s+/g, '')),
+    urldec: s => urlDecode(s),
     hexenc: s => hexEncode(s),
     hexdec: s => hexDecode(s),
     htmlenc: s => escapeHtml(s),
