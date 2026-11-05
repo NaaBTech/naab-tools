@@ -5,7 +5,8 @@
 
 import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom } from '../core/utils.js';
 
-export function encHtmlUnescape(s) {
+// HTML entity decode (internal codec; not imported anywhere else)
+function encHtmlUnescape(s) {
   const namedEntities = {
     '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'",
     '&amp;': '&', '&nbsp;': ' ', '&copy;': '©', '&reg;': '®', '&trade;': '™',
@@ -151,8 +152,6 @@ export function baseNDecode(s, radix) {
 
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
-
-export const ENC_FORMATS = ['b64', 'b64url', 'url', 'hex', 'html', 'rot13', 'bin', 'oct', 'dec'];
 
 // Pure format guesser (testable): suggests a decode format for pasted text,
 // or null when nothing matches confidently. Conservative on purpose —

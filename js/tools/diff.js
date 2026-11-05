@@ -72,7 +72,9 @@ export function splitLines(s) {
   return lines;
 }
 
-export const WORD_DIFF_MAX_TOKENS = 200;
+// 200-token cap: each wordDiff is up to ~40k DP cells, so capping keeps a
+// pathological line pair from going quadratic.
+const WORD_DIFF_MAX_TOKENS = 200;
 
 // Unicode-aware word splitter (letters/numbers/marks incl. Persian, Arabic, CJK)
 // with a legacy fallback for engines without Unicode property escapes.
