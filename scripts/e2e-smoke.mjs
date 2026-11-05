@@ -360,6 +360,13 @@ try {
     if (!axeSrc) return;
     const label = `${name} a11y (WCAG A/AA)`;
     try {
+      // Settle before auditing: routine UI still has CSS transitions in
+      // flight at this point (.btn: .15s hover/active/disabled fade,
+      // .reveal: .6s opacity). Auditing a mid-transition frame samples
+      // alpha-blended colours (page bg shows through the element) and
+      // reports contrast false-positives that do not exist in the resting
+      // state — pinned for the toast below for the same reason.
+      await new Promise((r) => setTimeout(r, 700));
       // A navigation creates a new document, so the global must be re-injected.
       const resident = await ev('typeof window.axe !== "undefined"').catch(() => false);
       if (!resident) {
@@ -426,6 +433,10 @@ try {
   await load('/', 'home');
   drainErrors('home');
   await a11y('home');
+  // Contrast stays valid THROUGH animations: decorative motion must never
+  // blend text against the page (WCAG 1.4.3 has no animation exemption for
+  // readable text), so .reveal slides instead of fading.
+  ok('reveal animates transform only (no opacity fade)', !/opacity/.test(await ev(`(getComputedStyle(document.querySelector('.reveal') || document.body).transitionProperty)`)), String(await ev(`(getComputedStyle(document.querySelector('.reveal') || document.body).transitionProperty)`)));
 
   // --- encoder: b64 constant (native select is .csel-enhanced/hidden — set programmatically) ---
   await load('/encoder/', 'encoder');
@@ -459,6 +470,10 @@ try {
   );
   ok('hash large text matches MD5 + SHA3-256 vectors', true);
   ok('hash cancel button hidden again after the run', await ev(`document.getElementById('hashCancel').classList.contains('is-hidden')`));
+  // The disabled->enabled cycle must not composite the button below its
+  // resting contrast (6.43:1 dark) while clickable: re-enable is an opacity
+  // SNAP, so no active frame dips. A future "transition: all" would regress.
+  ok('primary button transitions exclude opacity (contrast-safe re-enable)', !/opacity/.test(await ev(`(getComputedStyle(document.getElementById('hashGenBtn') || document.querySelector('button.btn')).transitionProperty)`)), String(await ev(`(getComputedStyle(document.getElementById('hashGenBtn') || document.querySelector('button.btn')).transitionProperty)`)));
   drainErrors('hash interact');
   // Structural companion to the a11y pass: the picker must stay OUTSIDE the
   // role="button" zone (a control nested in a button is unreachable to
@@ -732,9 +747,32 @@ try {
   // instead of reading the attribute synchronously after the click.
   const themeInitial = await ev(`document.documentElement.getAttribute('data-theme')`);
   const themeNow = themeInitial === 'light' ? 'dark' : 'light';
+  // Regression for the intermittent #hashGenBtn contrast report (axe sampled
+  // an alpha-blended frame near ~70% opacity of the .reveal fade, measured 3.65:1):
+  // WCAG 1.4.3 evaluates the RESTING text/background pair, so assert the
+  // --accent / --accent-contrast token pair directly in both themes. The
+  // settled values are 6.43:1 (dark) and 5.96:1 (light); a token regression
+  // now fails deterministically instead of depending on frame-sampling luck.
+  const restingContrast = () => ev(`(() => {
+    const lum = (hex) => {
+      const c = [0, 2, 4].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const s = getComputedStyle(document.documentElement);
+    const fg = s.getPropertyValue('--accent-contrast').trim().toLowerCase().replace('#', '');
+    const bg = s.getPropertyValue('--accent').trim().toLowerCase().replace('#', '');
+    const a = lum(fg);
+    const b = lum(bg);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  })()`);
+  ok(`resting primary-button contrast >= 4.5:1 (initial ${themeInitial})`, (await restingContrast()) >= 4.5);
   await click('themeToggle');
   await waitFor(`document.documentElement.getAttribute('data-theme') === ${JSON.stringify(themeNow)}`, 'theme applies');
   ok('toggle switches theme', true);
+  ok(`resting primary-button contrast >= 4.5:1 (toggled ${themeNow})`, (await restingContrast()) >= 4.5);
   await waitFor(`localStorage.getItem('naab_theme') === ${JSON.stringify(themeNow)}`, 'theme stored');
   ok('theme toggle reflects state', (await ev(`document.getElementById('themeToggle').getAttribute('aria-pressed')`)) === String(themeNow === 'light'));
   ok('theme-color meta follows the theme', (await ev(`document.querySelector('meta[name="theme-color"]').getAttribute('content')`)) === (themeNow === 'light' ? '#F2F5F8' : '#131922'));
@@ -773,11 +811,61 @@ try {
   drainErrors('mobile drawer');
   await session.send('Emulation.clearDeviceMetricsOverride');
 
+  // --- complete-theme WCAG sweep: the ambient page loop above audits the
+  // environment's default theme; headless defaults are outside our control,
+  // so pin naab_theme explicitly and re-audit every page in BOTH themes.
+  // Every load here inherits a11y()'s settle, so audits measure the resting
+  // DOM, not a transition frame.
+  {
+    const SWEEP_PAGES = [
+      ['/', 'home'], ['/encoder/', 'encoder'], ['/hash/', 'hash'], ['/aes/', 'aes'],
+      ['/revshell/', 'revshell'], ['/dork/', 'dork'], ['/jwt/', 'jwt'], ['/ipdns/', 'ipdns'],
+      ['/cidr/', 'cidr'], ['/json/', 'json'], ['/ts/', 'ts'], ['/regex/', 'regex'],
+      ['/diff/', 'diff'], ['/codeshot/', 'codeshot'], ['/pwgen/', 'pwgen'], ['/uuid/', 'uuid'],
+      ['/privacy/', 'privacy'], ['/terms/', 'terms'], ['/contact/', 'contact'], ['/disclaimer/', 'disclaimer'],
+    ];
+    for (const t of ['dark', 'light']) {
+      await ev(`localStorage.setItem('naab_theme', '${t}')`);
+      await load('/', `${t} sweep seed`);
+      drainErrors(`${t} sweep seed`);
+      ok(`${t} sweep runs with data-theme ${t}`, (await ev(`document.documentElement.getAttribute('data-theme')`)) === t);
+      for (const [p, n] of SWEEP_PAGES) {
+        await load(p, `${t} ${n}`);
+        drainErrors(`${t} ${n} load`);
+        await a11y(`${t} ${n}`);
+      }
+    }
+  }
+
   // --- legal + contact: load only (contact submit would open mailto:) ---
   for (const [p, n] of [['/privacy/', 'privacy'], ['/terms/', 'terms'], ['/contact/', 'contact'], ['/disclaimer/', 'disclaimer']]) {
     await load(p, n);
     drainErrors(`${n} load`);
     await a11y(n);
+  }
+
+  // --- prefers-reduced-motion: the runtime contract, not just the CSS ---
+  // CDP can emulate the media feature, so assert behavior: transition
+  // durations collapse to 0.01ms, unrevealed .reveal content is forced
+  // visible (the !important rule must beat html.js .reveal:not(.visible)),
+  // interaction still works, and axe still passes. Reset the preference
+  // afterwards so later sections test the default presentation.
+  {
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await load('/', 'reduced motion');
+    drainErrors('reduced motion');
+    const rmMatches = await ev("window.matchMedia('(prefers-reduced-motion: reduce)').matches");
+    const rmTd = await ev(`getComputedStyle(document.querySelector('.reveal') || document.body).transitionDuration`);
+    ok('reduced motion collapses transition durations', rmMatches && /^(0\.01ms|1e-05s)/.test(rmTd), `matches=${rmMatches} td=${rmTd}`); // Chrome reports 0.01ms as 1e-05s
+    ok('reduced motion forces unrevealed content visible', (await ev(`(() => { const el = document.querySelector('.home-section.reveal'); if (!el) return 'missing'; el.classList.remove('visible'); return getComputedStyle(el).opacity; })()`)) === '1');
+    ok('reduced motion removes the reveal slide offset', (await ev(`(() => { const el = document.querySelector('.home-section.reveal'); return el ? getComputedStyle(el).transform : 'missing'; })()`)) === 'none');
+    // The theme path must fall back to the instant apply() (no View
+    // Transition dependency) while reduced.
+    await click('themeToggle');
+    await waitFor(`(document.documentElement.getAttribute('data-theme') === 'dark') === true || (document.documentElement.getAttribute('data-theme') === 'light') === true`, 'reduced-motion theme flip');
+    ok('theme switch still works under reduced motion', ['dark', 'light'].includes(await ev(`document.documentElement.getAttribute('data-theme')`)));
+    await a11y('reduced motion');
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   }
 
   // --- service worker: offline app shell + version purge ---
