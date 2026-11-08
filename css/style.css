@@ -47,10 +47,12 @@
   --accent-contrast: #FFFFFF;
   /* The vivid status colours are tuned for dark surfaces; on the light
      surfaces they land at 2.1–3.8:1. These darker equivalents keep the same
-     hues above 4.5:1 on every surface. */
+     hues above 4.5:1 on every surface. Success is darker than the other two
+     because its badge tints its own background (10% green over --bg-elev-2),
+     and #047857 measured only 4.32:1 there — #065F46 restores AA at 6.06:1. */
   --danger: #B91C1C;
   --warning: #92400E;
-  --success: #047857;
+  --success: #065F46;
   --code-bg: #ECF1F6;
   --shadow: 0 10px 28px rgba(15,23,42,0.08);
   --highlight: rgba(var(--accent-rgb), 0.15);
