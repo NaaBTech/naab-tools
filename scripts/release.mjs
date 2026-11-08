@@ -125,6 +125,7 @@ function lastShippedVersionCommit() {
   if (!commits.length) throw new Error('sw.js has no git history — cannot determine the release baseline');
   let baseline = null;
   let prevVal = null;
+  let foundBump = false;
   for (const c of commits) {
     const shown = gitOutput(['show', `${c}:sw.js`], { allowFail: true });
     const v = shown ? swVersionIn(shown) : null;
@@ -134,20 +135,45 @@ function lastShippedVersionCommit() {
       baseline = c;
       continue;
     }
-    if (v !== prevVal) break; // `baseline` now points at the newest bump commit
+    if (v !== prevVal) {
+      foundBump = true; // `baseline` now points at the newest bump commit
+      break;
+    }
     baseline = c;
     prevVal = v;
   }
   if (!baseline) throw new Error("sw.js history contains no SW_VERSION line — cannot determine the release baseline");
+  if (!foundBump) {
+    // The version has never changed in this history. Falling back to the
+    // oldest commit would flag every css/js change ever committed and refuse
+    // a perfectly clean tree forever, so treat the current branch tip as the
+    // shipped baseline: only uncommitted, staged or untracked changes then
+    // need a bump. Mixed histories (the normal case) still resolve to the
+    // newest version-changing commit above.
+    const head = gitOutput(['rev-parse', 'HEAD']).trim();
+    if (head) {
+      const shown = gitOutput(['show', `${head}:sw.js`], { allowFail: true });
+      const v = shown ? swVersionIn(shown) : null;
+      if (v !== null) return { commit: head, version: v };
+    }
+  }
   return { commit: baseline, version: swVersionIn(gitOutput(['show', `${baseline}:sw.js`])) };
 }
 
 function changedSinceBaseline(baselineCommit, cachedPaths) {
   const out = new Set();
   const add = (text) => { for (const p of text.split('\0')) if (p) out.add(p); };
-  // tracked files: baseline -> working tree (covers staged and unstaged edits)
-  add(gitOutput(['diff', '--name-only', '-z', baselineCommit]));
-  // untracked files that would ship (respects .gitignore)
+  // Tracked files: baseline -> working tree (all commits since the baseline
+  // plus unstaged edits). --no-renames lists BOTH sides of a rename, so
+  // moving a cached file away from its precached path is still detected;
+  // with rename detection `--name-only` would print only the new path.
+  add(gitOutput(['diff', '--name-only', '-z', '--no-renames', baselineCommit]));
+  // Index (staged) state: `git diff <commit>` reads the worktree, so a change
+  // that was staged and then reverted in the worktree would otherwise be
+  // invisible — yet a commit would still ship it. The index is part of the
+  // release surface.
+  add(gitOutput(['diff', '--cached', '--name-only', '-z', '--no-renames', baselineCommit]));
+  // Untracked files that would ship (respects .gitignore)
   add(gitOutput(['ls-files', '--others', '--exclude-standard', '-z']));
   return [...out].filter((p) => isCacheRelevant(p, cachedPaths));
 }
