@@ -1,34 +1,63 @@
 name: CI — production readiness checks
 
+# Production checks on every push and pull request, plus a monthly
+# staleness watch (sitemap lastmod, security.txt expiry) and a monthly
+# network-dependent provider check that must not gate ordinary pushes.
 on:
   push:
-    branches: [main]
   pull_request:
     branches: [main]
-  # Monthly staleness watch: sitemap lastmod (120d) and security.txt expiry
-  # would otherwise rot silently between pushes.
   schedule:
     - cron: '0 3 1 * *'
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # E2E alone takes ~3 local minutes; leave headroom so a hung Chrome
+    # fails the job instead of burning the runner for the default 6 hours.
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      # Third-party actions pinned to full commit SHAs (verified against the
+      # upstream tags) so a moved tag cannot inject code into the pipeline.
+      # Bump by re-resolving the tag -> commit and updating both lines.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          # E2E drives Chrome over CDP with the global WebSocket client (Node >= 22).
-          node-version: "22"
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+          # Exact patch pin: the e2e suite uses the global WebSocket client
+          # (Node >= 22) and must not float semver-minor behavior silently.
+          node-version: "22.11.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.7"
+
+      # No dependency cache: the production tree has zero dependencies and
+      # the test harness runs on Node/Python builtins only. The single
+      # network fetch CI normally performs (axe-core below) is pre-seeded,
+      # integrity-checked and retried instead, which also keeps the E2E
+      # audit deterministic even if the CDN is flaky.
+      - name: Pre-seed axe-core for the E2E audit (integrity-pinned)
+        shell: bash
+        run: |
+          url='https://cdn.jsdelivr.net/npm/axe-core@4.10.2/axe.min.js'
+          want='sha384-3NYxCdpLKVHfNs2FHPtg3qqaYuhq85m4mMnlHBlN0JzSpKYKct2PMGYfsKGaKIj4'
+          file="$(mktemp -d)/axe.min.js"
+          got=''
+          for attempt in 1 2 3; do
+            if curl -fsSL --retry 2 --connect-timeout 15 -o "$file" "$url"; then
+              got="sha384-$(openssl dgst -sha384 -binary "$file" | openssl base64 -A)"
+              [ "$got" = "$want" ] && break
+            fi
+            echo "attempt $attempt: hash or download mismatch (got ${got:-none})"; sleep 5
+          done
+          [ "$got" = "$want" ] || { echo "axe-core integrity check failed"; exit 1; }
+          echo "AXE_PATH=$file" >> "$GITHUB_ENV"
 
       - name: JS syntax check (node --check)
         shell: bash
@@ -75,3 +104,22 @@ jobs:
 
       - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)
         run: python3 scripts/validate.py
+
+  # The provider check needs real internet (live DoH endpoints) and must not
+  # gate ordinary pushes, so it runs on the monthly schedule only. It still
+  # FAILS the job when a provider answers with a wrong shape (exit 1) — that
+  # is a real regression in what the IP/DNS tool can parse — but an
+  # unreachable network counts as inconclusive (exit 2), not a failure.
+  network-dependent-checks:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.11.0"
+      - name: Live DNS-over-HTTPS provider check (shape regression = fail)
+        run: node scripts/check-providers.mjs

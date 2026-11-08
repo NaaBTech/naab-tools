@@ -357,6 +357,16 @@ try {
   }
 
   async function a11y(name) {
+    // Live-region contract, checked in the real browser on every audited page
+    // (validate.py checks presence in the files; this keeps the ATTRIBUTES
+    // honest: tool completion must reach screen readers through #srStatus,
+    // and visual toasts through #toast, with the polite/status roles intact).
+    const live = await ev(`(() => {
+      const t = document.getElementById('toast');
+      const s = document.getElementById('srStatus');
+      return !!t && !!s && t.getAttribute('role') === 'status' && t.getAttribute('aria-live') === 'polite' && s.getAttribute('role') === 'status' && s.getAttribute('aria-live') === 'polite';
+    })()`).catch((e) => String((e && e.message) || e));
+    ok(`${name} live-region plumbing`, live === true, String(live));
     if (!axeSrc) return;
     const label = `${name} a11y (WCAG A/AA)`;
     try {
@@ -421,6 +431,20 @@ try {
       ok(label, vs.length === 0, vs
         .map((v) => `${v.id}${v.impact ? '[' + v.impact + ']' : ''}x${v.nodes} ${v.target}${v.detail ? ' — ' + v.detail : ''}`)
         .slice(0, 4).join(' | '));
+      // Non-blocking WCAG AAA color report (color-contrast-enhanced, 7:1):
+      // strictly ADVISORY — printed for humans, never counted as a pass/fail
+      // assertion, so it can never weaken the AA gate above. It documents
+      // where the AA-compliant design could still be tuned up.
+      try {
+        const aaa = await ev(`(async () => {
+          const r = await window.axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast-enhanced'] }, resultTypes: ['violations'] });
+          return r.violations.map((v) => ({ nodes: v.nodes.length, target: (v.nodes[0].target && v.nodes[0].target.join(' ')) || '' }));
+        })()`);
+        const n = (aaa || []).reduce((s, x) => s + (Number(x.nodes) || 0), 0);
+        console.log(n
+          ? `a11y: ${name} AAA color-contrast-enhanced (advisory, not a gate): ${n} node(s) under 7:1 — ${(aaa || []).map((x) => `${x.nodes}x ${String(x.target || '?').slice(0, 60)}`).join(' | ')}`
+          : `a11y: ${name} AAA color-contrast-enhanced (advisory): clean`);
+      } catch { /* advisory source unavailable — the mandatory AA result is already recorded */ }
     } catch (e) {
       ok(label, false, String((e && e.message) || e));
     }
@@ -437,6 +461,59 @@ try {
   // blend text against the page (WCAG 1.4.3 has no animation exemption for
   // readable text), so .reveal slides instead of fading.
   ok('reveal animates transform only (no opacity fade)', !/opacity/.test(await ev(`(getComputedStyle(document.querySelector('.reveal') || document.body).transitionProperty)`)), String(await ev(`(getComputedStyle(document.querySelector('.reveal') || document.body).transitionProperty)`)));
+
+  // --- scroll-through: audit home AFTER dynamic content is fully revealed ---
+  // A top-of-page audit succeeds on the initial render; sections that land
+  // later through the IntersectionObserver must also be audited at their
+  // RESTING state. Drive REAL wheel events down the page (CDP mouseWheel, not
+  // synthetic scrollTo-only class manipulation), wait for every .reveal to
+  // settle, then re-audit the same document in that state.
+  {
+    await ev('window.scrollTo(0, 0)');
+    const total = Number(await ev(`document.querySelectorAll('.reveal').length`) || 0);
+    let shown = 0;
+    for (let w = 0; w < 60 && shown < total; w++) {
+      await session.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 480, y: 420, deltaX: 0, deltaY: 600 });
+      await new Promise((r) => setTimeout(r, 130));
+      shown = Number(await ev(`document.querySelectorAll('.reveal.visible').length`) || 0);
+    }
+    ok('scroll-through reveals every section (real wheel events)', total > 0 && shown === total, `${shown}/${total}`);
+    // After the observer + transition, the last revealed section must rest at
+    // full opacity with no slide offset — the state real users read.
+    await new Promise((r) => setTimeout(r, 700));
+    const resting = await ev(`(() => {
+      const els = [...document.querySelectorAll('.reveal.visible')];
+      const last = els[els.length - 1];
+      if (!last) return 'none revealed';
+      const s = getComputedStyle(last);
+      const settled = Number(s.opacity) === 1 && (s.transform === 'none' || s.transform === 'matrix(1, 0, 0, 1, 0, 0)');
+      return settled ? true : \`opacity=\${s.opacity} transform=\${s.transform}\`;
+    })()`);
+    ok('revealed sections reach their resting render state', resting === true, String(resting));
+    await a11y('home after scroll-through');
+    await ev('window.scrollTo(0, 0)');
+    await new Promise((r) => setTimeout(r, 400));
+    drainErrors('scroll-through');
+  }
+
+  // --- keyboard focus must paint a visible indicator ---
+  // Real Tab (CDP key events) means :focus-visible actually matches; a mouse
+  // click focus normally must NOT glow, which is why Tab is used here.
+  await key('Tab');
+  ok('first Tab focuses the skip link', await ev(`!!document.activeElement && document.activeElement.classList.contains('skip-link')`));
+  const ring = await ev(`(() => {
+    const el = document.activeElement; if (!el) return 'nothing focused';
+    const s = getComputedStyle(el);
+    const alphaOf = (col) => { const m = /rgba?\\(([^)]+)\\)/.exec(col); if (!m) return 1; const a = m[1].split(',').map((x) => parseFloat(x.trim())); return a.length === 4 ? a[3] : 1; };
+    // This site paints keyboard focus with EITHER an outline ring OR the
+    // :focus-visible glow ring (outline:none + box-shadow) — both are valid
+    // visible indicators; only "neither" is a failure.
+    if (s.outlineStyle !== 'none' && Number(s.outlineWidth) > 0 && alphaOf(s.outlineColor) > 0) return null;
+    if (s.boxShadow && s.boxShadow !== 'none') return null;
+    return 'no visible focus indicator (outline absent, box-shadow absent)';
+  })()`);
+  ok('keyboard focus paints a visible indicator', ring === null, String(ring));
+  drainErrors('focus indicators');
 
   // --- encoder: b64 constant (native select is .csel-enhanced/hidden — set programmatically) ---
   await load('/encoder/', 'encoder');
@@ -655,6 +732,10 @@ try {
   })()`);
   await waitFor(`window.__naabCopied !== null`, 'diff copy');
   ok('diff copy keeps trailing whitespace', await ev(`window.__naabCopied`) === 'same  \n- old   \n+ new   ');
+  // utils.copyText -> toast() mirrors the message into the aria-live mirror
+  // region, so tool completion reaches screen-reader users even though the
+  // visual toast pill is hidden from the a11y tree while hidden.
+  ok('diff copy announcement reaches #srStatus', (await ev(`(document.getElementById('srStatus')?.textContent || '').length > 0`)));
   drainErrors('diff copy');
 
   // --- codeshot: canvas renders ---

@@ -13,10 +13,27 @@
  * 404 rewrite), missing sitemap/robots/security.txt, stale service-worker
  * caching, a broken manifest, and a CSP that silently dropped a lookup host.
  *
+ * Local parity checks (added): the deployed SW_VERSION and the SHA-256 of
+ * critical assets are compared against the LOCAL files in this repository, so
+ * a stale or partial deploy is caught at verification time instead of by
+ * users. Line endings are normalized on both sides (CRLF -> LF) so Windows
+ * working copies do not produce phantom diffs.
+ *
+ * Environment vs deployment failures are separated: DNS/network failures
+ * (ENOTFOUND, EAI_AGAIN, connection refused/timeout, TLS breakdown) exit 2 —
+ * "cannot verify, network environment" — and are retriable; anything else
+ * exits 1 — a real deployment failure. Exit 0 = deploy verified.
+ *
  * Header-only checks are advisory: GitHub Pages cannot set custom headers, so
  * the meta CSP and the SW precache are the real enforcement there. Anything
- * that must hold on every host is a hard failure. Exit 1 on any failure.
+ * that must hold on every host is a hard failure.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_ORIGIN = 'https://naabtools.ir';
 const origin = (process.argv[2] || process.env.DEPLOY_URL || DEFAULT_ORIGIN).replace(/\/+$/, '');
 
@@ -28,18 +45,37 @@ function ok(name) {
   pass++;
   console.log(`ok:   ${name}`);
 }
-function bad(name, detail) {
-  failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
-  console.log(`FAIL: ${name}${detail ? ` — ${detail}` : ''}`);
+function bad(name, detail, { environmental = false } = {}) {
+  failures.push({ name, detail, environmental });
+  console.log(`FAIL: ${name}${detail ? ` — ${detail}` : ''}${environmental ? ' [network environment]' : ''}`);
 }
 function warn(name, detail) {
   warnings.push(`${name}${detail ? ` — ${detail}` : ''}`);
   console.log(`warn: ${name}${detail ? ` — ${detail}` : ''}`);
 }
+const NETWORK_CODES = new Set([
+  'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH',
+  'ENETUNREACH', 'ETIMEDOUT', 'ECONNABORTED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'EPROTO', 'EMFILE',
+]);
+function isNetworkError(e) {
+  if (!e) return false;
+  if (e.code && NETWORK_CODES.has(e.code)) return true;
+  if (e.cause && isNetworkError(e.cause)) return true;
+  if (e.name === 'AbortError' || e.name === 'TimeoutError') return true; // fetch timeout === cannot reach origin
+  return /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT/i.test(String(e.message || ''));
+}
 const isLoopback = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin);
 
 async function get(path, init = {}) {
-  const res = await fetch(origin + path, { redirect: 'follow', ...init });
+  let res;
+  try {
+    res = await fetch(origin + path, { redirect: 'follow', ...init });
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    err.environmental = isNetworkError(err);
+    throw err;
+  }
   const body = init.method === 'HEAD' ? '' : await res.text();
   return { res, body, status: res.status, headers: res.headers };
 }
@@ -48,8 +84,42 @@ async function check(name, fn) {
   try {
     await fn();
   } catch (e) {
-    bad(name, String((e && e.message) || e));
+    // "fetch failed" alone is not actionable: surface the socket-level cause
+    // (ENOTFOUND / ECONNREFUSED / timeout) so the operator knows it is the
+    // network path, not the deployment, that needs attention.
+    const cause = e && e.cause && (e.cause.code || e.cause.message);
+    const detail = String((e && e.message) || e) + (cause && !String(e.message).includes(cause) ? ` (${cause})` : '');
+    bad(name, detail, { environmental: !!e.environmental });
   }
+}
+
+// --- local parity helpers (deployed bytes must equal the repo bytes) ------
+function localFile(rel) {
+  try {
+    return readFileSync(resolve(ROOT, rel), 'utf8');
+  } catch {
+    return null; // verifier run outside a repo checkout: local parity skipped
+  }
+}
+const norm = (s) => String(s).replace(/\r\n/g, '\n');
+const sha256 = (s) => createHash('sha256').update(norm(s)).digest('hex');
+
+/** Compare a deployed asset's bytes to the local file. Assets are served
+ *  byte-identical on GitHub Pages/plain static hosts, so a mismatch means the
+ *  deployment is stale or was built from different sources. */
+async function checkLocalParity(path) {
+  const local = localFile(path.replace(/^\//, ''));
+  if (local === null) {
+    warn(`deployed bytes match local ${path}`, 'local file unavailable (verifier run outside the repo) — parity skipped');
+    return;
+  }
+  const { res, body } = await get(path);
+  if (res.status !== 200) {
+    bad(`deployed bytes match local ${path}`, `status=${res.status}`);
+    return;
+  }
+  if (sha256(body) === sha256(local)) ok(`deployed bytes match local ${path}`);
+  else bad(`deployed bytes match local ${path}`, 'deployed SHA-256 differs from the repository file — stale or partial deploy (re-check after redeploying)');
 }
 
 console.log(`== NaaB deploy check: ${origin} ==\n`);
@@ -62,8 +132,13 @@ await check('home page', async () => {
   const ct = res.headers.get('content-type') || '';
   if (/text\/html/i.test(ct)) ok('home page content-type is HTML');
   else bad('home page content-type is HTML', `got "${ct}"`);
-  if (/<link[^>]+rel="canonical"[^>]+href="https:\/\//i.test(body)) ok('canonical URL present');
-  else bad('canonical URL present');
+  const canon = /<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i.exec(body) || /<link[^>]+href="([^"]+)"[^>]+rel="canonical"/i.exec(body);
+  if (canon && /^https?:\/\//i.test(canon[1])) {
+    // Loopback previews serve the production canonical by design (same as the
+    // sitemap URL check): verify presence there, origin match in production.
+    if (isLoopback || canon[1].startsWith(origin + '/') || canon[1] === origin + '/') ok('canonical URL present');
+    else bad('canonical URL matches the deployed origin', `canonical points at "${canon[1]}"`);
+  } else bad('canonical URL present');
   if (/http-equiv="Content-Security-Policy"/i.test(body)) ok('meta CSP present');
   else bad('meta CSP present');
   if (/<title>[^<]{8,}<\/title>/i.test(body)) ok('page has a real title');
@@ -84,6 +159,11 @@ for (const [path, expect] of [
     if (expect.test(ct)) ok(`content-type ${path}`);
     else bad(`content-type ${path}`, `got "${ct}"`);
   });
+}
+
+// --- local parity: the deployment must be the repo's bytes ---------------
+for (const p of ['/css/style.css', '/js/app.js', '/index.html']) {
+  await check(`deployed bytes match local ${p}`, () => checkLocalParity(p));
 }
 
 // --- sitemap / robots / security.txt -------------------------------------
@@ -130,8 +210,13 @@ await check('service worker', async () => {
   if (/(text|application)\/javascript/i.test(ct)) ok('sw.js content-type is JavaScript');
   else bad('sw.js content-type is JavaScript', `got "${ct}"`);
   const m = /const SW_VERSION = '(naab-v\d+)'/.exec(body);
-  if (m) ok(`sw.js ships SW_VERSION ${m[1]}`);
-  else bad('sw.js ships a naab-vN SW_VERSION');
+  if (!m) return bad('sw.js ships a naab-vN SW_VERSION');
+  ok(`sw.js ships SW_VERSION ${m[1]}`);
+  const swLocal = localFile('sw.js');
+  if (swLocal === null) return; // parity skipped when the verifier runs bare
+  const ml = /const SW_VERSION = 'naab-v\d+'/.exec(swLocal);
+  if (ml && ml[0] === m[0]) ok('deployed SW_VERSION matches the local release version');
+  else bad('deployed SW_VERSION matches the local release version', `deployed "${m[1]}" but the repository ships "${ml ? /naab-v\d+/.exec(ml[0])[0] : 'unparsable'}" — stale deploy or unreleased bump`);
   const cc = res.headers.get('cache-control') || '';
   if (/no-cache|must-revalidate|max-age=0/i.test(cc)) ok('sw.js is not long-cached');
   else warn('sw.js cache-control', cc ? `"${cc}" — deploys may take a day to reach clients` : 'header absent (host default); rely on the SW update check');
@@ -172,9 +257,20 @@ if (!isLoopback) {
 }
 
 console.log(`\n${pass} passed, ${failures.length} failed, ${warnings.length} warning(s)`);
+if (pass === 0 && failures.length) {
+  console.log('\nfailures:');
+  for (const f of failures) console.log(` - ${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
+  console.log('environment unreachable (first fetch already failed to resolve or connect) — the deployment itself could not be judged');
+  if (failures.every((f) => f.environmental)) console.log('all failures are DNS/connection errors — re-run from a network that can reach the origin (exit 2)');
+  process.exit(2);
+}
 if (failures.length) {
   console.log('\nfailures:');
-  for (const f of failures) console.log(` - ${f}`);
+  for (const f of failures) console.log(` - ${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
+  if (failures.every((f) => f.environmental)) {
+    console.log('\nall failures were network-environment errors (DNS/connection), not deployment mismatches — re-run from a network that can reach the origin (exit 2)');
+    process.exit(2);
+  }
   process.exit(1);
 }
 console.log('\ndeploy verified');

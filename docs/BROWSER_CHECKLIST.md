@@ -8,6 +8,36 @@ for those two engines. Run it before a release that touches `css/` or `js/core/`
 Order matters: Chrome first (cheap sanity that the build is not broken), then
 Firefox, then Safari (desktop) and, if the PWA surface changed, iOS Safari.
 
+## What CI verifies vs what this list covers
+
+CI drives Chrome over CDP on every push/PR. The following is **verified
+automatically**, not assumed: page loads and console cleanliness on home, all
+15 tools and the 4 legal pages; axe-core WCAG 2.0/2.1/2.2 A+AA on 62 audits
+per run (both themes pinned explicitly, plus reduced motion); keyboard focus
+visibility and skip-link order; combobox/`aria-activedescendant`/drawer focus
+trap; toast announcements reaching the `#srStatus` live-region mirror; service
+worker registration and offline shell; copy fallbacks under `http://127.0.0.1`.
+
+For **Firefox and Safari the items below are assumptions with documented
+fallbacks**, not verified behaviour. Engine-specific assumptions worth
+double-checking by hand:
+
+| Assumption | Fallback if missing | Verify |
+|---|---|---|
+| `dvh` units | `100vh` fallback in the same declaration | Hero/sidebar height on mobile |
+| `:has()` | layout drops to sequential flow | FAQ card position at ≥1024px |
+| `interpolate-size` | FAQ toggles instantly | FAQ animation |
+| View Transitions | scoped CSS theme transition | Theme toggle |
+| `inert` | `aria-hidden` + manual tab-order removal | Drawer background |
+| Clipboard API | feature-detected message ("Copy failed") | Copy button on plain http |
+| `crypto.subtle` | guarded, tool shows an error instead of crashing | Hash/AES tools |
+| Web Worker | main-thread fallback | 1 MB hash input responsiveness |
+| `:focus-visible` | native outline shows (selector never removed) | Tab through a page |
+| Service worker | app works online-only | Offline reload |
+
+axe runs in Chrome only; Firefox/Safari accessibility is covered by the manual
+keyboard + screen-reader pass in `docs/A11Y.md`.
+
 ## How to run
 
 ```bash

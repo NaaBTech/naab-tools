@@ -2,9 +2,10 @@
 /**
  * NaaB Tools — one-command release runner.
  * Refreshes sitemap.xml <lastmod> (skip: --no-bump), prints/bumps SW_VERSION
- * (--bump-sw), warns on a soon-expiring security.txt, then runs all five CI
- * gates (syntax, behavioral, init smoke, static validation, E2E smoke) and
- * stops at the first failure. Zero dependencies.
+ * (--bump-sw), refuses to proceed when shell resources changed without the
+ * required service-worker cache bump, warns on a soon-expiring security.txt,
+ * then runs all five CI gates (syntax, behavioral, init smoke, static
+ * validation, E2E smoke) and stops at the first failure. Zero dependencies.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -62,6 +63,121 @@ function runNode(script, extra = []) {
   if (r.status !== 0) throw new Error(`${script} exited ${r.status ?? 'crash'}`);
 }
 
+// --- service-worker cache-version gate -----------------------------------
+// sw.js pre-caches whole-app-shell URLs and clients keep the LAST installed
+// version until the version string changes, so any release that ships a
+// modified shell resource (css/*, js/*, a precached HTML/asset path) with an
+// unchanged SW_VERSION strands real users on the old app shell — often while
+// the HTML loads fresh. The gate therefore compares the *release surface*
+// (derived from APP_SHELL itself, so the sw.js precache list stays the single
+// source of truth) against the git commit that last changed the version.
+//
+// Baseline rule: walk sw.js history newest-first; the newest commit whose
+// SW_VERSION differs from its older sibling is the "last shipped version"
+// commit. Everything changed from that commit up to the current working tree
+// (staged + unstaged + untracked precache-relevant files) needs a version
+// that differs from that commit's version. A bump that exists only in the
+// working tree counts (it changes the version clients will receive).
+//
+// Extra relevance rule: any changed or untracked file under css/ or js/ is
+// precache-relevant even if not literally listed in APP_SHELL — that keeps a
+// NEW tool/js file (whose name cannot be known to the old APP_SHELL) from
+// being silently ignored while stale.
+
+function gitOutput(gitArgs, { allowFail = false } = {}) {
+  const r = spawnSync('git', ['-C', ROOT, ...gitArgs], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  if (r.status !== 0 && !allowFail) {
+    throw new Error(`git ${gitArgs.join(' ')} failed: ${String(r.stderr || r.stdout || '').trim().slice(0, 200) || `exit ${r.status}`}`);
+  }
+  return r.stdout || '';
+}
+
+function swVersionIn(text) {
+  const m = /^const SW_VERSION = 'naab-v(\d+)'/m.exec(text || '');
+  return m ? Number(m[1]) : null;
+}
+
+function precacheSurface() {
+  const txt = readFileSync(join(ROOT, 'sw.js'), 'utf8');
+  const block = /const APP_SHELL = \[([\s\S]*?)\];/.exec(txt);
+  if (!block) throw new Error('APP_SHELL list not found in sw.js');
+  const entries = [...block[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  if (!entries.length) throw new Error('APP_SHELL list is empty in sw.js');
+  const paths = new Set();
+  for (let e of entries) {
+    let p = e.startsWith('./') ? e.slice(2) : e;
+    if (p === '') p = 'index.html';
+    else if (p.endsWith('/')) p += 'index.html';
+    paths.add(p);
+  }
+  return paths;
+}
+
+function isCacheRelevant(path, cachedPaths) {
+  if (path === 'sw.js') return true; // version bump itself, or any sw.js edit
+  if (path.startsWith('css/') || path.startsWith('js/')) return true;
+  if (cachedPaths.has(path)) return true;
+  return false;
+}
+
+function lastShippedVersionCommit() {
+  const commits = gitOutput(['log', '--format=%H', '-n', '500', '--', 'sw.js']).split('\n').filter(Boolean);
+  if (!commits.length) throw new Error('sw.js has no git history — cannot determine the release baseline');
+  let baseline = null;
+  let prevVal = null;
+  for (const c of commits) {
+    const shown = gitOutput(['show', `${c}:sw.js`], { allowFail: true });
+    const v = shown ? swVersionIn(shown) : null;
+    if (v === null) continue; // commit predates sw.js, or SW_VERSION line absent
+    if (prevVal === null) {
+      prevVal = v;
+      baseline = c;
+      continue;
+    }
+    if (v !== prevVal) break; // `baseline` now points at the newest bump commit
+    baseline = c;
+    prevVal = v;
+  }
+  if (!baseline) throw new Error("sw.js history contains no SW_VERSION line — cannot determine the release baseline");
+  return { commit: baseline, version: swVersionIn(gitOutput(['show', `${baseline}:sw.js`])) };
+}
+
+function changedSinceBaseline(baselineCommit, cachedPaths) {
+  const out = new Set();
+  const add = (text) => { for (const p of text.split('\0')) if (p) out.add(p); };
+  // tracked files: baseline -> working tree (covers staged and unstaged edits)
+  add(gitOutput(['diff', '--name-only', '-z', baselineCommit]));
+  // untracked files that would ship (respects .gitignore)
+  add(gitOutput(['ls-files', '--others', '--exclude-standard', '-z']));
+  return [...out].filter((p) => isCacheRelevant(p, cachedPaths));
+}
+
+async function cacheVersionGate() {
+  const swPath = join(ROOT, 'sw.js');
+  const txt = readFileSync(swPath, 'utf8');
+  const current = swVersionIn(txt);
+  if (current === null) throw new Error("could not read `const SW_VERSION = 'naab-vN'` from sw.js");
+
+  const cachedPaths = precacheSurface();
+  const { commit: baselineCommit, version: baselineVersion } = lastShippedVersionCommit();
+  const changed = changedSinceBaseline(baselineCommit, cachedPaths);
+  const bumped = current !== baselineVersion;
+
+  if (changed.length && !bumped) {
+    const shown = changed.slice(0, 8).join(', ') + (changed.length > 8 ? ` (+${changed.length - 8} more)` : '');
+    throw new Error(
+      `shell resources changed since the last SW cache version (naab-v${baselineVersion}) but SW_VERSION is still naab-v${current}: ${shown}\n` +
+      `         Clients already running naab-v${baselineVersion} would keep serving the OLD cached shell while new HTML loads — a half-old app.\n` +
+      `         Fix: re-run this command with --bump-sw (or revert the resource changes). The bump only rewrites the version line in sw.js.`,
+    );
+  }
+  if (changed.length) {
+    console.log(`   ${changed.length} cache-relevant change(s) since naab-v${baselineVersion}; SW_VERSION is naab-v${current} — covered`);
+  } else {
+    console.log(`   no cache-relevant changes since naab-v${baselineVersion} — naab-v${current} stays valid`);
+  }
+}
+
 console.log('== NaaB release ==\n');
 
 if (!has('--no-bump')) {
@@ -71,15 +187,19 @@ if (!has('--no-bump')) {
 await step('SW_VERSION', () => {
   const swPath = join(ROOT, 'sw.js');
   const txt = readFileSync(swPath, 'utf8');
-  const m = /const SW_VERSION = '(naab-v(\d+))'/.exec(txt);
-  if (!m) throw new Error('SW_VERSION not found in sw.js');
+  const m = /const SW_VERSION = 'naab-v(\d+)'/.exec(txt);
+  if (!m) throw new Error("could not read `const SW_VERSION = 'naab-vN'` from sw.js");
   if (has('--bump-sw')) {
-    writeFileSync(swPath, txt.replace(/const SW_VERSION = 'naab-v\d+'/, `const SW_VERSION = 'naab-v${Number(m[2]) + 1}'`), 'utf8');
-    console.log(`   SW_VERSION bumped to naab-v${Number(m[2]) + 1}`);
+    // Write ONLY the version literal: no reformat, no rewrite of anything
+    // else in sw.js, and no staging/committing on the caller's behalf.
+    writeFileSync(swPath, txt.replace(/const SW_VERSION = 'naab-v\d+'/, `const SW_VERSION = 'naab-v${Number(m[1]) + 1}'`), 'utf8');
+    console.log(`   SW_VERSION bumped to naab-v${Number(m[1]) + 1}`);
   } else {
-    console.log(`   SW_VERSION is naab-v${m[2]} (pass --bump-sw if shell HTML/CSS/JS changed)`);
+    console.log(`   SW_VERSION is naab-v${m[1]}`);
   }
 });
+
+await step('cache version drift', () => cacheVersionGate());
 
 await step('security.txt expiry', () => {
   const txt = readFileSync(join(ROOT, '.well-known', 'security.txt'), 'utf8');
