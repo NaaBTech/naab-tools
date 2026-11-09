@@ -14,9 +14,16 @@ CI drives Chrome over CDP on every push/PR. The following is **verified
 automatically**, not assumed: page loads and console cleanliness on home, all
 15 tools and the 4 legal pages; axe-core WCAG 2.0/2.1/2.2 A+AA on 62 audits
 per run (both themes pinned explicitly, plus reduced motion); keyboard focus
-visibility and skip-link order; combobox/`aria-activedescendant`/drawer focus
-trap; toast announcements reaching the `#srStatus` live-region mirror; service
-worker registration and offline shell; copy fallbacks under `http://127.0.0.1`.
+visibility and skip-link order; custom-select combobox semantics; Ctrl/⌘K
+search; date/time-picker calendar navigation; share-menu roving focus; JSON
+tree keyboard toggling; drawer focus trap; toast announcements reaching the
+`#srStatus` live-region mirror; service worker registration, offline operation
+of every one of the 15 tools, stale-cache purge, and the precache hard budget;
+copy fallbacks under `http://127.0.0.1`.
+
+**Forced colors is verified in Chrome emulation only** (`forced-colors:
+active` over CDP): selected options/days and keyboard focus keep visible
+outlines. A real Windows High Contrast session is still manual (below).
 
 For **Firefox and Safari the items below are assumptions with documented
 fallbacks**, not verified behaviour. Engine-specific assumptions worth
@@ -67,7 +74,39 @@ theme toggle → reload**.
 | Search: `↓`/`↑` move the highlight, `Enter` opens the highlighted tool | `aria-activedescendant` follows the highlight (inspect in devtools) |
 | Any `.csel` dropdown: `Enter`/`Space`/`↓` opens, arrows move, `Home`/`End` jump, typing a letter jumps to that option, `Escape` closes and returns focus | Only one dropdown reports `aria-expanded="true"` at a time |
 | Mobile drawer: `Tab`/`Shift+Tab` wrap inside the drawer, `Escape` closes and returns focus to the hamburger | Focus is never behind the overlay; drawer is announced as a dialog |
+| Date/time picker: `Enter`/`Space` opens, arrows/`Home`/`End` move the day, `Enter`/`Space` selects, `Escape` closes | Focus returns to the picker trigger; selected day is visibly marked |
+| Share button: `Enter` opens the fallback menu (when no native share sheet), `↑`/`↓` move, `Escape` closes | Focus returns to the share button; menu is announced as a menu |
+| JSON tree: focus a container row, `Enter`/`Space` collapses/expands it | `aria-expanded` follows the state; leaf values are not tab stops |
 | Theme toggle survives a reload | `localStorage` value wins over the system preference |
+
+## Forced colors / Windows High Contrast
+
+Chrome CDP emulation is automated; run this section in a **real Windows High
+Contrast theme** before shipping forced-colors CSS changes. Emulation does not
+cover OS colour mapping or `forced-color-adjust` quirks.
+
+| Check | Expected |
+|---|---|
+| Text, headings, labels under any High Contrast theme | Readable against Canvas; no invisible text |
+| Focus a button, link, select trigger, sidebar item with `Tab` | A 2px Highlight outline is visible (box-shadow rings are expected to disappear) |
+| Open a custom select and arrow through options | Focused and selected options keep a visible outline; the checkmark is not the only cue |
+| Pick a date, close and reopen the picker | The selected day keeps a visible outline; today still has a border; other-month days are GrayText |
+| Switch and checkbox | Track, thumb and checked state remain distinguishable |
+| SVG icons (carets, hamburger, copy/share) | Remain visible via CanvasText/currentColor |
+| Disabled control | Reads as disabled (GrayText/disabled styling), not as normal |
+| Menus/panels/badges | Borders remain visible against Canvas |
+| Keyboard-only pass | Every interaction above still works with the OS theme active |
+
+## Live deployment verification
+
+`.github/workflows/deploy-verify.yml` runs `scripts/verify-deploy.mjs` manually
+(workflow dispatch, `origin` input) or on a successful `deployment_status` for
+a production/GitHub Pages environment. It checks deployed bytes against the
+repository, content types, SW version, canonical origin, sitemap/robots/
+security.txt, headers and 404 behaviour. Exit 2 (DNS/connection/TLS) is shown
+as a warning, not a deployment defect; exit 1 is a real mismatch. It needs no
+secrets. Repository/environment variable `DEPLOY_ORIGIN` overrides the default
+origin.
 
 ## Tool behaviour that touches browser APIs
 
@@ -86,6 +125,7 @@ theme toggle → reload**.
 |---|---|
 | Chrome/Edge: install button appears | Before `beforeinstallprompt` fires it stays hidden — that is correct |
 | Firefox: reload with devtools → Application → Service Workers → "Offline" | Page still renders from the precached shell |
+| All 15 tool routes while offline | Each page opens (precached), not the fallback shell; every local tool executes one real operation offline (see the offline E2E block) |
 | Safari: reload offline | Shell renders (Safari 11.1+); the install button never appears on iOS — expected |
 | Deploy a new `SW_VERSION` | After one reload the old `naab-*` cache is gone (Application → Cache Storage) |
 

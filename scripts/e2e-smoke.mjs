@@ -311,9 +311,16 @@ try {
   const VK = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, ' ': 32 };
   async function key(name, { modifiers = 0 } = {}) {
     const vk = VK[name] ?? (name.length === 1 ? name.toUpperCase().charCodeAt(0) : 0);
-    const code = name.length === 1 ? (/[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : name) : name;
+    const code = name === ' ' ? 'Space' : name.length === 1 ? (/[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : name) : name;
     const base = { modifiers, key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
-    await session.send('Input.dispatchKeyEvent', { ...base, type: 'rawKeyDown' });
+    // Character keys and activation keys (Enter/Space) need keyDown + text so
+    // the browser performs its native default action (button click, option
+    // commit). rawKeyDown is for arrows/Tab/Escape, which only need keydown.
+    const activation = name === 'Enter' || name === ' ';
+    const text = name === 'Enter' ? '\r' : name === ' ' ? ' ' : undefined;
+    await session.send('Input.dispatchKeyEvent', activation
+      ? { ...base, type: 'keyDown', text, unmodifiedText: text }
+      : { ...base, type: 'rawKeyDown' });
     await session.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
     // Input.dispatchKeyEvent resolves once the event is queued for the
     // renderer, not after its handlers ran. Focus moves and default-action
@@ -681,6 +688,22 @@ try {
     const kids = root && root.parentElement && root.parentElement.querySelector(':scope > .json-children');
     return !!kids && kids.style.display !== 'none' && root.getAttribute('aria-expanded') === 'true' && !!b && b.classList.contains('json-hl');
   })()`));
+  // Keyboard tree operation: switch to the visible Tree view (a hidden row
+  // cannot receive focus), then focus a container and toggle with real keys.
+  await ev(`document.querySelector('[data-jview="tree"]').click()`);
+  await waitFor(`getComputedStyle(document.getElementById('jsonTree')).display !== 'none'`, 'json tree view');
+  await ev(`document.querySelector('#jsonTree .json-row[data-path="$root.b"]').focus()`);
+  await key('Enter');
+  ok('Enter collapses a focused JSON container', await ev(`(() => {
+    const b = document.querySelector('#jsonTree .json-row[data-path="$root.b"]');
+    const kids = b && b.parentElement && b.parentElement.querySelector(':scope > .json-children');
+    return b.getAttribute('aria-expanded') === 'false' && !!kids && kids.style.display === 'none';
+  })()`));
+  await key(' ');
+  ok('Space expands it again', await ev(`(() => {
+    const b = document.querySelector('#jsonTree .json-row[data-path="$root.b"]');
+    return b.getAttribute('aria-expanded') === 'true';
+  })()`));
 
   // Modern V8 dropped "at position N" from JSON.parse errors; the tool must
   // still report a line/column for the offending character.
@@ -697,6 +720,27 @@ try {
   ok('ts epoch renders', true);
   drainErrors('ts interact');
   await a11y('ts');
+
+  // --- date/time picker: keyboard open, calendar navigation, select, Escape ---
+  await ev(`document.getElementById('tsDtpTrigger').focus()`);
+  await key('Enter');
+  ok('Enter opens the date picker', (await ev(`document.getElementById('tsDtp').classList.contains('open')`)) && (await ev(`document.getElementById('tsDtpTrigger').getAttribute('aria-expanded')`)) === 'true');
+  ok('opening focuses a calendar day', await ev(`document.activeElement.classList.contains('dtp-day')`));
+  const dayBefore = await ev(`document.activeElement.getAttribute('data-d')`);
+  await key('ArrowRight');
+  ok('ArrowRight moves calendar focus', (await ev(`document.activeElement.getAttribute('data-d')`)) !== dayBefore);
+  await key('Home');
+  ok('Home moves to the first day of the month', (await ev(`document.activeElement.getAttribute('data-d')`)) === '1');
+  await key('Escape');
+  ok('Escape closes the date picker', (await ev(`!document.getElementById('tsDtp').classList.contains('open')`)));
+  ok('Escape restores focus to the picker trigger', await ev(`document.activeElement === document.getElementById('tsDtpTrigger')`));
+  await key(' ');
+  ok('Space opens the date picker too', (await ev(`document.getElementById('tsDtp').classList.contains('open')`)));
+  await key('End');
+  await key('Enter');
+  ok('Enter selects the focused day and closes', (await ev(`!document.getElementById('tsDtp').classList.contains('open')`)) && /^\d+$/.test((await text('tsFromdate')).trim()), String(await text('tsFromdate')));
+  ok('picker text reflects the selection', !(await ev(`document.getElementById('tsDtpText').classList.contains('empty')`)));
+  drainErrors('date picker keys');
 
   // --- regex: live match ---
   await load('/regex/', 'regex');
@@ -772,6 +816,12 @@ try {
   await load('/codeshot/', 'csel');
   const SEL_OF = (id) => `[...document.querySelectorAll('.csel')].find((c) => c.querySelector('#${id}'))`;
   ok('native select is replaced by .csel', (await ev(`getComputedStyle(document.getElementById('shotLang')).display`)) === 'none');
+  // Real keyboard activation of the trigger (not a synthetic KeyboardEvent).
+  await ev(`${SEL_OF('shotLang')}.focus()`);
+  await key('Enter');
+  ok('Enter opens a custom select', (await ev(`${SEL_OF('shotLang')}.getAttribute('aria-expanded')`)) === 'true');
+  await key('Escape');
+  ok('Escape closes it and restores focus', (await ev(`${SEL_OF('shotLang')}.getAttribute('aria-expanded')`)) === 'false' && await ev(`document.activeElement === ${SEL_OF('shotLang')}`));
   await ev(`${SEL_OF('shotLang')}.querySelector('.csel-trigger').click()`);
   ok('first dropdown expands', (await ev(`${SEL_OF('shotLang')}.getAttribute('aria-expanded')`)) === 'true');
   ok('expanded dropdown marks an option', !!(await ev(`${SEL_OF('shotLang')}.getAttribute('aria-activedescendant')`)));
@@ -822,6 +872,32 @@ try {
   ok('second Escape clears the query', (await ev(`document.getElementById('toolSearch').value`)) === '');
   ok('second Escape leaves the field', await ev(`document.activeElement !== document.getElementById('toolSearch')`));
   drainErrors('search keys');
+
+  // --- share menu: keyboard open, roving focus, Escape restore ---
+  // Force the privacy-safe fallback menu (headless Chrome has no native share
+  // sheet); the keyboard contract is the same one users get on desktop.
+  await load('/hash/', 'share keys');
+  await ev(`(() => { try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch { /* already absent */ } return typeof navigator.share; })()`);
+  await ev(`document.getElementById('shareBtn').focus()`);
+  await key('Enter');
+  await waitFor(`!!document.querySelector('.share-menu')`, 'share menu opens');
+  ok('Enter opens the share menu', (await ev(`document.getElementById('shareBtn').getAttribute('aria-expanded')`)) === 'true');
+  ok('share menu exposes menu semantics', (await ev(`document.querySelector('.share-menu').getAttribute('role')`)) === 'menu');
+  ok('opening focuses the first menu item', await ev(`document.activeElement === document.querySelector('.share-menu .share-item')`));
+  await key('ArrowDown');
+  ok('ArrowDown moves to the next menu item', await ev(`document.activeElement === document.querySelectorAll('.share-menu .share-item')[1]`));
+  await key('Escape');
+  ok('Escape dismisses the share menu', (await ev(`!document.querySelector('.share-menu')`)));
+  ok('Escape returns focus to the share button', await ev(`document.activeElement === document.getElementById('shareBtn')`));
+  ok('share button reports collapsed again', (await ev(`document.getElementById('shareBtn').getAttribute('aria-expanded')`)) === 'false');
+  // A blocked native share sheet must not leave the button dead: fall back to
+  // the same accessible menu instead of treating NotAllowedError as dismissal.
+  await ev(`(() => { try { Object.defineProperty(navigator, 'share', { value: () => Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' })), configurable: true }); } catch { /* already absent */ } return typeof navigator.share; })()`);
+  await ev(`document.getElementById('shareBtn').click()`);
+  await waitFor(`!!document.querySelector('.share-menu')`, 'blocked native share falls back to menu');
+  ok('blocked native share opens the fallback menu', (await ev(`document.getElementById('shareBtn').getAttribute('aria-expanded')`)) === 'true');
+  await key('Escape');
+  drainErrors('share keys');
 
   // --- theme: toggle flips, persists to storage and survives a reload ---
   // The View Transition applies the switch in a next-frame callback, so poll
@@ -949,6 +1025,49 @@ try {
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   }
 
+  // --- forced colors: Windows High Contrast emulation ---
+  // Chrome's CDP media emulation is the automated approximation; real Windows
+  // High Contrast remains a documented manual check (docs/BROWSER_CHECKLIST.md).
+  {
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+    await load('/codeshot/', 'forced colors');
+    ok('forced-colors emulation is active', await ev("window.matchMedia('(forced-colors: active)').matches"));
+    await ev(`[...document.querySelectorAll('.csel')].find((c) => c.querySelector('#shotLang')).focus()`);
+    await key('Enter');
+    ok('custom select still opens with the keyboard', await ev(`[...document.querySelectorAll('.csel')].find((c) => c.querySelector('#shotLang')).getAttribute('aria-expanded') === 'true'`));
+    const fcSel = await ev(`(() => { const o = document.querySelector('.csel-opt.selected'); if (!o) return null; const s = getComputedStyle(o); return { outline: parseFloat(s.outlineWidth) || 0, style: s.outlineStyle, w: o.offsetWidth, h: o.offsetHeight }; })()`);
+    ok('selected custom-select option keeps a visible outline', !!fcSel && fcSel.style !== 'none' && fcSel.outline >= 1 && fcSel.w > 0, JSON.stringify(fcSel));
+    const fcTrigger = await ev(`(() => { const t = [...document.querySelectorAll('.csel')].find((c) => c.querySelector('#shotLang')); const s = getComputedStyle(t); return { active: document.activeElement === t, outline: parseFloat(s.outlineWidth) || 0, style: s.outlineStyle, shadow: s.boxShadow }; })()`);
+    ok('keyboard focus remains visible in forced colors', fcTrigger.active && fcTrigger.style !== 'none' && fcTrigger.outline >= 1, JSON.stringify(fcTrigger));
+    await key('Escape');
+    ok('Escape still closes the select in forced colors', await ev(`[...document.querySelectorAll('.csel')].find((c) => c.querySelector('#shotLang')).getAttribute('aria-expanded') === 'false'`));
+
+    await load('/ts/', 'forced colors date');
+    await ev(`document.getElementById('tsDtpTrigger').focus()`);
+    await key('Enter');
+    await key('End');
+    await key('Enter');
+    await key('Enter');
+    const fcDay = await ev(`(() => { const o = document.querySelector('.dtp-day.selected'); if (!o) return null; const s = getComputedStyle(o); return { outline: parseFloat(s.outlineWidth) || 0, style: s.outlineStyle }; })()`);
+    ok('selected calendar day keeps a visible outline', !!fcDay && fcDay.style !== 'none' && fcDay.outline >= 1, JSON.stringify(fcDay));
+    await key('Escape');
+
+    await load('/json/', 'forced colors tree');
+    await fill('jsonInput', '{"a":{"b":1}}');
+    await click('jsonParse');
+    await waitFor(`document.querySelectorAll('#jsonTree .json-row').length >= 2`, 'forced colors tree rows');
+    await ev(`document.querySelector('[data-jview="tree"]').click()`);
+    await waitFor(`getComputedStyle(document.getElementById('jsonTree')).display !== 'none'`, 'forced colors tree view');
+    await ev(`document.querySelector('#jsonTree .json-row[data-path="$root"]').focus()`);
+    await key('Enter'); // real key press puts the browser in keyboard modality (focus-visible)
+    const fcRow = await ev(`(() => { const r = document.querySelector('#jsonTree .json-row[data-path="$root"]'); const s = getComputedStyle(r); return { outline: parseFloat(s.outlineWidth) || 0, style: s.outlineStyle }; })()`);
+    ok('focused JSON tree row keeps a visible outline', fcRow.style !== 'none' && fcRow.outline >= 1, JSON.stringify(fcRow));
+    drainErrors('forced colors');
+
+    await session.send('Emulation.setEmulatedMedia', { features: [] });
+    ok('forced-colors emulation resets', !(await ev("window.matchMedia('(forced-colors: active)').matches")));
+  }
+
   // --- service worker: offline app shell + version purge ---
   {
     // Capture the current version from the live registration instead of
@@ -965,13 +1084,26 @@ try {
     // Wait for the install pre-cache: one entry per APP_SHELL URL, so a
     // partial precache (the per-URL catch in sw.js keeps going on purpose)
     // shows up here as a too-small cache instead of a broken offline page.
+    // Derive the expected number of distinct cache keys from the served
+    // APP_SHELL: install is complete only when every precached URL landed.
+    // Comments inside the array are ignored (they quote example paths).
+    const expectedShell = Number(await ev(`fetch('/sw.js').then((r) => r.text()).then((txt) => {
+      const block = /const APP_SHELL = \\[([\\s\\S]*?)\\];/.exec(txt);
+      if (!block) return 0;
+      const paths = new Set([...block[1].matchAll(/^\\s*'([^']+)',?\\s*$/gm)].map((m) => {
+        let p = m[1].replace(/^\\.\\//, '');
+        if (!p || p.endsWith('/')) p += 'index.html';
+        return p;
+      }));
+      return paths.size;
+    })`) || 0);
     let shellCount = 0;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60; i++) {
       shellCount = Number(await ev(`caches.keys().then((ks) => { const k = ks.filter((x) => x.startsWith('naab-'))[0]; return k ? caches.open(k).then((c) => c.keys()).then((e) => e.length) : 0; })`) || 0);
-      if (shellCount >= 55) break;
+      if (expectedShell > 0 && shellCount >= expectedShell) break;
       await new Promise((r) => setTimeout(r, 250));
     }
-    ok('service worker pre-caches the app shell', shellCount >= 55, `entries=${shellCount}`);
+    ok('service worker pre-caches every APP_SHELL URL', expectedShell > 0 && shellCount >= expectedShell, `cached=${shellCount} expected=${expectedShell}`);
     const swKeys = await ev(`caches.keys()`);
     const currentCache = (swKeys || []).filter((k) => /^naab-v\d+$/.test(k))[0];
     ok('exactly one versioned shell cache exists', (swKeys || []).filter((k) => /^naab-v\d+$/.test(k)).length === 1, JSON.stringify(swKeys));
@@ -999,6 +1131,149 @@ try {
     ok('browser reports offline', (await ev('navigator.onLine')) === false);
     ok('precached tool page renders offline', /hash/i.test(String(await ev('document.title || ""'))), String(await ev('document.title || ""')));
     ok('offline page is still fully initialised', await ev('!!document.getElementById("main-content") && !!document.getElementById("sidebar")'));
+    // Offline operation, not just rendering: run a known Hash vector with the
+    // worker script that was precached with the shell.
+    await fill('hashInput', 'abc');
+    await click('hashGenBtn');
+    await waitFor(`document.getElementById('h-md5').textContent.includes('900150983cd24fb0d6963f7d28e17f72')`, 'offline hash result');
+    ok('hash tool operates offline', true);
+
+    // Every one of the 15 tools must have its own precached page (not only the
+    // fallback shell): navigate all of them while the browser is offline.
+    // Each tool gets a real in-page operation, run after the browser is
+    // offline. These are local computations (crypto, parsing, canvas, DOM);
+    // IP/DNS additionally proves that network-dependent lookups fail safely
+    // rather than being mistaken for an offline-capable remote service.
+    const offlineOps = {
+      '/encoder/': async () => {
+        await fill('encFormat', 'b64');
+        await fill('encInput', 'offline');
+        await click('encEncode');
+        await waitFor(`document.getElementById('encOutput')?.textContent.trim() === 'b2ZmbGluZQ=='`, 'offline encoder');
+        ok('offline encoder base64 conversion', true);
+      },
+      '/hash/': async () => {
+        await fill('hashInput', 'abc');
+        await click('hashGenBtn');
+        await waitFor(`document.getElementById('h-sha256')?.textContent.trim() === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`, 'offline SHA-256');
+        ok('offline hash SHA-256 vector', true);
+      },
+      '/aes/': async () => {
+        await fill('aesInput', 'offline aes');
+        await fill('aesPass', 'offline-passphrase-123');
+        await click('aesGo');
+        await waitFor(`!document.getElementById('aesOutput')?.classList.contains('empty')`, 'offline AES ciphertext');
+        const cipher = (await text('aesOutput')).trim();
+        ok('offline AES encryption produces a payload', cipher.length > 20 && cipher !== 'offline aes', cipher.slice(0, 24));
+        await ev(`(() => { const el = document.getElementById('aesMode'); el.value = 'decrypt'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        await fill('aesInput', cipher);
+        await click('aesGo');
+        await waitFor(`document.getElementById('aesOutput')?.textContent.trim() === 'offline aes'`, 'offline AES roundtrip');
+        ok('offline AES decrypt roundtrip', true);
+      },
+      '/revshell/': async () => {
+        await fill('rsIp', '10.0.0.5');
+        await fill('rsPort', '4444');
+        await click('rsGen');
+        await waitFor(`document.getElementById('rsOutput')?.textContent.includes('/dev/tcp/10.0.0.5/4444')`, 'offline revshell template');
+        ok('offline reverse-shell template generation', true);
+      },
+      '/dork/': async () => {
+        await fill('dorkSite', 'example.com');
+        await fill('dorkKeyword', 'offline');
+        await waitFor(`(document.getElementById('dorkPreview')?.textContent || '').includes('site:example.com offline')`, 'offline dork query');
+        ok('offline dork query constructed without Google', !(await ev(`!!document.querySelector('a[href*="google.com/search"]')`)));
+      },
+      '/jwt/': async () => {
+        await click('jwtSampleBtn');
+        await click('jwtDecodeBtn');
+        await waitFor(`(document.getElementById('jwtHeader')?.textContent || '').includes('"alg"')`, 'offline JWT decode');
+        ok('offline JWT decode + claims analysis', /HS256/.test(await text('jwtHeaderClaims')) && /"sub"/.test(await text('jwtPayload')));
+      },
+      '/ipdns/': async () => {
+        await fill('lookupInput', '192.168.1.10');
+        await click('lookupBtn');
+        await waitFor(`/Private address/.test(document.getElementById('lookupStatus')?.textContent || '')`, 'offline private-IP rejection');
+        ok('offline IP validation rejects private targets locally', true);
+        await fill('lookupInput', 'not a valid host !!');
+        await click('lookupBtn');
+        await waitFor(`/Invalid input/.test(document.getElementById('lookupStatus')?.textContent || '')`, 'offline invalid-input rejection');
+        ok('offline DNS input validation rejects malformed targets', true);
+        await fill('lookupInput', '1.1.1.1');
+        await click('lookupBtn');
+        await waitFor(`/No Response|Error|unreachable/i.test(document.getElementById('lookupStatus')?.textContent || '')`, 'offline network lookup failure');
+        ok('offline public lookup fails gracefully (network-dependent)', true);
+      },
+      '/cidr/': async () => {
+        await fill('cidrInput', '192.168.1.0/24');
+        await click('cidrCalc');
+        await waitFor(`document.querySelector('#cidrResults table')`, 'offline CIDR table');
+        const cidrText = await text('cidrResults');
+        ok('offline CIDR subnet calculation', cidrText.includes('192.168.1.255') && /254/.test(cidrText), cidrText.slice(0, 120));
+      },
+      '/json/': async () => {
+        await fill('jsonInput', '{"offline":true,"n":2}');
+        await click('jsonParse');
+        await waitFor(`(document.getElementById('jsonFormatted')?.textContent || '').includes('"offline"')`, 'offline JSON format');
+        ok('offline JSON formatting', true);
+        await fill('jsonInput', '{"bad": }');
+        await click('jsonParse');
+        await waitFor(`document.querySelector('#jsonFormatted .json-error')`, 'offline JSON validation');
+        ok('offline JSON validation reports the syntax error', /Line 1, Column \d+/.test(await text('jsonFormatted')), await text('jsonFormatted'));
+      },
+      '/ts/': async () => {
+        await fill('tsUnixInput', '1700000000');
+        await waitFor(`(document.getElementById('tsIso')?.textContent || '').includes('2023-11-14T22:13:20.000Z')`, 'offline timestamp');
+        ok('offline timestamp conversion', (await text('tsUtc')).includes('2023'), await text('tsUtc'));
+      },
+      '/regex/': async () => {
+        await fill('rxPattern', '\\d+');
+        await fill('rxText', 'a1 b22');
+        await click('rxTest');
+        await waitFor(`(document.getElementById('rxCount')?.textContent || '').includes('2 matches')`, 'offline regex count');
+        ok('offline regex matching', (await text('rxResults')).includes('b22'));
+      },
+      '/diff/': async () => {
+        await fill('diffA', 'offline line\nold');
+        await fill('diffB', 'offline line\nnew');
+        await click('diffCompare');
+        await waitFor(`document.querySelectorAll('#diffOutput .diff-add').length > 0`, 'offline diff rows');
+        ok('offline text comparison', (await ev(`document.querySelectorAll('#diffOutput .diff-del').length`)) > 0 && (await text('diffOutput')).includes('new'));
+      },
+      '/codeshot/': async () => {
+        await fill('shotCode', 'const offline = true;');
+        await click('shotGo');
+        await waitFor(`(document.getElementById('shotCanvas')?.width || 0) > 0`, 'offline canvas');
+        const png = await ev(`document.getElementById('shotCanvas').toDataURL('image/png')`);
+        ok('offline code-screenshot Canvas PNG generation', /^data:image\/png;base64,/.test(String(png)) && String(png).length > 1000);
+      },
+      '/pwgen/': async () => {
+        await fill('pwLength', '20');
+        await click('pwGenerate');
+        await waitFor(`!document.getElementById('pwOutput')?.classList.contains('empty')`, 'offline password');
+        const password = (await text('pwOutput')).trim();
+        ok('offline CSPRNG password generation', password.length === 20 && /bits/.test(await text('pwEntropyBits')), password.length);
+      },
+      '/uuid/': async () => {
+        await click('uuidGenerate');
+        await waitFor(`!document.getElementById('uuidOutput')?.classList.contains('empty')`, 'offline UUID');
+        ok('offline UUID v4 generation', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/m.test(await text('uuidOutput')));
+      },
+    };
+    const OFFLINE_TOOLS = [
+      ['/encoder/', /encoder/i], ['/hash/', /hash/i], ['/aes/', /aes/i],
+      ['/revshell/', /reverse shell/i], ['/dork/', /dork/i], ['/jwt/', /jwt/i],
+      ['/ipdns/', /ip.*dns/i], ['/cidr/', /cidr/i], ['/json/', /json/i],
+      ['/ts/', /timestamp/i], ['/regex/', /regex/i], ['/diff/', /diff/i],
+      ['/codeshot/', /screenshot/i], ['/pwgen/', /password/i], ['/uuid/', /uuid/i],
+    ];
+    for (const [path, title] of OFFLINE_TOOLS) {
+      await navOnly(path);
+      const titleText = String(await ev('document.title || ""'));
+      ok(`offline tool page ${path}`, title.test(titleText) && (await ev('!!document.querySelector("h1") && !!document.getElementById("main-content")')), titleText);
+      await offlineOps[path]();
+      drainErrors(`offline ${path}`);
+    }
     await navOnly('/never-visited-offline-probe/');
     ok('unseen path falls back to the cached shell', /naab/i.test(String(await ev('document.title || ""'))), String(await ev('document.title || ""')));
     drainErrors('offline navigation');

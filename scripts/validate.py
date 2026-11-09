@@ -26,7 +26,7 @@ from __future__ import annotations
 import html as _html
 import json, os, re, sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -459,32 +459,67 @@ except Exception as e:
     fail(f"manifest invalid: {e}")
 if not (ROOT / "assets" / "og-image.png").exists():
     fail("assets/og-image.png missing")
-# SW precache entries must resolve to real files (catches stale APP_SHELL drift)
+# SW precache entries must resolve to real files AND cover every tool/page
+# module: a missing page is invisible online (network-first) but breaks the
+# offline promise, so existence alone is not enough.
 try:
     _sw = (ROOT / "sw.js").read_text(encoding="utf-8")
-    for _u in re.findall(r"'(\./[^']+/?)'", _sw):
+    _shell_block = re.search(r"const APP_SHELL = \[([\s\S]*?)\];", _sw)
+    _shell = re.findall(r"(?m)^\s*'(\./[^']+)',?\s*$", _shell_block.group(1)) if _shell_block else []
+    if not _shell:
+        fail("sw.js APP_SHELL list is missing or empty")
+    _shell_paths = set()
+    for _u in _shell:
         if _u.endswith("/"):
-            if not (ROOT / _u[2:].rstrip("/") / "index.html").exists():
-                fail(f"sw.js precache dir has no page: {_u}")
-        elif not (ROOT / _u[2:]).exists():
-            fail(f"sw.js precache file missing: {_u}")
+            _rel = _u[2:].rstrip("/") + "/index.html"
+        else:
+            _rel = _u[2:]
+        _shell_paths.add(_rel)
+        if not (ROOT / _rel).exists():
+            fail(f"sw.js precache entry missing: {_u}")
+    # Every routable page (all 15 tools + legal pages) must be precached.
+    for _idx in sorted(ROOT.glob("*/index.html")):
+        _rel = _idx.relative_to(ROOT).as_posix()
+        if _rel not in _shell_paths:
+            fail(f"sw.js precache omits routable page: {_rel}")
+    if "index.html" not in _shell_paths:
+        fail("sw.js precache omits the home page")
+    # Every shipped JS module + the stylesheet must be precached too.
+    for _jf in sorted((ROOT / "js").rglob("*.js")):
+        _rel = _jf.relative_to(ROOT).as_posix()
+        if _rel not in _shell_paths:
+            fail(f"sw.js precache omits JS module: {_rel}")
+    if "css/style.css" not in _shell_paths:
+        fail("sw.js precache omits css/style.css")
+    ok(f"sw.js precache covers {len(_shell_paths)} files/pages")
 except Exception as e:
     fail(f"sw.js precache check failed: {e}")
 
-# Sitemap
-_today = date.today()
+# Sitemap (sitemap lastmod is generated in UTC, so compare in UTC to avoid a
+# one-day "future date" false positive on machines behind UTC)
+_today = datetime.now(timezone.utc).date()
 try:
     tree = ET.parse(ROOT / "sitemap.xml")
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     urls = [u.find("s:loc", ns).text for u in tree.getroot().findall("s:url", ns)]
+    if len(urls) != len(set(urls)):
+        fail("sitemap contains duplicate <loc> entries")
+    lastmods = tree.getroot().findall("s:url/s:lastmod", ns)
+    if len(lastmods) != len(urls):
+        fail(f"sitemap has {len(lastmods)} lastmod values for {len(urls)} URLs")
     for u in urls:
+        if not u.startswith("https://naabtools.ir/"):
+            fail(f"sitemap loc is not on the canonical origin: {u}")
+            continue
         path = u.replace("https://naabtools.ir/", "")
         fp = ROOT / "index.html" if path == "" else ROOT / path.rstrip("/") / "index.html"
         if not fp.exists():
             fail(f"sitemap loc has no file: {u}")
-    for lm in tree.getroot().findall("s:url/s:lastmod", ns):
+    for lm in lastmods:
         try:
             d = date.fromisoformat(lm.text.strip())
+            if d > _today:
+                fail(f"sitemap lastmod is in the future: {lm.text}")
             if (_today - d).days > 120:
                 fail(f"sitemap lastmod stale: {lm.text} (>120 days)")
         except ValueError:

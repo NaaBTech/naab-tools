@@ -74,7 +74,8 @@ NaaBTools/
 ├── .well-known/
 │ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
-│ └── workflows/ci.yml # CI: 6 gates — 2 syntax, behavioral, init smoke, E2E smoke, validate.py
+│ ├── workflows/ci.yml # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
+│ └── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
 ├── docs/
 │ ├── ADDING_A_TOOL.md # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
 │ └── BROWSER_CHECKLIST.md # Manual Firefox/Safari coverage for css/ and js/core/ changes
@@ -85,8 +86,13 @@ NaaBTools/
 │ ├── e2e-smoke.mjs # Real system Chrome over CDP, zero dependencies
 │ ├── check-providers.mjs # Opt-in live DoH provider probe (network; not in per-push CI)
 │ ├── verify-deploy.mjs # Post-deploy check of the live origin (content types, SW, CSP, sitemap)
-│ ├── bump-sitemap.cjs # Refreshes sitemap.xml <lastmod> dates
-│ └── release.mjs # One command: sitemap bump + SW reminder + all CI gates
+│ ├── bump-sitemap.cjs # Git/dependency-aware sitemap.xml <lastmod> generator
+│ ├── test-sitemap.cjs # Fixture tests for sitemap date generation
+│ ├── precache-budget.mjs # Measures APP_SHELL and enforces warning/hard budgets
+│ ├── precache-budget.json # Measured baseline + centrally defined thresholds
+│ ├── test-precache-budget.mjs # Fixture tests for budget accounting
+│ ├── test-release-gate.mjs # Fixture tests for the SW cache-version gate
+│ └── release.mjs # One command: sitemap + SW reminder + all CI gates + budget
 ├── assets/
 │ ├── favicon.svg # Favicon SVG
 │ ├── logo.svg # Brand logo SVG
@@ -200,10 +206,18 @@ node scripts/e2e-smoke.mjs    # E2E_CHROME=... to override browser discovery
 # offline: AXE_PATH=/path/to/axe.min.js, otherwise the pass reports SKIP.
 
 # Full static-site checks: links, CSP (incl. _headers parity), manifest, sitemap,
-# JSON-LD, JS hygiene, security.txt, CNAME, .htaccess
+# JSON-LD, JS hygiene, security.txt, CNAME, .htaccess, precache coverage
 python scripts/validate.py
 
-# One command for all gates above + sitemap bump + SW_VERSION reminder:
+# Sitemap date-generation fixtures (Git history, dirty/staged/untracked files)
+node scripts/test-sitemap.cjs
+
+# Precache budget fixtures + the real APP_SHELL budget (uncompressed bytes)
+node scripts/test-precache-budget.mjs
+node scripts/test-release-gate.mjs
+node scripts/precache-budget.mjs
+
+# One command for all gates above + Git-based sitemap + SW_VERSION reminder:
 node scripts/release.mjs           # flags: --no-bump, --bump-sw, --skip-e2e
 ```
 
@@ -218,14 +232,25 @@ node scripts/check-providers.mjs [example.com]
 # See docs/BROWSER_CHECKLIST.md and record the result in the release notes.
 ```
 
-Keep `sitemap.xml` `<lastmod>` fresh (≤120 days) when shipping — run
-`node scripts/bump-sitemap.cjs` first (CI fails on stale dates).
-Bump `SW_VERSION` in `sw.js` on any release that changes `css/`/`js` (a monthly
-scheduled CI run also guards staleness between pushes).
+`node scripts/bump-sitemap.cjs` now derives each `<lastmod>` from Git: the
+latest committer date of that page's HTML, its tool module, the hash worker
+where relevant, and the genuinely global app shell (CSS, `app.js`, theme,
+search, navigation, share, PWA, pins, toolnav and `utils.js`). Counters are
+mapped only to pages with counter widgets, and validators only to Revshell and
+IP/DNS; neither rewrites all 20 dates. Staged, unstaged and untracked
+dependencies fall back to today's UTC date; a missing page source is an error. Use `--check` to detect drift without writing,
+`--dry-run` to inspect, and `--today=YYYY-MM-DD` for reproducible runs. Tests
+live in `scripts/test-sitemap.cjs`.
+
+Bump `SW_VERSION` in `sw.js` on any release that changes `css/`, `js/` or
+shell HTML. Every push/PR runs the full gate suite; the scheduled CI run is
+weekly (Monday 03:00 UTC) for freshness and live DoH provider monitoring. A
+provider shape regression fails, while an unreachable network is an explicit
+warning (exit 2 is not a red build).
 
 ### Deploy checklist (prevents stale-cache / stale-index incidents)
 
-1. `node scripts/bump-sitemap.cjs` — refresh `<lastmod>` (CI fails past 120 days).
+1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
    on old CSS/JS behind the SW cache. (`SW_VERSION`, currently `naab-v1`, is internal
@@ -252,6 +277,24 @@ scheduled CI run also guards staleness between pushes).
 Steps 1–7 run in order with one command: `node scripts/release.mjs` (it refreshes the
 sitemap, prints/bumps `SW_VERSION`, then executes every gate and stops on the first failure).
 Step 8 is deliberately separate — it needs the live origin, so it runs after the upload.
+The same verifier is available from GitHub Actions: **Deployment verification**
+(`workflow_dispatch` with an optional `origin`, or a successful production
+`deployment_status`). Exit 2 (DNS/connection/TLS) is reported as a warning,
+not a deployment defect.
+
+### Offline precache budget
+
+The Service Worker precaches all 15 tools, the home/legal pages and every
+shipped JS/CSS module (60 entries, 1,234,755 uncompressed bytes at the
+2026-11-08 baseline). `scripts/precache-budget.json` records the baseline,
+per-file sizes, a 1,340,000-byte warning threshold and a 1,520,000-byte hard
+limit. `node scripts/precache-budget.mjs` prints totals, categories, largest
+resources, new entries and the largest increases; CI and `release.mjs` fail
+only at the hard limit. Raising a threshold is a reviewed change, not a
+side-effect of adding an asset. Full offline behaviour is asserted in E2E by
+opening every tool route with the network disabled and running a real in-page
+operation (hash vector, AES roundtrip, JSON parse, canvas export, and so on)
+for each of the 15 tools.
 
 ### Versioning & release process
 

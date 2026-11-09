@@ -80,6 +80,13 @@ async function get(path, init = {}) {
   return { res, body, status: res.status, headers: res.headers };
 }
 
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
 async function check(name, fn) {
   try {
     await fn();
@@ -149,8 +156,10 @@ await check('home page', async () => {
 for (const [path, expect] of [
   ['/css/style.css', /text\/css/i],
   ['/js/app.js', /(text|application)\/javascript/i],
+  ['/sw.js', /(text|application)\/javascript/i],
   ['/assets/manifest.webmanifest', /manifest\+json|application\/json/i],
   ['/assets/icon-512.png', /image\/png/i],
+  ['/sitemap.xml', /(application|text)\/xml/i],
 ]) {
   await check(`content-type ${path}`, async () => {
     const { res } = await get(path, { method: 'HEAD' });
@@ -162,7 +171,10 @@ for (const [path, expect] of [
 }
 
 // --- local parity: the deployment must be the repo's bytes ---------------
-for (const p of ['/css/style.css', '/js/app.js', '/index.html']) {
+for (const p of [
+  '/css/style.css', '/js/app.js', '/js/core/init.js', '/js/tools/hash.js',
+  '/index.html', '/assets/manifest.webmanifest',
+]) {
   await check(`deployed bytes match local ${p}`, () => checkLocalParity(p));
 }
 
@@ -174,6 +186,15 @@ await check('sitemap.xml', async () => {
   const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   if (locs.length >= 20) ok(`sitemap lists ${locs.length} URLs`);
   else bad('sitemap lists every page', `only ${locs.length} URLs`);
+  const lastmods = [...body.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
+  if (lastmods.length !== locs.length) bad('sitemap lastmod coverage', `${lastmods.length} lastmod values for ${locs.length} URLs`);
+  else ok('sitemap has one lastmod per URL');
+  const today = new Date().toISOString().slice(0, 10);
+  const malformed = lastmods.filter((d) => !isValidIsoDate(d));
+  if (malformed.length) bad('sitemap lastmod dates are valid', malformed.slice(0, 2).join(', '));
+  const future = lastmods.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d > today);
+  if (future.length) bad('sitemap lastmod dates are not in the future', future.slice(0, 2).join(', '));
+  else if (!malformed.length) ok('sitemap lastmod dates are current-or-past');
   if (isLoopback) return;
   const foreign = locs.filter((u) => !u.startsWith(origin + '/') && u !== origin);
   if (foreign.length) bad('sitemap URLs match the deployed origin', foreign.slice(0, 2).join(', '));

@@ -43,7 +43,14 @@ function intentTargets(url, title) {
 }
 
 function closeMenu(btn, menu) {
-  if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
+  // Removing the focused menu fires focusout, which calls closeMenu again.
+  // Guard the removal so a re-entrant call cannot throw NotFoundError (which
+  // would abort the Escape handler before it restores focus to the button).
+  if (menu) {
+    if (menu.__naabClosing) return;
+    menu.__naabClosing = true;
+    try { menu.remove(); } catch { /* already detached */ }
+  }
   if (btn) btn.setAttribute('aria-expanded', 'false');
   if (closeMenu._onDoc) {
     try { document.removeEventListener('click', closeMenu._onDoc, true); } catch { /* ignore */ }
@@ -141,6 +148,7 @@ function openFallbackMenu(btn) {
   // only ways out): close when focus leaves both the menu and the button.
   menu.addEventListener('focusout', (e) => {
     try {
+      if (!menu.isConnected || menu.__naabClosing) return;
       const to = e.relatedTarget;
       if (!to || (!menu.contains(to) && to !== btn && !btn.contains(to))) closeMenu(btn, menu);
     } catch { /* best-effort */ }
@@ -165,8 +173,11 @@ async function sharePage(btn) {
       await navigator.share({ title, text: title, url });
       return;
     } catch (err) {
-      // User dismissal is silent; real failures fall through to the menu
-      if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) return;
+      // User dismissal is silent. A permission/activation failure
+      // (NotAllowedError) is not a dismissal: fall through to the privacy-safe
+      // menu so the Share button never appears dead when the native sheet is
+      // unavailable or blocked.
+      if (err && err.name === 'AbortError') return;
     }
   }
   openFallbackMenu(btn);

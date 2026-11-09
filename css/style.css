@@ -138,10 +138,46 @@ body.mouse-nav input[type="checkbox"]:focus-visible {
 #main-content:focus, #main-content:focus-visible {
   outline: none; box-shadow: none;
 }
-/* High-contrast mode flattens box-shadows — fall back to a real outline */
+/* High-contrast mode flattens box-shadows and overrides author colours.
+   Keep every state legible with system colours and real outlines; normal
+   dark/light themes are untouched because this block is media-gated. */
 @media (forced-colors: active) {
   :focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; box-shadow: none !important; }
   #main-content:focus-visible { outline: none !important; }
+
+  /* Surfaces and separators must remain distinguishable from Canvas. */
+  .sidebar, .share-menu, .csel-list, .dtp-panel, .dtp-time,
+  .badge, .json-type-badge { border: 1px solid CanvasText; }
+  button, .btn, input, select, textarea, .csel-trigger, .dtp-trigger { border-color: CanvasText; }
+
+  /* Custom select: the active row and committed option both need a visible
+     outline because the tinted backgrounds are removed. */
+  .csel-opt:hover, .csel-opt.focused,
+  .csel-opt.selected { outline: 2px solid Highlight !important; outline-offset: -2px; }
+  .csel-opt.selected .csel-check { opacity: 1; color: HighlightText; }
+  .csel-opt.selected::before { background: HighlightText; }
+  .csel-group, .csel-caret, .dtp-caret, .dtp-trigger-icon, .json-toggle,
+  .pin-btn { color: CanvasText; }
+
+  /* Calendar: today keeps a border, the chosen day gets an outline. */
+  .dtp-day { color: CanvasText; }
+  .dtp-day.other { color: GrayText; }
+  .dtp-day.today { border-color: CanvasText; }
+  .dtp-day.selected { outline: 2px solid Highlight !important; outline-offset: -2px; }
+
+  /* Menus, search results and tree rows: focus/highlight cannot rely on a
+     background tint alone. */
+  .search-item.selected, .search-item:focus-visible,
+  .share-item:focus-visible,
+  .json-row:focus-visible, .json-row.json-hl { outline: 2px solid Highlight !important; outline-offset: -2px; }
+
+  /* Switches and checkboxes: keep the track/thumb and checked state visible. */
+  input[type="checkbox"] { forced-color-adjust: auto; accent-color: Highlight; }
+  .switch .track { background: Canvas; border: 1px solid CanvasText; }
+  .switch .track::after { background: CanvasText; }
+  .switch input:checked + .track { background: Highlight; border-color: Highlight; }
+  .switch input:checked + .track::after { background: HighlightText; }
+  .switch input:focus-visible + .track { outline: 2px solid Highlight !important; }
 }
 
 /* ============================================================

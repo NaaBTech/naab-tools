@@ -1,14 +1,15 @@
 name: CI — production readiness checks
 
-# Production checks on every push and pull request, plus a monthly
-# staleness watch (sitemap lastmod, security.txt expiry) and a monthly
+# Production checks on every push and pull request, plus a weekly
+# staleness watch (sitemap lastmod, security.txt expiry) and a weekly
 # network-dependent provider check that must not gate ordinary pushes.
 on:
   push:
   pull_request:
     branches: [main]
   schedule:
-    - cron: '0 3 1 * *'
+    # Monday 03:00 UTC: weekly freshness + live DoH provider monitoring.
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
 concurrency:
@@ -47,7 +48,7 @@ jobs:
           [ "$got" = "$want" ] || { echo "actionlint checksum mismatch: got $got want $want"; exit 1; }
           mkdir -p "$RUNNER_TEMP/actionlint"
           tar -xzf "$file" -C "$RUNNER_TEMP/actionlint" actionlint
-          "$RUNNER_TEMP/actionlint/actionlint" -color .github/workflows/ci.yml
+          "$RUNNER_TEMP/actionlint/actionlint" -color .github/workflows/*.yml
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -130,11 +131,23 @@ jobs:
       - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)
         run: python3 scripts/validate.py
 
+      - name: Sitemap lastmod generator fixture tests
+        run: node scripts/test-sitemap.cjs
+
+      - name: Precache budget fixture tests
+        run: node scripts/test-precache-budget.mjs
+
+      - name: Release gate Git fixture tests
+        run: node scripts/test-release-gate.mjs
+
+      - name: Precache budget (hard limit; warns with contributor report)
+        run: node scripts/precache-budget.mjs
+
   # The provider check needs real internet (live DoH endpoints) and must not
-  # gate ordinary pushes, so it runs on the monthly schedule only. It still
-  # FAILS the job when a provider answers with a wrong shape (exit 1) — that
-  # is a real regression in what the IP/DNS tool can parse — but an
-  # unreachable network counts as inconclusive (exit 2), not a failure.
+  # gate ordinary pushes, so it runs on the weekly schedule (and manual
+  # dispatch). It FAILS the job when a provider answers with a wrong shape
+  # (exit 1) — a real regression in what the IP/DNS tool can parse — but an
+  # unreachable network is reported as a warning (exit 2), not a failure.
   network-dependent-checks:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -147,4 +160,26 @@ jobs:
         with:
           node-version: "22.23.4"
       - name: Live DNS-over-HTTPS provider check (shape regression = fail)
-        run: node scripts/check-providers.mjs
+        shell: bash
+        run: |
+          set +e
+          node scripts/check-providers.mjs 2>&1 | tee provider-check.log
+          code=${PIPESTATUS[0]}
+          {
+            echo '### DoH provider monitoring'
+            echo ''
+            echo '```'
+            tail -n 40 provider-check.log
+            echo '```'
+            echo ''
+            echo "Exit code: \`$code\` (0 verified, 1 provider contract failure, 2 network inconclusive)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 1 ]; then
+            echo '::error title=DoH provider contract failed::A provider returned an unexpected response shape; see the job summary.'
+            exit 1
+          elif [ "$code" -eq 2 ]; then
+            echo '::warning title=DoH provider check inconclusive::No provider was reachable from this runner network. Re-run from an unfiltered network before treating it as a regression.'
+          elif [ "$code" -ne 0 ]; then
+            echo "provider check crashed with exit $code"
+            exit 1
+          fi

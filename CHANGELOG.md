@@ -19,6 +19,28 @@ Text Diff, Code Screenshot, Password Generator, UUID Generator) with dark/light
 themes, Ctrl+K search, installable PWA with offline support, and full SEO
 (canonical URLs, Open Graph cards, JSON-LD, sitemap).
 
+### Added
+- Git- and dependency-aware `sitemap.xml` `lastmod` generation with fixture
+  coverage for committed, staged, dirty, untracked, deleted and stale states.
+- Central precache budget (`scripts/precache-budget.json`, 60 entries /
+  1,234,755 bytes baseline) with a warning threshold, a hard CI/release limit,
+  growth contributors and tests. All 15 tools and every JS/CSS module remain
+  fully precached for offline use.
+- Deployment-verification workflow (`deploy-verify.yml`) for manual and
+  post-deployment checks, with exit 2 (network environment) separated from a
+  confirmed deployment mismatch.
+- Weekly provider monitoring with job-summary notifications; unreachable DoH
+  endpoints are inconclusive, while a response-shape drift fails the job.
+- Keyboard E2E coverage for custom-select activation, the date/time picker,
+  share menu and JSON tree (real CDP key events), plus forced-colors emulation
+  checks and offline navigation plus a functional local operation for all 15
+  tool pages.
+- Sitemap dependency mapping refined so counter-only and validator-only
+  modules no longer rewrite unrelated pages; fixture coverage now includes
+  global, page-specific, counter, validator and Hash-worker changes.
+- `forced-colors: active` styling for selected options/days, focus rings,
+  menus, badges, switches, checkboxes and SVG icon visibility.
+
 ### Removed
 - Per-tool **Download .txt** buttons and the `js/core/download.js` module.
 - Per-tool **Print** buttons and the `js/core/print.js` module

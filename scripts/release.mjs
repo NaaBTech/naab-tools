@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * NaaB Tools — one-command release runner.
- * Refreshes sitemap.xml <lastmod> (skip: --no-bump), prints/bumps SW_VERSION
+ * Regenerates Git-based sitemap.xml <lastmod> (skip: --no-bump), prints/bumps SW_VERSION
  * (--bump-sw), refuses to proceed when shell resources changed without the
  * required service-worker cache bump, warns on a soon-expiring security.txt,
- * then runs all five CI gates (syntax, behavioral, init smoke, static
- * validation, E2E smoke) and stops at the first failure. Zero dependencies.
+ * then runs the CI gates (syntax, behavioral, init smoke, static validation,
+ * precache budget, E2E smoke) and stops at the first failure. Zero dependencies.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -101,7 +101,8 @@ function precacheSurface() {
   const txt = readFileSync(join(ROOT, 'sw.js'), 'utf8');
   const block = /const APP_SHELL = \[([\s\S]*?)\];/.exec(txt);
   if (!block) throw new Error('APP_SHELL list not found in sw.js');
-  const entries = [...block[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  // Array-literal lines only; the block's explanatory comment quotes paths.
+  const entries = [...block[1].matchAll(/^\s*'([^']+)',?\s*$/gm)].map((m) => m[1]);
   if (!entries.length) throw new Error('APP_SHELL list is empty in sw.js');
   const paths = new Set();
   for (let e of entries) {
@@ -117,6 +118,10 @@ function isCacheRelevant(path, cachedPaths) {
   if (path === 'sw.js') return true; // version bump itself, or any sw.js edit
   if (path.startsWith('css/') || path.startsWith('js/')) return true;
   if (cachedPaths.has(path)) return true;
+  // A new/modified/deleted shell HTML page (root or one route level) must be
+  // covered even before it is added to APP_SHELL: otherwise a brand-new page
+  // could ship without a cache bump and without offline coverage.
+  if (path === 'index.html' || /^[^/]+\/index\.html$/.test(path)) return true;
   return false;
 }
 
@@ -204,6 +209,14 @@ async function cacheVersionGate() {
   }
 }
 
+// Test hook: evaluate only the cache-version gate against the current Git
+// state. Used by scripts/test-release-gate.mjs; normal releases never pass it.
+if (has('--gate-only')) {
+  await step('cache version drift', () => cacheVersionGate());
+  console.log(`\n${failed ? 'FAIL' : 'PASS'}  cache version drift`);
+  process.exit(failed ? 1 : 0);
+}
+
 console.log('== NaaB release ==\n');
 
 if (!has('--no-bump')) {
@@ -257,6 +270,8 @@ await step('static validation (validate.py)', () => {
   const r = spawnSync(py, [join(ROOT, 'scripts', 'validate.py')], { cwd: ROOT, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('validate.py reported errors');
 });
+
+await step('precache budget', () => runNode('scripts/precache-budget.mjs'));
 
 if (!has('--skip-e2e')) {
   await step('E2E smoke (real Chrome over CDP)', async () => {
