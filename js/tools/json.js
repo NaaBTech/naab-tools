@@ -244,6 +244,30 @@ export function initJsonTool() {
     if (jsonFormattedViewBtn) jsonFormattedViewBtn.textContent = minified ? 'Minified' : 'Formatted';
   };
 
+  // One reset path for failed/empty/oversized Minify. Clearing only the status
+  // left the previous document visible and copyable, so Copy could export a
+  // JSON value that no longer matched the input.
+  function resetJsonResultViews(formattedHint, treeHint) {
+    lastValidJsonText = '';
+    clearPathState();
+    clearChildren(jsonFormatted);
+    jsonFormatted.style.whiteSpace = '';
+    if (formattedHint) {
+      const hint = document.createElement('div');
+      hint.className = 'field-hint padded-hint';
+      hint.textContent = formattedHint;
+      jsonFormatted.appendChild(hint);
+    }
+    clearChildren(jsonTree);
+    if (treeHint) {
+      const hint = document.createElement('div');
+      hint.className = 'field-hint';
+      hint.textContent = treeHint;
+      jsonTree.appendChild(hint);
+    }
+    setFormattedViewLabel(false);
+  }
+
   function escapeAttr(s) {
     return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
@@ -664,6 +688,13 @@ export function initJsonTool() {
     $('jsonMinify').addEventListener('click', () => {
       const raw = jsonInput.value;
       if (!raw.trim()) {
+        resetJsonResultViews(
+          'Paste JSON above and click Minify — the minified result appears here.',
+          'Tree view will appear here after successful parsing.',
+        );
+        clearChildren(jsonStatus);
+        jsonStatus.appendChild(makeBadge('warn', 'Empty input'));
+        jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Minify.'));
         toast('Nothing to minify');
         return;
       }
@@ -671,6 +702,10 @@ export function initJsonTool() {
       // model plus a second rendered tree, so unbounded input would freeze
       // the tab exactly like an oversized Format would.
       if (raw.length > 5 * 1024 * 1024) {
+        resetJsonResultViews(
+          'Pasted JSON is too large to display. Split the document or load a smaller file.',
+          'Tree view is unavailable for oversized input.',
+        );
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('err', 'Input too large'));
         jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
@@ -707,9 +742,20 @@ export function initJsonTool() {
         focusResult(jsonFormatted);
         toast('JSON minified!');
       } catch (e) {
+        resetJsonResultViews(null, 'Tree view is unavailable while the JSON contains syntax errors.');
+        {
+          const errBox = document.createElement('div');
+          errBox.className = 'json-error';
+          const strong = document.createElement('strong');
+          strong.textContent = 'JSON Syntax Error: ';
+          errBox.appendChild(strong);
+          errBox.appendChild(document.createTextNode((e && e.message) || 'Check syntax and try again.'));
+          jsonFormatted.appendChild(errBox);
+        }
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('err', 'Invalid JSON'));
         jsonStatus.appendChild(document.createTextNode(' ' + ((e && e.message) || 'Check syntax and try again.')));
+        toast('Invalid JSON — fix the syntax and try again');
       }
     });
   }

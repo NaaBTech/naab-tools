@@ -7,6 +7,62 @@
 
 import { $, toast, copyText } from '../core/utils.js';
 
+const TS_MAX_INPUT_DIGITS = 30;
+const TS_DETECT_LIMIT = 9999999999n;
+const TS_MAX_SCALED = 1000000000000000000000n;
+const TS_DATE_LIMIT_SEC = 8640000000000n;
+
+// Shared BigInt epoch scaler (s/ms/µs/ns auto-detect, floor for negatives).
+// Returns a seconds BigInt.
+function floorDivBig(a, b) {
+  const q = a / b;
+  const r = a % b;
+  return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
+}
+
+function bigToSec(big) {
+  const abs = big < 0n ? -big : big;
+  if (abs <= TS_DETECT_LIMIT) return big;
+  let s = floorDivBig(big, 1000n);
+  if (abs > 9999999999999n) s = floorDivBig(s, 1000n);
+  if (abs > 9999999999999999n) s = floorDivBig(s, 1000n);
+  return s;
+}
+
+// Pure, shared by the converter and Copy so both accept exactly the same
+// values. Digit counting is inherently ambiguous: an 11-12 digit "seconds"
+// value for year 2286+ reads as milliseconds (yields a 1970 date). The UI
+// documents the 10/13/16/19-digit convention. BigInt keeps µs/ns scaling exact
+// and avoids a 100KB paste turning into a costly float conversion on input.
+export function parseUnixTimestamp(input) {
+  const raw = String(input == null ? '' : input).trim();
+  if (!raw) return { ok: false, empty: true, error: 'Enter a timestamp first' };
+  if (!/^-?\d+$/.test(raw)) return { ok: false, error: 'Enter digits only (seconds or milliseconds)' };
+  if (raw.replace(/^-/, '').length > TS_MAX_INPUT_DIGITS) {
+    return { ok: false, error: `Value too large — enter a timestamp with ${TS_MAX_INPUT_DIGITS} digits or fewer` };
+  }
+  try {
+    const big = BigInt(raw);
+    const abs = big < 0n ? -big : big;
+    let secBig = big;
+    if (abs > TS_DETECT_LIMIT) {
+      if (abs > TS_MAX_SCALED) return { ok: false, error: 'Value too large — enter a smaller timestamp' };
+      secBig = bigToSec(big);
+      // JS Dates only span ±8.64e12 seconds (±275k years).
+      if (secBig > TS_DATE_LIMIT_SEC || secBig < -TS_DATE_LIMIT_SEC) {
+        return { ok: false, error: 'Value too large (outside the representable date range)' };
+      }
+    }
+    const seconds = Number(secBig);
+    if (!Number.isFinite(seconds)) return { ok: false, error: 'Invalid timestamp' };
+    const date = new Date(seconds * 1000);
+    if (Number.isNaN(date.getTime())) return { ok: false, error: 'Invalid timestamp' };
+    return { ok: true, raw, seconds, date };
+  } catch {
+    return { ok: false, error: 'Invalid timestamp' };
+  }
+}
+
 export function initTsTool() {
   if (window.__naab_ts_inited) return;
   window.__naab_ts_inited = true;
@@ -94,89 +150,20 @@ export function initTsTool() {
   }
 
   const tsUnixInput = $('tsUnixInput');
-  // Shared BigInt epoch scaler (s/ms/µs/ns auto-detect, floor for negatives).
-  // Returns a seconds BigInt.
-  const floorDivBig = (a, b) => {
-    const q = a / b;
-    const r = a % b;
-    return (r !== 0n && ((a < 0n) !== (b < 0n))) ? q - 1n : q;
-  };
-  const bigToSec = (big) => {
-    const abs = big < 0n ? -big : big;
-    if (abs <= 9999999999n) return big;
-    let s = floorDivBig(big, 1000n);
-    if (abs > 9999999999999n) s = floorDivBig(s, 1000n);
-    if (abs > 9999999999999999n) s = floorDivBig(s, 1000n);
-    return s;
-  };
+  function showTsError(message) {
+    setTsText('tsUtc', message);
+    setTsText('tsLocal', '—');
+    setTsText('tsIso', '—');
+    setTsText('tsRelative', '—');
+  }
   function updateFromUnix() {
     if (!tsUnixInput) return;
-    const v = tsUnixInput.value.trim();
-    if (!v) {
-      setTsText('tsUtc', '—');
-      setTsText('tsLocal', '—');
-      setTsText('tsIso', '—');
-      setTsText('tsRelative', '—');
+    const parsed = parseUnixTimestamp(tsUnixInput.value);
+    if (parsed.ok) {
+      convertTs(parsed.seconds);
       return;
     }
-    if (!/^-?\d+$/.test(v)) {
-      setTsText('tsUtc', 'Enter digits only (seconds or milliseconds)');
-      setTsText('tsLocal', '—');
-      setTsText('tsIso', '—');
-      setTsText('tsRelative', '—');
-      return;
-    }
-    // Beyond Date-range precision is lost — refuse instead of showing a wrong date.
-    // All scaling stays on BigInt (never float), so µs/ns values are exact.
-    // DoS guard: cap digit length BEFORE BigInt() — a 100KB paste would burn
-    // CPU on decimal->binary conversion on every input event.
-    if (v.replace(/^-/, '').length > 30) {
-      setTsText('tsUtc', 'Value too large — enter a timestamp with 30 digits or fewer');
-      setTsText('tsLocal', '—');
-      setTsText('tsIso', '—');
-      setTsText('tsRelative', '—');
-      return;
-    }
-    try {
-      const big = BigInt(v);
-      const abs = big < 0n ? -big : big;
-      // s (10d) -> ms (13d) -> µs (16d) -> ns (19d): reduce to seconds with
-      // BigInt math (never float), so µs/ns values stay exact. NOTE: digit
-      // counting is inherently ambiguous — an 11-12 digit "seconds" value for
-      // year 2286+ reads as milliseconds (yields a 1970 date). The converter
-      // documents the 10/13/16/19-digit convention; far-future seconds past
-      // 9999999999 must be entered with explicit awareness of this.
-      let n;
-      if (abs > 9999999999n) {
-        if (abs > 1000000000000000000000n) {
-          setTsText('tsUtc', 'Value too large — enter a smaller timestamp');
-          setTsText('tsLocal', '—');
-          setTsText('tsIso', '—');
-          setTsText('tsRelative', '—');
-          return;
-        }
-        const secBig = bigToSec(big);
-        // JS Dates only span ±8.64e12 seconds (±275k years) — beyond that
-        // new Date() wraps, so refuse instead of showing a wrapped date.
-        if (secBig > 8640000000000n || secBig < -8640000000000n) {
-          setTsText('tsUtc', 'Value too large (outside the representable date range)');
-          setTsText('tsLocal', '—');
-          setTsText('tsIso', '—');
-          setTsText('tsRelative', '—');
-          return;
-        }
-        n = Number(secBig);
-      } else {
-        n = Number(big);
-      }
-      if (!Number.isFinite(n)) throw new Error('nan');
-      convertTs(n);
-    } catch {
-      setTsText('tsUtc', 'Invalid timestamp');
-      setTsText('tsLocal', '—');
-      setTsText('tsIso', '—');
-      setTsText('tsRelative', '—');
-    }
+    showTsError(parsed.empty ? '—' : parsed.error);
   }
   if (tsUnixInput) tsUnixInput.addEventListener('input', updateFromUnix);
 
@@ -550,15 +537,21 @@ export function initTsTool() {
   if ($('tsCopy')) {
     $('tsCopy').addEventListener('click', async () => {
       const v = ((tsUnixInput && tsUnixInput.value) || '').trim();
-      // Copy only digit input — never placeholder or invalid text
-      if (/^-?\d+$/.test(v)) {
+      if (v) {
+        // Copy only values the converter itself accepts. Digit shape alone is
+        // not enough: a 31-digit paste used to be copied even while the result
+        // pane said "Value too large".
+        const parsed = parseUnixTimestamp(v);
+        if (!parsed.ok) {
+          toast('Nothing to copy — ' + parsed.error);
+          return;
+        }
         const ok = await copyText(v);
         toast(ok ? 'Timestamp copied!' : 'Copy failed');
         return;
       }
-      // Fall back to the picker result: a picked date is copyable even when
-      // the top field is empty — tsFromdate holds plain Unix seconds or a
-      // non-digit placeholder, never free text.
+      // Only an empty top field falls back to the picker result. Falling back
+      // on malformed input would silently copy an unrelated previous date.
       const picked = (($('tsFromdate') && $('tsFromdate').textContent) || '').trim();
       if (/^-?\d+$/.test(picked)) {
         const ok = await copyText(picked);

@@ -200,6 +200,63 @@ export function initHashTool() {
   const hashGenBtn = $('hashGenBtn');
   if (!hashGenBtn) return;
 
+  // One active run owns the rows and the Generate button. Clear detaches it
+  // immediately; late continuations see that they are no longer current and
+  // cannot touch columns, toasts, or the button state of a newer run.
+  const hashCancelBtn = $('hashCancel');
+  let activeHashRun = null;
+
+  const isActiveHashRun = (run) => !!run && activeHashRun === run;
+
+  function hideHashCancel() {
+    if (!hashCancelBtn) return;
+    hashCancelBtn.classList.add('is-hidden');
+    hashCancelBtn.onclick = null;
+  }
+
+  function beginHashRun() {
+    const run = { cancel: null };
+    activeHashRun = run;
+    hashFile._busy = true;
+    hashFile._cancel = null;
+    hashGenBtn.disabled = true;
+    hideHashCancel();
+    return run;
+  }
+
+  function setHashRunCancel(run, cancel) {
+    if (!isActiveHashRun(run)) return;
+    run.cancel = cancel;
+    hashFile._cancel = cancel;
+  }
+
+  function showHashCancel(run, onCancel) {
+    if (!isActiveHashRun(run) || !hashCancelBtn) return;
+    hashCancelBtn.classList.remove('is-hidden');
+    hashCancelBtn.onclick = () => { try { onCancel(); } catch { /* ignore */ } };
+  }
+
+  function finishHashRun(run) {
+    if (!isActiveHashRun(run)) return;
+    activeHashRun = null;
+    hashFile._busy = false;
+    hashFile._cancel = null;
+    hashGenBtn.disabled = false;
+    hideHashCancel();
+  }
+
+  function clearHashRun() {
+    const run = activeHashRun;
+    activeHashRun = null;
+    hashFile._busy = false;
+    hashFile._cancel = null;
+    hashGenBtn.disabled = false;
+    hideHashCancel();
+    if (run && run.cancel) {
+      try { run.cancel(); } catch { /* best-effort */ }
+    }
+  }
+
   function requireSubtle() {
     if (typeof crypto === 'undefined' || !crypto.subtle) {
       throw new Error('Web Crypto is unavailable — use HTTPS or localhost (secure context) to compute SHA-1/SHA-256/SHA-512/HMAC.');
@@ -249,11 +306,9 @@ export function initHashTool() {
       toast('Enter text to hash, then click Generate Hashes');
       return;
     }
-    // A file hash (or a worker-backed text hash) in flight owns the result
-    // rows: starting another run now would interleave both outputs. (File
-    // start blocks text via the disabled Generate button; this covers paths
-    // where it is enabled.)
-    if (hashFile._busy) {
+    // Any active text or file run owns the result rows: starting another run
+    // now would interleave both outputs.
+    if (activeHashRun) {
       toast('Already hashing — please wait');
       return;
     }
@@ -268,17 +323,16 @@ export function initHashTool() {
       }
       return;
     }
-    hashGenBtn.disabled = true;
     const key = hmacKeyEl.value;
     if (key.length > 20000) {
       toast('HMAC key too long (max 20000 chars)');
-      hashGenBtn.disabled = false;
       return;
     }
     if (key.length > 0 && key.length < 8) {
       toast('Warning: HMAC key is very short — use a longer secret');
     }
     const isHmac = key.length > 0;
+    const run = beginHashRun();
 
     for (const id in hashIds) {
       const el = $(id);
@@ -287,6 +341,7 @@ export function initHashTool() {
 
     try {
       const setHash = (id, text, muted) => {
+        if (!isActiveHashRun(run)) return;
         const el = $(id);
         if (!el) return;
         el.textContent = text;
@@ -296,6 +351,7 @@ export function initHashTool() {
         setHash('h-md5', hmacMd5(key, input), false);
         for (const id in shaAlgos) {
           const v = await hmac(shaAlgos[id], key, input);
+          if (!isActiveHashRun(run)) return;
           setHash(id, v, false);
         }
         // HMAC-SHA3 is intentionally not implemented (no standard test vectors
@@ -305,6 +361,7 @@ export function initHashTool() {
       } else {
         for (const id in shaAlgos) {
           const v = await sha(shaAlgos[id], input);
+          if (!isActiveHashRun(run)) return;
           setHash(id, v, false);
         }
         // Heavy pure-JS digests (MD5 + SHA-3) move to the worker for large
@@ -312,23 +369,22 @@ export function initHashTool() {
         // seconds and the run can be cancelled. Small text stays inline:
         // worker start-up would cost more than the hashing itself.
         if (inputBytes.length >= HASH_WORKER_MIN_BYTES) {
-          const cancelBtn = $('hashCancel');
           let handle = null;
           let completed = false;
-          hashFile._busy = true;
           try {
             handle = hashInWorker(inputBytes.buffer, 120000);
-            hashFile._cancel = () => { try { if (handle) handle.cancel(); } catch { /* ignore */ } };
-            if (cancelBtn) {
-              cancelBtn.classList.remove('is-hidden');
-              cancelBtn.onclick = () => { try { if (handle) handle.cancel(); } catch { /* ignore */ } };
-            }
+            const cancel = () => { try { if (handle) handle.cancel(); } catch { /* ignore */ } };
+            setHashRunCancel(run, cancel);
+            showHashCancel(run, cancel);
             const res = await handle.promise;
+            if (!isActiveHashRun(run)) return;
             setHash('h-md5', res.md5, false);
             setHash('h-sha3_256', res.sha3_256, false);
             setHash('h-sha3_512', res.sha3_512, false);
             completed = true;
           } catch (workerErr) {
+            // Clear may have detached this run while the worker was aborting.
+            if (!isActiveHashRun(run)) return;
             if (workerErr && /cancelled by user/i.test(workerErr.message || '')) {
               for (const id in hashIds) {
                 const el = $(id);
@@ -345,11 +401,12 @@ export function initHashTool() {
               completed = true;
             }
           } finally {
-            hashFile._cancel = null;
-            hashFile._busy = false;
-            if (cancelBtn) { cancelBtn.classList.add('is-hidden'); cancelBtn.onclick = null; }
+            if (isActiveHashRun(run)) {
+              setHashRunCancel(run, null);
+              hideHashCancel();
+            }
           }
-          if (!completed) return;
+          if (!isActiveHashRun(run) || !completed) return;
         } else {
           setHash('h-md5', md5(input), false);
           const bytes = inputBytes;
@@ -360,9 +417,11 @@ export function initHashTool() {
       // NOTE: no automatic URL sync here — input text may itself be a secret
       // (e.g. hashing a password). Per-tool Copy is the only export path; the
       // topbar Share sends just the clean page URL.
+      if (!isActiveHashRun(run)) return;
       if (!skipFocus) focusResult(hashResultsEl);
       toast('Hashes generated');
     } catch (e) {
+      if (!isActiveHashRun(run)) return;
       // Never leave stale "computing..." rows behind (e.g. WebCrypto
       // unavailable outside a secure context) — reset to placeholders.
       for (const id in hashIds) {
@@ -371,7 +430,7 @@ export function initHashTool() {
       }
       toast('Hash error: ' + e.message);
     } finally {
-      hashGenBtn.disabled = false;
+      finishHashRun(run);
     }
   }
 
@@ -379,10 +438,9 @@ export function initHashTool() {
 
   if ($('hashClear')) {
     $('hashClear').addEventListener('click', () => {
-      // Abort a running file hash first: otherwise the worker resolves
-      // afterwards and resurrects stale digests (plus a "File hashed" toast)
-      // right after the user cleared. The cancel path resets rows itself.
-      try { if (hashFile._busy && hashFile._cancel) hashFile._cancel(); } catch { /* best-effort */ }
+      // Detach and, where possible, cancel the current run. Generate becomes
+      // available immediately even if an uncancellable browser read continues.
+      clearHashRun();
       Object.keys(hashIds).forEach(id => {
         const el = $(id);
         if (!el) return;
@@ -455,12 +513,12 @@ export function initHashTool() {
       toast('File too large (max 100 MB)');
       return;
     }
-    if (hashFile._busy) {
+    if (activeHashRun) {
       toast('Already hashing — please wait');
       return;
     }
-    hashFile._busy = true;
-    if (hashGenBtn) hashGenBtn.disabled = true;
+    const run = beginHashRun();
+    const isStale = () => !isActiveHashRun(run);
     const hi = $('hashInput');
     const hk = $('hmacKey');
     if (hi) {
@@ -474,12 +532,14 @@ export function initHashTool() {
     }
     try {
       const buf = await file.arrayBuffer();
+      if (isStale()) return;
       requireSubtle();
       // Digest SHA-1/256/512 in parallel on the same buffer (independent ops).
       const shaEntries = Object.entries(shaAlgos);
       const shaResults = await Promise.all(
         shaEntries.map(([id, algo]) => crypto.subtle.digest(algo, buf).then((h) => [id, h]))
       );
+      if (isStale()) return;
       for (const [id, h] of shaResults) {
         const el = $(id);
         if (el) {
@@ -501,12 +561,12 @@ export function initHashTool() {
       // Cancel button: visible only while the worker job is in flight.
       // The handle is also exposed for hashClear so clearing mid-hash aborts
       // the worker instead of letting stale digests resurrect afterwards.
-      const cancelBtn = $('hashCancel');
       let workerHandle = null;
       const hideCancel = () => {
         workerHandle = null;
+        if (!isActiveHashRun(run)) return;
         hashFile._cancel = null;
-        if (cancelBtn) { cancelBtn.classList.add('is-hidden'); cancelBtn.onclick = null; }
+        hideHashCancel();
       };
       try {
         setBg('h-md5', 'computing in background...');
@@ -517,22 +577,22 @@ export function initHashTool() {
         const mb = buf.byteLength / (1024 * 1024);
         const scaledTimeout = Math.min(600000, 120000 + mb * 15000);
         workerHandle = hashInWorker(buf, scaledTimeout);
-        hashFile._cancel = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
-        if (cancelBtn) {
-          cancelBtn.classList.remove('is-hidden');
-          cancelBtn.onclick = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
-        }
+        const cancel = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
+        setHashRunCancel(run, cancel);
+        showHashCancel(run, cancel);
         let res;
         try {
           res = await workerHandle.promise;
         } finally {
           hideCancel();
         }
+        if (isStale()) return;
         setDone('h-md5', res.md5);
         setDone('h-sha3_256', res.sha3_256);
         setDone('h-sha3_512', res.sha3_512);
       } catch (e) {
         hideCancel();
+        if (isStale()) return;
         if (e && /cancelled by user/i.test(e.message || '')) {
           // User abort: reset rows and stop — never run the main-thread
           // fallback after an explicit cancel (the outer finally clears busy).
@@ -545,6 +605,7 @@ export function initHashTool() {
         // freezing the tab for tens of seconds. MD5 builds a full in-memory
         // string copy, so it is skipped for very large files to avoid OOM.
         const bytes = new Uint8Array(await file.arrayBuffer());
+        if (isStale()) return;
         if (bytes.length > 10 * 1024 * 1024) {
           setBg('h-sha3_256', 'Skipped for files > 10 MB to keep the page responsive.');
           setBg('h-sha3_512', 'Skipped for files > 10 MB to keep the page responsive.');
@@ -558,20 +619,21 @@ export function initHashTool() {
           setDone('h-md5', md5RawBytes(bytes));
         }
       }
+      if (isStale()) return;
       focusResult($('hashResults'));
       toast('File hashed: ' + file.name);
     } catch (e) {
+      if (isStale()) return;
       toast('File hash error: ' + e.message);
       for (const id in hashIds) {
         const el = $(id);
         if (el) { el.textContent = '—'; el.classList.add('muted'); }
       }
     } finally {
-      if (hashGenBtn) hashGenBtn.disabled = false;
-      hashFile._busy = false;
+      finishHashRun(run);
     }
   }
-  // Explicit init: generateHashes checks hashFile._busy even before any file
+  // Explicit init: generateHashes checks the active run even before any file
   // was ever hashed — avoid relying on undefined-as-falsy via hoisting.
   hashFile._busy = false;
 

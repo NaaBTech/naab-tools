@@ -21,6 +21,7 @@ import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, ur
 import { md5, hmacMd5, sha3_pure } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
+import { parseUnixTimestamp } from '../js/tools/ts.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../js/core/utils.js';
 import { hasUnsafeIntegers, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
 import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
@@ -28,6 +29,7 @@ import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } f
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
 import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii } from '../js/tools/ipdns.js';
 import { tokenizeLine, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
+import { isValidIsoDate } from './iso-date.mjs';
 
 let pass = 0, fail = 0;
 function eq(name, got, want) {
@@ -112,6 +114,38 @@ eq('url decode unicode', urlDecode('%E2%9C%93'), '✓');
 try { urlDecode('%E0%A4%A'); fail++; console.log('FAIL url decode malformed escape must throw'); } catch { pass++; }
 eq('detect b64url segment', detectFormat('eyJzdWIiOiIx-MjM0_In0abc')?.format, 'b64url');
 eq('timestamp is not hex', detectFormat('1700000000'), null);
+
+// --- strict sitemap dates (verify-deploy's actual helper) ---
+for (const d of ['2026-02-28', '2024-02-29', '2026-11-10', '2000-02-29', '0000-02-29']) {
+  eq('iso date valid ' + d, isValidIsoDate(d), true);
+}
+for (const d of [
+  '2026-02-31', '2026-02-29', '2026-13-01', '2026-00-10', '2026-04-31',
+  '2026-01-00', '2025-02-29', '2100-02-29', '', '2026-2-28', '2026-02-8',
+  '2026-02-28T00:00:00Z', '2026/02/28', ' 2026-02-28 ', 'abcd-ef-gh',
+]) {
+  eq('iso date invalid ' + JSON.stringify(d), isValidIsoDate(d), false);
+}
+for (const d of [null, undefined, 20260228, {}, []]) {
+  eq('iso date rejects ' + String(d), isValidIsoDate(d), false);
+}
+
+// --- timestamp parser (shared by conversion and Copy) ---
+eq('ts parse seconds', parseUnixTimestamp('1700000000').seconds, 1700000000);
+eq('ts parse milliseconds', parseUnixTimestamp('1700000000000').seconds, 1700000000);
+eq('ts parse microseconds', parseUnixTimestamp('1700000000000000').seconds, 1700000000);
+eq('ts parse nanoseconds', parseUnixTimestamp('1700000000000000000').seconds, 1700000000);
+eq('ts parse trims whitespace', parseUnixTimestamp(' 0 ').seconds, 0);
+eq('ts parse negative millisecond floors', parseUnixTimestamp('-10000000001').seconds, -10000001);
+eq('ts parse rejects empty', parseUnixTimestamp('  ').ok, false);
+eq('ts parse rejects text', parseUnixTimestamp('12x').ok, false);
+eq('ts parse rejects fraction', parseUnixTimestamp('1.5').ok, false);
+eq('ts parse rejects 31 digits', parseUnixTimestamp('1'.repeat(31)).ok, false);
+eq('ts parse rejects scaled overflow', parseUnixTimestamp('1000000000000000000001').ok, false);
+{
+  const ns = parseUnixTimestamp('1700000000000000000');
+  eq('ts parsed date is exact', ns.date.toISOString(), '2023-11-14T22:13:20.000Z');
+}
 
 // --- json precision + duplicate keys ---
 eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);

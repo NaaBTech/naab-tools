@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isValidIsoDate } from './iso-date.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_ORIGIN = 'https://naabtools.ir';
@@ -78,13 +79,6 @@ async function get(path, init = {}) {
   }
   const body = init.method === 'HEAD' ? '' : await res.text();
   return { res, body, status: res.status, headers: res.headers };
-}
-
-function isValidIsoDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 }
 
 async function check(name, fn) {

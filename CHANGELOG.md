@@ -108,6 +108,24 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   actually holds instead of always saying "Formatted".
 
 ### Fixed
+- Hash Generator: Clear only cancelled an in-flight file hash once the worker
+  handle existed. Clearing during the file read or the SHA-2 digest phase let
+  those continuations write stale digests back into the cleared rows. Clear now
+  detaches the active run immediately, releases Generate without waiting for an
+  uncancellable browser read, and prevents every late success or failure from
+  touching the cleared state or a newer run.
+- JSON Parser: a failed Minify left the previous successful document visible and
+  its text in the Copy buffer, so Copy could export JSON that no longer matched
+  the input. Failed, empty, and oversized Minify now clear the formatted view,
+  tree, view label, path state, and copy buffer.
+- Timestamp Converter: Copy accepted any digit-only string, including values the
+  converter had just rejected as too large. Copy now uses the converter's own
+  parser; malformed non-empty input is refused instead of silently falling back
+  to an unrelated date from the picker.
+- Deployment verifier: sitemap `lastmod` validation now uses a strict,
+  timezone-free calendar check shared with the regression suite. Impossible
+  dates such as `2026-02-31`, non-leap `2026-02-29`, and month/day zero are
+  rejected instead of being normalized by `Date`.
 - Encoder: URL decoding returned the text with its spaces removed, so any
   multi-word value came back mangled (`hello world` → `helloworld`). The decoder
   now returns exactly what the encoding represents — spaces, newlines, `+`, and

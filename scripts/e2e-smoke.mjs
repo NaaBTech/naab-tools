@@ -554,6 +554,91 @@ try {
   );
   ok('hash large text matches MD5 + SHA3-256 vectors', true);
   ok('hash cancel button hidden again after the run', await ev(`document.getElementById('hashCancel').classList.contains('is-hidden')`));
+  // Deterministic file input helper for the Clear lifecycle tests.
+  await ev(`window.__naabHashFile = (body, delay = 0, fail = false) => {
+    const f = new File([body], 'race-' + Date.now() + '.txt', { type: 'text/plain' });
+    const orig = f.arrayBuffer.bind(f);
+    f.arrayBuffer = () => new Promise((resolve, reject) => {
+      setTimeout(() => {
+        if (fail) reject(new Error('deliberate read failure'));
+        else orig().then(resolve, reject);
+      }, delay);
+    });
+    const dt = new DataTransfer();
+    dt.items.add(f);
+    const inp = document.getElementById('hashFileInput');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    return f.name;
+  }`);
+
+  // Clear during the file-read phase: the button must release immediately,
+  // and a new hash must be able to start before the obsolete read resolves.
+  await ev(`window.__naabHashFile('old-file-content', 700, false)`);
+  await waitFor(`document.getElementById('h-sha256').textContent === 'computing...'`, 'hash file read started');
+  await click('hashClear');
+  ok('hash Clear releases Generate immediately during a file read', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+  ok('hash Clear resets rows immediately during a file read', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+  await click('hashClear');
+  ok('repeated hash Clear remains safe and available', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+  await fill('hashInput', 'abc');
+  await click('hashGenBtn');
+  await waitFor(`document.getElementById('h-sha256').textContent.trim() === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`, 'new hash after clear');
+  ok('new hash starts while the obsolete file read is still pending', true);
+  await new Promise((r) => setTimeout(r, 1000));
+  ok('old file read cannot overwrite a newer hash', await ev(`document.getElementById('h-md5').textContent.trim() === '900150983cd24fb0d6963f7d28e17f72' && document.getElementById('h-sha256').textContent.trim() === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`));
+  ok('Generate remains available after the stale read resolves', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+  drainErrors('hash clear during file read');
+
+  // Clear during SHA-2 processing: delay crypto.subtle.digest so the race is
+  // deterministic, then prove the late digest cannot repopulate the rows.
+  const digestHooked = await ev(`(() => {
+    const subtle = crypto.subtle;
+    const orig = subtle.digest;
+    const delayed = async function (...args) {
+      await new Promise((r) => setTimeout(r, 500));
+      return orig.apply(subtle, args);
+    };
+    try { Object.defineProperty(subtle, 'digest', { configurable: true, writable: true, value: delayed }); }
+    catch { try { subtle.digest = delayed; } catch { return false; } }
+    window.__naabDigestRestore = () => { try { delete subtle.digest; } catch { /* ignore */ } };
+    return true;
+  })()`);
+  ok('test can delay Web Crypto SHA-2 work', digestHooked === true);
+  if (digestHooked) {
+    await ev(`window.__naabHashFile('sha-race', 0, false)`);
+    await waitFor(`document.getElementById('h-sha256').textContent === 'computing...'`, 'hash SHA-2 started');
+    await click('hashClear');
+    ok('hash Clear releases Generate immediately during SHA-2', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+    await new Promise((r) => setTimeout(r, 800));
+    ok('late SHA-2 results cannot repopulate cleared rows', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+    await ev(`window.__naabDigestRestore()`);
+    drainErrors('hash clear during SHA-2');
+  }
+
+  // Clear during the worker phase: cancel the worker and leave the rows clear.
+  await ev(`(() => {
+    const inp = document.getElementById('hashInput');
+    inp.value = 'w'.repeat(300 * 1024);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('hashGenBtn').click();
+  })()`);
+  await waitFor(`!document.getElementById('hashCancel').classList.contains('is-hidden')`, 'hash worker started');
+  await click('hashClear');
+  ok('hash Clear releases Generate immediately during a worker run', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+  await new Promise((r) => setTimeout(r, 900));
+  ok('cleared worker results stay cleared', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+  ok('worker cancel button is hidden after Clear', await ev(`document.getElementById('hashCancel').classList.contains('is-hidden')`));
+  drainErrors('hash clear during worker');
+
+  // A failed obsolete read must also stay silent after Clear.
+  await ev(`window.__naabHashFile('will-fail', 300, true)`);
+  await waitFor(`document.getElementById('h-sha256').textContent === 'computing...'`, 'hash failing read started');
+  await click('hashClear');
+  await new Promise((r) => setTimeout(r, 600));
+  ok('failed obsolete file read cannot repopulate cleared rows', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+  ok('failed obsolete file read leaves Generate available', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+  drainErrors('hash failed clear path');
   // The disabled->enabled cycle must not composite the button below its
   // resting contrast (6.43:1 dark) while clickable: re-enable is an opacity
   // SNAP, so no active frame dips. A future "transition: all" would regress.
@@ -711,6 +796,27 @@ try {
   await click('jsonParse');
   await waitFor(`document.querySelector('#jsonFormatted .json-error')`, 'json error box');
   ok('json syntax error keeps a located line/column', /Line 1, Column 7/.test(await text('jsonFormatted')));
+
+  // Regression: a failed Minify cleared only the status, leaving the previous
+  // successful document visible and lastValidJsonText copyable. Clear every
+  // output path, then prove Copy has nothing stale to export.
+  await fill('jsonInput', '{"stale":true}');
+  await click('jsonParse');
+  await waitFor(`document.querySelector('#jsonFormatted .json-region[data-path="$root"]')`, 'json stale seed');
+  await fill('jsonInput', '{"a": }');
+  await click('jsonMinify');
+  await waitFor(`/Invalid JSON/.test(document.getElementById('jsonStatus')?.textContent || '')`, 'json minify error');
+  ok('json failed minify clears the stale document', await ev(`document.querySelectorAll('#jsonFormatted .json-region').length === 0 && /JSON Syntax Error/.test(document.getElementById('jsonFormatted')?.textContent || '')`));
+  ok('json failed minify clears the stale tree', await ev(`document.querySelectorAll('#jsonTree .json-row').length === 0`));
+  await ev(`(() => {
+    window.__naabCopied = null;
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__naabCopied = t; } } });
+    } catch { /* clipboard override is best-effort */ }
+    document.getElementById('jsonCopy').click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 100));
+  ok('json failed minify clears the copy buffer', (await ev('window.__naabCopied')) === null);
   drainErrors('json extras');
 
   // --- ts: epoch 0 is 1970 ---
@@ -718,6 +824,20 @@ try {
   await fill('tsUnixInput', '0');
   await waitFor(`(document.getElementById('tsUtc')?.textContent || '').includes('1970')`, 'ts output');
   ok('ts epoch renders', true);
+  // Copy shared the old digit-only check, so it exported a 31-digit value that
+  // the converter had just rejected as too large.
+  await fill('tsUnixInput', '1'.repeat(31));
+  await waitFor(`/30 digits or fewer/.test(document.getElementById('tsUtc')?.textContent || '')`, 'ts overflow error');
+  await ev(`(() => {
+    window.__naabCopied = null;
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__naabCopied = t; } } });
+    } catch { /* clipboard override is best-effort */ }
+    document.getElementById('tsCopy').click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 100));
+  ok('ts copy refuses an out-of-range timestamp', (await ev('window.__naabCopied')) === null);
+  await fill('tsUnixInput', '0');
   drainErrors('ts interact');
   await a11y('ts');
 
