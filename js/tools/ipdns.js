@@ -224,6 +224,20 @@ export function initIpdnsTool() {
     if (b) b.style.display = 'none';
   }
 
+  // The lookup target is the input, not the response. Editing it while a
+  // request is pending detaches that request (lookupSeq) and releases the
+  // buttons immediately; a stale response must not repaint the new target's
+  // panel or leave the form disabled until its timeout.
+  function cancelLookupForInputChange() {
+    const myIp = $('lookupMyIp');
+    if (!lookupBtn.disabled && !(myIp && myIp.disabled)) return;
+    lookupSeq++;
+    lookupBtn.disabled = false;
+    if (myIp) myIp.disabled = false;
+    resetLookupView();
+    setStatusEmpty('Input changed', 'Previous lookup cancelled — press Lookup to search the new value.');
+  }
+
   async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
     let lastErr = new Error('All service endpoints failed to respond');
     if (typeof AbortController === 'undefined') {
@@ -560,6 +574,7 @@ async function lookupIp(ip, allowFocus = true) {
       lookupBtn.click();
     }
   });
+  _lookupInputEl.addEventListener('input', cancelLookupForInputChange);
 
   lookupBtn.addEventListener('click', () => {
     const inputEl = $('lookupInput');
@@ -693,23 +708,35 @@ async function lookupIp(ip, allowFocus = true) {
   if ($('lookupMyIp')) {
     $('lookupMyIp').addEventListener('click', async () => {
       const btn = $('lookupMyIp');
+      // Detection and the lookup it triggers are one logical operation. The
+      // token also covers the gap before lookupIp() takes over its own
+      // sequence, so editing the input during detection cannot be overwritten
+      // by a late public-IP result.
+      const mySeq = ++lookupSeq;
       btn.disabled = true;
       lookupBtn.disabled = true;
       setStatusSpinner('Fetching your public IP...');
 
       try {
         const found = await detectPublicIp();
+        if (mySeq !== lookupSeq) return;
         $('lookupInput').value = found.ip;
         toast(`Detected public ${found.version}: ${found.ip}`);
         await lookupIp(found.ip);
       } catch (e) {
+        if (mySeq !== lookupSeq) return;
         // A failed detection must not leave the previous target's table and
         // Copy button beside the new error (same rule as lookupIp/Domain).
         resetLookupView();
         setStatusBadge('err', 'Error', 'Could not determine public IP: ' + e.message);
       } finally {
-        btn.disabled = false;
-        lookupBtn.disabled = false;
+        // After a successful detection lookupIp() owns and releases the
+        // buttons through its newer sequence. Only an unchanged sequence
+        // (detection failed, or was cancelled) may release them here.
+        if (mySeq === lookupSeq) {
+          btn.disabled = false;
+          lookupBtn.disabled = false;
+        }
       }
     });
   }

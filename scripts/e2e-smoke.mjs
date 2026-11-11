@@ -538,6 +538,31 @@ try {
   await click('hashGenBtn');
   await waitFor(`document.getElementById('h-md5') && !document.getElementById('h-md5').classList.contains('muted')`, 'hash rows');
   ok("hash md5('abc')", (await text('h-md5')).trim() === '900150983cd24fb0d6963f7d28e17f72');
+  // Editing the text mid-run must detach the old digest: results belong to the
+  // exact input captured at Generate, never to whatever is typed later.
+  const textDigestHooked = await ev(`(() => {
+    const subtle = crypto.subtle;
+    const orig = subtle.digest.bind(subtle);
+    crypto.subtle.digest = async (...args) => {
+      await new Promise((r) => setTimeout(r, 500));
+      return orig(...args);
+    };
+    window.__naabTextDigestRestore = () => { crypto.subtle.digest = orig; };
+    return true;
+  })()`);
+  ok('test can delay text digest work', textDigestHooked === true);
+  if (textDigestHooked) {
+    await fill('hashInput', 'first input');
+    await click('hashGenBtn');
+    await waitFor(`document.getElementById('h-sha256').textContent === 'computing...'`, 'text hash started');
+    await fill('hashInput', 'edited input');
+    ok('editing hash input cancels the pending run', await ev(`document.getElementById('hashGenBtn').disabled === false`));
+    ok('editing hash input resets pending rows', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+    await new Promise((r) => setTimeout(r, 800));
+    ok('late digest cannot repopulate rows after an input edit', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+    await ev(`window.__naabTextDigestRestore()`);
+    drainErrors('hash input edit race');
+  }
   // Text above the worker threshold takes the off-thread path (MD5 + SHA-3 in
   // hash-worker.js). The digests must still match the known vectors — a
   // transfer/encoding mistake there would only show up for big pastes.
@@ -673,6 +698,81 @@ try {
   await click('aesGo');
   await waitFor(`!document.getElementById('aesOutput')?.classList.contains('empty')`, 'aes output');
   ok('aes encrypt output', (await text('aesOutput')).trim().length > 0);
+  // Cancellation: delay key derivation so Clear and a mode switch happen
+  // while the operation is genuinely in flight, then prove the late result
+  // cannot repopulate cleared output.
+  await ev(`(() => {
+    const orig = crypto.subtle.deriveKey.bind(crypto.subtle);
+    crypto.subtle.deriveKey = async (...args) => {
+      await new Promise((r) => setTimeout(r, 800));
+      return orig(...args);
+    };
+    window.__aesRestoreCrypto = () => { crypto.subtle.deriveKey = orig; };
+  })()`);
+  await fill('aesInput', 'clear-race probe');
+  await fill('aesPass', 'clear-race-passphrase-123');
+  await click('aesGo');
+  await waitFor(`document.getElementById('aesGo')?.disabled === true`, 'aes clear race started');
+  await click('aesClear');
+  ok('aes Clear cancels an in-flight operation', await ev(`(() => {
+    const out = document.getElementById('aesOutput');
+    return document.getElementById('aesGo').disabled === false &&
+      !!out && out.classList.contains('empty') &&
+      out.textContent.trim() === 'Output will appear here.' &&
+      (document.getElementById('aesStatus')?.textContent || '').trim() === '';
+  })()`));
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('aes late result cannot refill cleared output', await ev(`(() => {
+    const out = document.getElementById('aesOutput');
+    return document.getElementById('aesGo').disabled === false &&
+      !!out && out.classList.contains('empty') &&
+      out.textContent.trim() === 'Output will appear here.' &&
+      (document.getElementById('aesStatus')?.textContent || '').trim() === '' &&
+      !document.querySelector('#aesMeta .meta-row');
+  })()`));
+
+  await fill('aesInput', 'mode-race probe');
+  await fill('aesPass', 'mode-race-passphrase-123');
+  await click('aesGo');
+  await waitFor(`document.getElementById('aesGo')?.disabled === true`, 'aes mode race started');
+  await ev(`(() => { const el = document.getElementById('aesMode'); el.value = 'decrypt'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  ok('aes mode switch cancels an in-flight operation', await ev(`(() => {
+    const out = document.getElementById('aesOutput');
+    return document.getElementById('aesGo').disabled === false &&
+      !!out && out.classList.contains('empty') &&
+      out.textContent.trim() === 'Output will appear here.';
+  })()`));
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('aes late result cannot refill mode-switched output', await ev(`(() => {
+    const out = document.getElementById('aesOutput');
+    return document.getElementById('aesGo').disabled === false &&
+      !!out && out.classList.contains('empty') &&
+      out.textContent.trim() === 'Output will appear here.' &&
+      !document.querySelector('#aesMeta .meta-row');
+  })()`));
+
+  await ev(`(() => { const el = document.getElementById('aesMode'); el.value = 'encrypt'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await fill('aesInput', 'edit-race probe');
+  await fill('aesPass', 'edit-race-passphrase-123');
+  await click('aesGo');
+  await waitFor(`document.getElementById('aesGo')?.disabled === true`, 'aes edit race started');
+  await fill('aesInput', 'edited while running');
+  ok('aes input edit cancels an in-flight operation', await ev(`(() => {
+    const out = document.getElementById('aesOutput');
+    return document.getElementById('aesGo').disabled === false &&
+      !!out && out.classList.contains('empty') &&
+      out.textContent.trim() === 'Output will appear here.' &&
+      /Cancelled/.test(document.getElementById('aesStatus')?.textContent || '');
+  })()`));
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('aes late result cannot refill edit-cancelled output', await ev(`(() => {
+    const out = document.getElementById('aesOutput');
+    return !!out && out.classList.contains('empty') &&
+      out.textContent.trim() === 'Output will appear here.' &&
+      /Cancelled/.test(document.getElementById('aesStatus')?.textContent || '') &&
+      !document.querySelector('#aesMeta .meta-row');
+  })()`));
+  await ev(`window.__aesRestoreCrypto()`);
   drainErrors('aes interact');
   await a11y('aes');
 
@@ -704,13 +804,82 @@ try {
   await click('jwtVerifyBtn');
   await waitFor(`((document.getElementById('jwtVerifyStatus')?.textContent) || '').trim().length > 0`, 'jwt verify');
   ok('jwt verifies HS256 sample', /valid/i.test(await text('jwtVerifyStatus')));
+  // Clear during a delayed signature verification must cancel the write-back.
+  await ev(`(() => {
+    const orig = crypto.subtle.verify.bind(crypto.subtle);
+    crypto.subtle.verify = async (...args) => {
+      await new Promise((r) => setTimeout(r, 800));
+      return orig(...args);
+    };
+    window.__jwtRestoreCrypto = () => { crypto.subtle.verify = orig; };
+  })()`);
+  await click('jwtSampleBtn');
+  await fill('jwtSecretKey', 'your-256-bit-secret');
+  await click('jwtVerifyBtn');
+  await waitFor(`document.getElementById('jwtVerifyBtn')?.disabled === true`, 'jwt clear race started');
+  await click('jwtClear');
+  ok('jwt Clear cancels an in-flight verification', await ev(`(() => {
+    return document.getElementById('jwtVerifyBtn').disabled === false &&
+      document.getElementById('jwtInput').value === '' &&
+      (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
+  })()`));
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('jwt late verification cannot refill cleared status', await ev(`(() => {
+    return document.getElementById('jwtVerifyBtn').disabled === false &&
+      document.getElementById('jwtInput').value === '' &&
+      (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
+  })()`));
+
+  await click('jwtSampleBtn');
+  await fill('jwtSecretKey', 'your-256-bit-secret');
+  await click('jwtVerifyBtn');
+  await waitFor(`document.getElementById('jwtVerifyBtn')?.disabled === true`, 'jwt edit race started');
+  await fill('jwtSecretKey', 'a-different-secret');
+  ok('jwt secret edit cancels an in-flight verification', await ev(`(() => {
+    return document.getElementById('jwtVerifyBtn').disabled === false &&
+      (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
+  })()`));
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('jwt late verification cannot refill edit-cancelled status', await ev(`(() => {
+    return document.getElementById('jwtVerifyBtn').disabled === false &&
+      (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
+  })()`));
+  await ev(`window.__jwtRestoreCrypto()`);
   drainErrors('jwt interact');
   await a11y('jwt');
 
-  // --- ipdns: load only (lookups call metered third-party APIs) ---
+  // --- ipdns: lookups are stubbed locally; no metered provider is called ---
   await load('/ipdns/', 'ipdns');
   drainErrors('ipdns load');
   await a11y('ipdns');
+  await ev(`(() => {
+    const orig = window.fetch;
+    window.__naabIpdnsRestoreFetch = () => { window.fetch = orig; };
+    window.fetch = async () => {
+      await new Promise((r) => setTimeout(r, 500));
+      return new Response(JSON.stringify({ ip: '8.8.8.8', success: true, country: 'US' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+  })()`);
+  await fill('lookupInput', '8.8.8.8');
+  await click('lookupBtn');
+  await waitFor(`document.getElementById('lookupBtn').disabled === true`, 'ip lookup started');
+  await fill('lookupInput', '1.1.1.1');
+  ok('editing the IP target cancels the pending lookup', await ev(`document.getElementById('lookupBtn').disabled === false`));
+  ok('editing the IP target clears the previous table', await ev(`!document.querySelector('#lookupResults table')`));
+  await new Promise((r) => setTimeout(r, 750));
+  ok('stale IP response cannot paint the new target', await ev(`!document.querySelector('#lookupResults table') && /Input changed/.test(document.getElementById('lookupStatus').textContent || '')`));
+  await fill('lookupInput', 'typed.example');
+  await click('lookupMyIp');
+  await waitFor(`document.getElementById('lookupMyIp').disabled === true`, 'my-IP detection started');
+  await fill('lookupInput', 'kept.example');
+  await new Promise((r) => setTimeout(r, 750));
+  ok('late public-IP detection cannot overwrite typed input', await ev(`document.getElementById('lookupInput').value === 'kept.example'`));
+  ok('late public-IP detection leaves the controls usable', await ev(`document.getElementById('lookupMyIp').disabled === false && document.getElementById('lookupBtn').disabled === false`));
+  await ev(`window.__naabIpdnsRestoreFetch()`);
+  drainErrors('ipdns input race');
 
   // --- cidr: calculate + table ---
   await load('/cidr/', 'cidr');
@@ -744,6 +913,42 @@ try {
     try { dz.click(); } finally { inp.click = orig; }
     return opened;
   })()`));
+  // FileReader has no abort(): prove a late load cannot refill a cleared editor
+  // or overwrite text the user typed after choosing the file.
+  await ev(`window.__naabJsonFile = (body, delay = 0) => {
+    const Orig = window.FileReader;
+    class DelayedReader {
+      readAsText() {
+        setTimeout(() => { if (this.onload) this.onload({ target: { result: body } }); }, delay);
+      }
+    }
+    window.FileReader = DelayedReader;
+    try {
+      const f = new File(['placeholder'], 'race-' + Date.now() + '.json', { type: 'application/json' });
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      const inp = document.getElementById('jsonFile');
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    } finally {
+      window.FileReader = Orig;
+    }
+  }`);
+  await ev(`window.__naabJsonFile('{"late":true}', 500)`);
+  await click('jsonClear');
+  await new Promise((r) => setTimeout(r, 700));
+  ok('json Clear cancels a pending file read', await ev(`document.getElementById('jsonInput').value === '' && document.getElementById('jsonFormatted').textContent.trim() === ''`));
+  await ev(`window.__naabJsonFile('{"late":true}', 500)`);
+  await fill('jsonInput', '{"typed":true}');
+  await new Promise((r) => setTimeout(r, 700));
+  ok('typing supersedes a pending JSON file read', await ev(`document.getElementById('jsonInput').value === '{"typed":true}'`));
+  // A second selection must win even when the first read finishes later.
+  await ev(`window.__naabJsonFile('{"first":true}', 700)`);
+  await new Promise((r) => setTimeout(r, 50));
+  await ev(`window.__naabJsonFile('{"second":true}', 100)`);
+  await new Promise((r) => setTimeout(r, 900));
+  ok('newer JSON file selection wins over an older pending read', await ev(`document.getElementById('jsonInput').value === '{"second":true}' && (document.getElementById('jsonFormatted').textContent || '').includes('second')`));
+  drainErrors('json file read race');
   await a11y('json');
 
   // JSON tree semantics: containers are buttons with a state, leaves are not.

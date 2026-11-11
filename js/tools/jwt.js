@@ -154,6 +154,10 @@ export function initJwtTool() {
 
   let jwtTimer = null;
   let jwtCountdownUpdate = null;
+  // Signature verification is async. Decode/Clear or editing the token
+  // invalidates in-flight verification so a late result cannot reappear
+  // beside a different (or cleared) token.
+  let jwtVerifySeq = 0;
   function jwtClearTimer() {
     if (jwtTimer) {
       clearInterval(jwtTimer);
@@ -252,6 +256,8 @@ export function initJwtTool() {
     const pEl = $('jwtPayload');
     const sEl = $('jwtSig');
     if (!inputEl || !status || !hEl || !pEl || !sEl) return;
+    jwtVerifySeq++;
+    if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
     // Pasted tokens often wrap with newlines/spaces: strip ALL whitespace so
     // decode matches the verify path (which already strips it).
     const token = inputEl.value.replace(/\s+/g, '');
@@ -460,6 +466,17 @@ export function initJwtTool() {
   const jwtSecretKey = $('jwtSecretKey');
   const jwtVerifyStatus = $('jwtVerifyStatus');
 
+  // A retyped/pasted token or secret makes any previous verification result
+  // irrelevant; an in-flight verification is invalidated at the same time.
+  for (const el of [$('jwtInput'), jwtSecretKey]) {
+    if (!el) continue;
+    el.addEventListener('input', () => {
+      jwtVerifySeq++;
+      if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
+      if (jwtVerifyStatus) clearChildren(jwtVerifyStatus);
+    });
+  }
+
   if (jwtVerifyBtn) {
     jwtVerifyBtn.addEventListener('click', async () => {
       if (jwtVerifyBtn.disabled) return;
@@ -532,6 +549,7 @@ export function initJwtTool() {
         return;
       }
 
+      const verifyRun = ++jwtVerifySeq;
       jwtVerifyStatus.appendChild(makeSpinner('Verifying...'));
 
       // Short HMAC secrets are brute-forceable — warn like hash.js does (<8 chars).
@@ -543,6 +561,7 @@ export function initJwtTool() {
       jwtVerifyBtn.disabled = true;
       try {
         const isValid = await verifyJwtSignature(token, secret, normalizedAlg);
+        if (verifyRun !== jwtVerifySeq) return;
         clearChildren(jwtVerifyStatus);
         if (isValid) {
           // Signature validity is not token validity: surface exp/nbf state alongside
@@ -570,11 +589,12 @@ export function initJwtTool() {
           jwtVerifyStatus.appendChild(document.createTextNode(' Signature mismatch. Secret key or payload is incorrect.'));
         }
       } catch (err) {
+        if (verifyRun !== jwtVerifySeq) return;
         clearChildren(jwtVerifyStatus);
         jwtVerifyStatus.appendChild(makeBadge('err', 'Verification Failed'));
         jwtVerifyStatus.appendChild(document.createTextNode(' ' + err.message));
       } finally {
-        jwtVerifyBtn.disabled = false;
+        if (verifyRun === jwtVerifySeq) jwtVerifyBtn.disabled = false;
       }
     });
   }
@@ -599,6 +619,8 @@ export function initJwtTool() {
       const hEl = $('jwtHeader');
       const pEl = $('jwtPayload');
       const sEl = $('jwtSig');
+      jwtVerifySeq++;
+      if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
       if (inputNode) {
         inputNode.value = '';
         inputNode.dispatchEvent(new Event('input', { bubbles: true }));

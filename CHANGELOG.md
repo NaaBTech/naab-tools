@@ -108,16 +108,38 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   actually holds instead of always saying "Formatted".
 
 ### Fixed
+- AES Encrypt / Decrypt: Clear, a mode switch, or editing the input/passphrase
+  during PBKDF2/decryption left the operation running, so its late result could
+  repopulate output and metadata that had already been cleared, re-scoped, or
+  changed. Each run now carries a generation token; those paths invalidate it
+  and release the Execute button, and stale completions cannot touch output,
+  status, metadata, or focus.
+- JWT Debugger: Clear, Decode, or editing the token/secret during signature
+  verification let the late result write "Signature Valid/Invalid" beside a
+  different or cleared token. In-flight verification is now invalidated on all
+  three paths, and its button state is restored immediately.
+- Hash Generator: editing the text or HMAC key during a text hash left the run
+  alive, so a digest for the old value could replace the rows after the input
+  had changed. An input edit now cancels the run, resets pending rows, and
+  releases Generate; file hashes remain tied to their selected file.
 - Hash Generator: Clear only cancelled an in-flight file hash once the worker
   handle existed. Clearing during the file read or the SHA-2 digest phase let
   those continuations write stale digests back into the cleared rows. Clear now
   detaches the active run immediately, releases Generate without waiting for an
   uncancellable browser read, and prevents every late success or failure from
   touching the cleared state or a newer run.
+- JSON Parser: a FileReader started before Clear (or before typing/selecting a
+  newer file) could finish later and refill the cleared editor with stale
+  content. A read-generation token now invalidates every superseded load.
 - JSON Parser: a failed Minify left the previous successful document visible and
   its text in the Copy buffer, so Copy could export JSON that no longer matched
   the input. Failed, empty, and oversized Minify now clear the formatted view,
   tree, view label, path state, and copy buffer.
+- IP/DNS Lookup: editing the target while an IP/domain lookup was pending let
+  the old response replace the panel for the new input, and My IP detection
+  could overwrite text typed after the request started. Input edits now detach
+  the pending operation (including detection), clear stale output, and release
+  the controls immediately.
 - Timestamp Converter: Copy accepted any digit-only string, including values the
   converter had just rejected as too large. Copy now uses the converter's own
   parser; malformed non-empty input is refused instead of silently falling back

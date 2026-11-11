@@ -214,8 +214,8 @@ export function initHashTool() {
     hashCancelBtn.onclick = null;
   }
 
-  function beginHashRun() {
-    const run = { cancel: null };
+  function beginHashRun(kind) {
+    const run = { cancel: null, kind };
     activeHashRun = run;
     hashFile._busy = true;
     hashFile._cancel = null;
@@ -255,6 +255,26 @@ export function initHashTool() {
     if (run && run.cancel) {
       try { run.cancel(); } catch { /* best-effort */ }
     }
+  }
+
+  function resetHashRows() {
+    Object.keys(hashIds).forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = '—';
+      el.classList.add('muted');
+    });
+  }
+
+  // A text run's results describe the exact input/key captured at start. If
+  // either field is edited while Web Crypto/worker work is pending, detach and
+  // cancel the run instead of letting an old digest land beside the new text.
+  function invalidateTextRunForEdit() {
+    const run = activeHashRun;
+    if (!run || run.kind !== 'text') return;
+    clearHashRun();
+    resetHashRows();
+    toast('Hashing cancelled — input changed');
   }
 
   function requireSubtle() {
@@ -332,7 +352,7 @@ export function initHashTool() {
       toast('Warning: HMAC key is very short — use a longer secret');
     }
     const isHmac = key.length > 0;
-    const run = beginHashRun();
+    const run = beginHashRun('text');
 
     for (const id in hashIds) {
       const el = $(id);
@@ -436,17 +456,20 @@ export function initHashTool() {
 
   hashGenBtn.addEventListener('click', () => generateHashes());
 
+  // Editing the text or HMAC key during a text run owns the newer input: the
+  // old digest must not be written under it. File runs are intentionally not
+  // cancelled here — their result belongs to the selected file, not the text.
+  ['hashInput', 'hmacKey'].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener('input', invalidateTextRunForEdit);
+  });
+
   if ($('hashClear')) {
     $('hashClear').addEventListener('click', () => {
       // Detach and, where possible, cancel the current run. Generate becomes
       // available immediately even if an uncancellable browser read continues.
       clearHashRun();
-      Object.keys(hashIds).forEach(id => {
-        const el = $(id);
-        if (!el) return;
-        el.textContent = '—';
-        el.classList.add('muted');
-      });
+      resetHashRows();
       const hi = $('hashInput');
       if (hi) {
         hi.value = '';
@@ -517,7 +540,7 @@ export function initHashTool() {
       toast('Already hashing — please wait');
       return;
     }
-    const run = beginHashRun();
+    const run = beginHashRun('file');
     const isStale = () => !isActiveHashRun(run);
     const hi = $('hashInput');
     const hk = $('hmacKey');

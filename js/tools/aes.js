@@ -109,6 +109,32 @@ export function initAesTool() {
   const aesGoBtn = $('aesGo');
   if (!aesGoBtn) return;
 
+  // Every operation owns a generation token. Clear, a mode switch, or a newer
+  // run invalidates it so a late PBKDF2/decrypt result cannot repopulate
+  // output the user has already cleared or re-scoped.
+  let aesRunSeq = 0;
+  function invalidateAesRun() {
+    aesRunSeq++;
+    aesGoBtn.disabled = false;
+  }
+  function cancelAesRun(reason) {
+    if (!aesGoBtn.disabled) return false;
+    invalidateAesRun();
+    const out = $('aesOutput');
+    if (out) {
+      out.textContent = 'Output will appear here.';
+      out.classList.add('empty');
+    }
+    clearAesMeta();
+    const status = $('aesStatus');
+    if (status) {
+      clearChildren(status);
+      status.appendChild(makeBadge('warn', 'Cancelled'));
+      status.appendChild(document.createTextNode(' ' + reason));
+    }
+    return true;
+  }
+
   function bufToB64(buf) {
     return bytesToB64(buf);
   }
@@ -241,6 +267,7 @@ export function initAesTool() {
       return;
     }
 
+    const runId = ++aesRunSeq;
     aesGoBtn.disabled = true;
     // Keep the 'empty' marker (and its copy guard) until fresh output lands:
     // PBKDF2 runs ~seconds, and a stale ciphertext must never be copyable
@@ -257,11 +284,13 @@ export function initAesTool() {
         const salt = crypto.getRandomValues(new Uint8Array(AES_SALT_LEN));
         const iv = crypto.getRandomValues(new Uint8Array(AES_IV_LEN));
         const key = await deriveAesKey(pass, salt, AES_DEFAULT_ITERATIONS);
+        if (runId !== aesRunSeq) return;
         const ct = await crypto.subtle.encrypt(
           { name: 'AES-GCM', iv, tagLength: AES_TAG_LEN * 8 },
           key,
           new TextEncoder().encode(input)
         );
+        if (runId !== aesRunSeq) return;
         const combined = buildV1Payload(salt, iv, new Uint8Array(ct), AES_DEFAULT_ITERATIONS);
         out.textContent = bufToB64(combined);
         out.classList.remove('empty');
@@ -297,12 +326,14 @@ export function initAesTool() {
         clearChildren(status);
         appendKdfNote(status);
         const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
+        if (runId !== aesRunSeq) return;
         let pt;
         try {
           pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
         } catch {
           throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
         }
+        if (runId !== aesRunSeq) return;
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
         try {
           out.textContent = new TextDecoder('utf-8', { fatal: true }).decode(pt);
@@ -318,13 +349,14 @@ export function initAesTool() {
         focusResult(out);
       }
     } catch (e) {
+      if (runId !== aesRunSeq) return;
       out.textContent = '';
       out.classList.add('empty');
       clearChildren(status);
       status.appendChild(makeBadge('err', 'Error'));
       status.appendChild(document.createTextNode(' ' + e.message));
     } finally {
-      aesGoBtn.disabled = false;
+      if (runId === aesRunSeq) aesGoBtn.disabled = false;
     }
   });
 
@@ -333,6 +365,7 @@ export function initAesTool() {
   // ciphertext can never be mistaken for, or copied as, the other mode's result
   if ($('aesMode')) {
     $('aesMode').addEventListener('change', () => {
+      invalidateAesRun();
       const o = $('aesOutput');
       const st = $('aesStatus');
       if (o) { o.textContent = 'Output will appear here.'; o.classList.add('empty'); }
@@ -346,6 +379,7 @@ export function initAesTool() {
       const inEl = $('aesInput');
       const outEl = $('aesOutput');
       if (!inEl || !outEl) return;
+      invalidateAesRun();
       inEl.value = '';
       inEl.dispatchEvent(new Event('input', { bubbles: true }));
       outEl.textContent = 'Output will appear here.';
@@ -359,6 +393,13 @@ export function initAesTool() {
       clearAesMeta();
       inEl.focus();
     });
+  }
+
+  // Editing either field changes the operation's input. Cancel an active run
+  // instead of letting it finish against the previous snapshot.
+  for (const id of ['aesInput', 'aesPass']) {
+    const el = $(id);
+    if (el) el.addEventListener('input', () => cancelAesRun('Input or passphrase changed — run the operation again.'));
   }
 
   if ($('aesCopy')) {

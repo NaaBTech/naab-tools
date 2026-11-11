@@ -237,6 +237,10 @@ export function initJsonTool() {
   const pathParents = new Map();
   const clearPathState = () => { pathMap.clear(); pathParents.clear(); };
   let lastValidJsonText = '';
+  // FileReader has no portable abort for a read already in progress. A run
+  // token makes late reads harmless after Clear, a newer file selection, or
+  // typing in the editor.
+  let jsonFileReadSeq = 0;
   // The "Formatted" view button doubles as the label of the pretty/minified
   // mode, so it has to name what the pane actually shows after Minify.
   const jsonFormattedViewBtn = document.querySelector('.json-view[data-jview="formatted"]');
@@ -670,6 +674,7 @@ export function initJsonTool() {
   }
 
   jsonParseBtn.addEventListener('click', () => parseAndDisplay(jsonInput.value));
+  jsonInput.addEventListener('input', () => { jsonFileReadSeq++; });
 
   // Formatted -> tree direction of the path highlighting. The CSS already
   // presents .json-region as clickable (pointer cursor, hover/active state);
@@ -762,6 +767,9 @@ export function initJsonTool() {
 
   if ($('jsonClear')) {
     $('jsonClear').addEventListener('click', () => {
+      // Invalidate a pending file read before clearing, so it cannot refill
+      // the editor after the user has explicitly reset the tool.
+      jsonFileReadSeq++;
       jsonInput.value = '';
       jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
       jsonFormatted.innerHTML = '';
@@ -839,18 +847,26 @@ export function initJsonTool() {
 
   function loadJsonFile(file) {
     if (!file) return;
+    // A newer selection always supersedes the previous read, including when
+    // the newer file is rejected as oversized.
+    const seq = ++jsonFileReadSeq;
     if (file.size > 5 * 1024 * 1024) {
       toast('File too large (max 5 MB)');
       return;
     }
     const reader = new FileReader();
     reader.onload = (e) => {
+      if (seq !== jsonFileReadSeq) return;
       jsonInput.value = String(e.target.result);
+      // The input listener above bumps the sequence; the read has already
+      // completed and this value is the newest input, so that is intentional.
       jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
       parseAndDisplay(jsonInput.value);
       toast('Loaded ' + file.name);
     };
-    reader.onerror = () => toast('Failed to read file');
+    reader.onerror = () => {
+      if (seq === jsonFileReadSeq) toast('Failed to read file');
+    };
     reader.readAsText(file);
   }
 }
