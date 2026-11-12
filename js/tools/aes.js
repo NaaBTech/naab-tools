@@ -8,7 +8,7 @@
  * No plaintext, passphrase or ciphertext is ever written to the URL.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64 } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64, showUndo, onCtrlEnter } from '../core/utils.js';
 
 export const AES_V1_MAGIC = 'NAL1';
 export const AES_DEFAULT_ITERATIONS = 600000;
@@ -113,19 +113,67 @@ export function initAesTool() {
   // run invalidates it so a late PBKDF2/decrypt result cannot repopulate
   // output the user has already cleared or re-scoped.
   let aesRunSeq = 0;
+  let aesLastSnapshot = null;
+  const aesStaleEl = $('aesStale');
+  const aesCopyBtn = $('aesCopy');
+  const aesCancelBtn = $('aesCancel');
+  const aesClearBtn = $('aesClear');
+
+  function syncAesActions() {
+    const out = $('aesOutput');
+    const hasResult = !!out && !out.classList.contains('empty') && !!out.textContent.trim();
+    const hasInput = !!($('aesInput')?.value || $('aesPass')?.value);
+    const hasMeta = !!($('aesMeta')?.textContent.trim() || $('aesStatus')?.textContent.trim());
+    const stale = !!aesStaleEl && !aesStaleEl.classList.contains('is-hidden');
+    const busy = !!out && out.getAttribute('aria-busy') === 'true';
+    if (aesClearBtn) aesClearBtn.disabled = !hasResult && !hasInput && !hasMeta;
+    if (aesCopyBtn) aesCopyBtn.disabled = !hasResult || stale || busy;
+  }
+
+  function setAesBusy(busy) {
+    const out = $('aesOutput');
+    if (out) out.setAttribute('aria-busy', busy ? 'true' : 'false');
+    if (aesCancelBtn) aesCancelBtn.classList.toggle('is-hidden', !busy);
+    if (aesCopyBtn) aesCopyBtn.disabled = busy || out?.classList.contains('empty');
+    syncAesActions();
+  }
+
+  function setAesStale(stale) {
+    if (aesStaleEl) aesStaleEl.classList.toggle('is-hidden', !stale);
+    const out = $('aesOutput');
+    if (out) out.classList.toggle('is-stale', !!stale);
+    if (aesCopyBtn) aesCopyBtn.disabled = !!stale || !out || out.classList.contains('empty');
+    syncAesActions();
+  }
+
+  function syncAesStale() {
+    if (!aesLastSnapshot) { setAesStale(false); return; }
+    const mode = $('aesMode')?.value === 'decrypt' ? 'decrypt' : 'encrypt';
+    const pass = $('aesPass')?.value || '';
+    const input = $('aesInput')?.value || '';
+    const out = $('aesOutput');
+    const changed = mode !== aesLastSnapshot.mode || pass !== aesLastSnapshot.pass || input !== aesLastSnapshot.input;
+    setAesStale(!!changed && !!out && !out.classList.contains('empty'));
+  }
+
   function invalidateAesRun() {
     aesRunSeq++;
     aesGoBtn.disabled = false;
+    setAesBusy(false);
   }
   function cancelAesRun(reason) {
     if (!aesGoBtn.disabled) return false;
     invalidateAesRun();
+    aesLastSnapshot = null;
     const out = $('aesOutput');
     if (out) {
       out.textContent = 'Output will appear here.';
       out.classList.add('empty');
+      out.classList.remove('is-stale');
+      out.setAttribute('aria-busy', 'false');
     }
     clearAesMeta();
+    setAesStale(false);
     const status = $('aesStatus');
     if (status) {
       clearChildren(status);
@@ -269,12 +317,15 @@ export function initAesTool() {
 
     const runId = ++aesRunSeq;
     aesGoBtn.disabled = true;
+    aesLastSnapshot = null;
+    setAesStale(false);
+    setAesBusy(true);
     // Keep the 'empty' marker (and its copy guard) until fresh output lands:
     // PBKDF2 runs ~seconds, and a stale ciphertext must never be copyable
     // as current while the spinner runs.
     out.classList.add('empty');
     clearChildren(status);
-    status.appendChild(makeSpinner(mode === 'encrypt' ? 'Encrypting...' : 'Decrypting...'));
+    status.appendChild(makeSpinner('Deriving key (PBKDF2-SHA-256)…'));
 
     try {
       if (typeof crypto === 'undefined' || !crypto.getRandomValues || !crypto.subtle) {
@@ -285,6 +336,8 @@ export function initAesTool() {
         const iv = crypto.getRandomValues(new Uint8Array(AES_IV_LEN));
         const key = await deriveAesKey(pass, salt, AES_DEFAULT_ITERATIONS);
         if (runId !== aesRunSeq) return;
+        clearChildren(status);
+        status.appendChild(makeSpinner('Encrypting…'));
         const ct = await crypto.subtle.encrypt(
           { name: 'AES-GCM', iv, tagLength: AES_TAG_LEN * 8 },
           key,
@@ -299,6 +352,8 @@ export function initAesTool() {
         status.appendChild(document.createTextNode(' Encrypted with AES-256-GCM. Salt and IV shown below.'));
         appendPassWarning(status);
         renderAesMeta(salt, iv, `NAL1 · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
+        aesLastSnapshot = { mode, pass, input };
+        setAesStale(false);
         focusResult(out);
       } else {
         let rawBytes;
@@ -325,8 +380,11 @@ export function initAesTool() {
         };
         clearChildren(status);
         appendKdfNote(status);
+        status.appendChild(makeSpinner(' Deriving key…'));
         const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
         if (runId !== aesRunSeq) return;
+        clearChildren(status);
+        status.appendChild(makeSpinner('Decrypting…'));
         let pt;
         try {
           pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
@@ -346,17 +404,26 @@ export function initAesTool() {
         status.appendChild(document.createTextNode(` Decrypted and verified · format ${parsed.version} · PBKDF2 ${parsed.iterations.toLocaleString('en-US')}×.`));
         appendKdfNote(status);
         renderAesMeta(parsed.salt, parsed.iv, parsed.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${parsed.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
+        aesLastSnapshot = { mode, pass, input };
+        setAesStale(false);
         focusResult(out);
       }
     } catch (e) {
       if (runId !== aesRunSeq) return;
       out.textContent = '';
       out.classList.add('empty');
+      out.classList.remove('is-stale');
+      aesLastSnapshot = null;
       clearChildren(status);
       status.appendChild(makeBadge('err', 'Error'));
       status.appendChild(document.createTextNode(' ' + e.message));
     } finally {
-      if (runId === aesRunSeq) aesGoBtn.disabled = false;
+      if (runId === aesRunSeq) {
+        aesGoBtn.disabled = false;
+        setAesBusy(false);
+        setAesStale(false);
+        if (aesCopyBtn) aesCopyBtn.disabled = out.classList.contains('empty');
+      }
     }
   });
 
@@ -366,11 +433,13 @@ export function initAesTool() {
   if ($('aesMode')) {
     $('aesMode').addEventListener('change', () => {
       invalidateAesRun();
+      aesLastSnapshot = null;
       const o = $('aesOutput');
       const st = $('aesStatus');
-      if (o) { o.textContent = 'Output will appear here.'; o.classList.add('empty'); }
+      if (o) { o.textContent = 'Output will appear here.'; o.classList.add('empty'); o.classList.remove('is-stale'); }
       if (st) clearChildren(st);
       clearAesMeta();
+      setAesStale(false);
     });
   }
 
@@ -379,11 +448,23 @@ export function initAesTool() {
       const inEl = $('aesInput');
       const outEl = $('aesOutput');
       if (!inEl || !outEl) return;
+      const wasBusy = !!aesGoBtn.disabled;
+      const snapshot = {
+        mode: $('aesMode') ? $('aesMode').value : 'encrypt',
+        input: inEl.value,
+        pass: $('aesPass') ? $('aesPass').value : '',
+        out: outEl.textContent,
+        outClass: outEl.className,
+        status: $('aesStatus') ? $('aesStatus').innerHTML : '',
+        meta: $('aesMeta') ? $('aesMeta').innerHTML : '',
+      };
       invalidateAesRun();
+      aesLastSnapshot = null;
       inEl.value = '';
       inEl.dispatchEvent(new Event('input', { bubbles: true }));
       outEl.textContent = 'Output will appear here.';
       outEl.classList.add('empty');
+      outEl.classList.remove('is-stale');
       // Clear is a privacy boundary too: never leave the passphrase behind
       // for the next user of this tab (hash/jwt clear their secrets the same way).
       const passEl = $('aesPass');
@@ -391,7 +472,40 @@ export function initAesTool() {
       const stEl = $('aesStatus');
       if (stEl) clearChildren(stEl);
       clearAesMeta();
+      setAesStale(false);
+      if (snapshot.input || snapshot.pass) {
+        showUndo('AES fields cleared', () => {
+          if ($('aesMode')) $('aesMode').value = snapshot.mode;
+          inEl.value = snapshot.input;
+          if ($('aesPass')) $('aesPass').value = snapshot.pass;
+          if (wasBusy) {
+            // Never restore a spinner from a run that is no longer active.
+            outEl.textContent = 'Output will appear here.';
+            outEl.className = 'output empty';
+            outEl.setAttribute('aria-busy', 'false');
+            if ($('aesStatus')) clearChildren($('aesStatus'));
+            clearAesMeta();
+            aesLastSnapshot = null;
+          } else {
+            outEl.textContent = snapshot.out;
+            outEl.className = snapshot.outClass || 'output';
+            if ($('aesStatus')) $('aesStatus').innerHTML = snapshot.status;
+            if ($('aesMeta')) $('aesMeta').innerHTML = snapshot.meta;
+            aesLastSnapshot = { mode: snapshot.mode, pass: snapshot.pass, input: snapshot.input };
+          }
+          setAesStale(false);
+          setAesBusy(false);
+          inEl.focus();
+        });
+      }
       inEl.focus();
+    });
+  }
+
+  if (aesCancelBtn) {
+    aesCancelBtn.addEventListener('click', () => {
+      cancelAesRun('Cancelled by user. Adjust the inputs and run again.');
+      $('aesInput')?.focus();
     });
   }
 
@@ -399,8 +513,16 @@ export function initAesTool() {
   // instead of letting it finish against the previous snapshot.
   for (const id of ['aesInput', 'aesPass']) {
     const el = $(id);
-    if (el) el.addEventListener('input', () => cancelAesRun('Input or passphrase changed — run the operation again.'));
+    if (el) el.addEventListener('input', () => {
+      cancelAesRun('Input or passphrase changed — run the operation again.');
+      syncAesStale();
+      syncAesActions();
+    });
   }
+
+  onCtrlEnter($('aesInput'), () => { if (!aesGoBtn.disabled) aesGoBtn.click(); });
+  onCtrlEnter($('aesPass'), () => { if (!aesGoBtn.disabled) aesGoBtn.click(); });
+  syncAesActions();
 
   if ($('aesCopy')) {
     $('aesCopy').addEventListener('click', async () => {
@@ -412,6 +534,28 @@ export function initAesTool() {
         return;
       }
       toast(await copyText(t) ? 'Copied!' : 'Copy failed');
+    });
+  }
+
+  if ($('aesSample')) {
+    $('aesSample').addEventListener('click', () => {
+      const inputEl = $('aesInput');
+      const passEl = $('aesPass');
+      if (!inputEl || !passEl) return;
+      // Load only: preserve the current Encrypt/Decrypt mode and wait for the
+      // user to press Execute Operation.
+      inputEl.value = 'Hello from NaaB Tools 👋';
+      passEl.value = 'demo-passphrase-123';
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      passEl.dispatchEvent(new Event('input', { bubbles: true }));
+      const o = $('aesOutput');
+      if (o) { o.textContent = 'Output will appear here.'; o.classList.add('empty'); o.classList.remove('is-stale'); }
+      clearChildren($('aesStatus'));
+      clearAesMeta();
+      aesLastSnapshot = null;
+      setAesStale(false);
+      inputEl.focus();
+      toast('Example loaded — click Execute Operation');
     });
   }
 

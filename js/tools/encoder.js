@@ -191,9 +191,18 @@ export function initEncoderTool() {
   const encFormatSel = $('encFormat');
   if (!encInput || !encOutput || !encFormatSel) return;
 
+  const encCopyBtn = $('encCopy');
+  const encSwapBtn = $('encSwap');
   let encLiveMode = false;
   let encLastOp = null;
   let encLastDir = 'enc';
+  let encSuppressLive = false;
+
+  function syncEncActions() {
+    const hasOutput = !!encOutput.textContent && !encOutput.classList.contains('empty');
+    if (encCopyBtn) encCopyBtn.disabled = !hasOutput;
+    if (encSwapBtn) encSwapBtn.disabled = !hasOutput;
+  }
 
   const encOps = {
     b64enc: s => b64encode(s),
@@ -222,11 +231,13 @@ export function initEncoderTool() {
     if (!rawInput) {
       encOutput.textContent = 'Enter text above, then click Encode or Decode.';
       encOutput.classList.add('empty');
+      syncEncActions();
       return;
     }
     if (!op || typeof encOps[op] !== 'function') {
       encOutput.textContent = 'Error: Unknown codec operation — please reselect the format.';
       encOutput.classList.add('empty');
+      syncEncActions();
       return;
     }
     // Strip BOM pasted from files on decode paths (encode preserves it).
@@ -237,6 +248,7 @@ export function initEncoderTool() {
     if (byteLen > 1024 * 1024) {
       encOutput.textContent = 'Error: Input too large for live processing (max 1 MB UTF-8). Split the input and try again.';
       encOutput.classList.add('empty');
+      syncEncActions();
       return;
     }
     try {
@@ -248,6 +260,7 @@ export function initEncoderTool() {
       encOutput.textContent = 'Error: ' + e.message;
       encOutput.classList.add('empty');
     }
+    syncEncActions();
   }
 
   function encOp(dir) {
@@ -281,12 +294,29 @@ export function initEncoderTool() {
   // Debounced live re-apply (150ms) — typing a large paste no longer freezes per keystroke
   let encLiveTimer = null;
   const scheduleLive = () => {
-    if (!encLiveMode || !encLastOp) return;
+    if (encSuppressLive || !encLiveMode || !encLastOp) return;
     clearTimeout(encLiveTimer);
     encLiveTimer = setTimeout(() => runEnc(encOp(encLastDir)), 150);
   };
   encInput.addEventListener('input', scheduleLive);
   encFormatSel.addEventListener('change', () => { if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
+
+  if ($('encSample')) {
+    $('encSample').addEventListener('click', () => {
+      // Load only: keep the currently selected format and direction. The user
+      // explicitly clicks Encode or Decode afterwards.
+      encSuppressLive = true;
+      encInput.value = 'NaaB Tools — private, browser-native utilities.';
+      encInput.dispatchEvent(new Event('input', { bubbles: true }));
+      encSuppressLive = false;
+      encOutput.textContent = 'Output will appear here.';
+      encOutput.classList.add('empty');
+      encLastOp = null;
+      syncEncActions();
+      encInput.focus();
+      toast('Example loaded — choose a format, then click Encode or Decode');
+    });
+  }
 
   if ($('encSwap')) {
     $('encSwap').addEventListener('click', () => {
@@ -305,6 +335,7 @@ export function initEncoderTool() {
       encOutput.textContent = tmp || 'Output will appear here.';
       encOutput.classList.toggle('empty', !tmp);
       encLastDir = (encLastDir === 'enc') ? 'dec' : 'enc';
+      syncEncActions();
       if (encLiveMode && encLastOp) scheduleLive();
     });
   }
@@ -339,6 +370,8 @@ export function initEncoderTool() {
     clearTimeout(encDetectTimer);
     encDetectTimer = setTimeout(refreshDetect, 250);
   });
+
+  syncEncActions();
 
   if ($('encCopy')) {
     $('encCopy').addEventListener('click', async () => {

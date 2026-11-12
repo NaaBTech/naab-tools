@@ -4,7 +4,7 @@
  * bidirectional path highlighting, precise error locations, and drag & drop.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter } from '../core/utils.js';
 
 // Pure (testable): true when a bare integer literal outside strings exceeds
 // Number.MAX_SAFE_INTEGER (9007199254740991). float64 JSON.parse rounds larger
@@ -225,6 +225,96 @@ export function initJsonTool() {
   const jsonDropZone = $('jsonDropZone');
   const jsonFileInput = $('jsonFile');
   if (!jsonInput || !jsonFormatted || !jsonTree || !jsonStatus) return;
+  const jsonStaleEl = $('jsonStale');
+  const jsonCopyBtn = $('jsonCopy');
+  const jsonClearBtn = $('jsonClear');
+  const jsonTreeViewBtn = $('jsonTreeBtn');
+  const jsonToolbar = $('jsonToolbar');
+  const jsonFilterInput = $('jsonFilter');
+  const jsonFilterClear = $('jsonFilterClear');
+  let jsonLastSnapshot = null;
+  let jsonMinified = false;
+  let jsonActiveView = 'formatted';
+
+  function jsonIsStale() {
+    return !!jsonStaleEl && !jsonStaleEl.classList.contains('is-hidden');
+  }
+  function syncJsonActions() {
+    const hasInput = !!jsonInput.value.trim();
+    const hasOutput = !!lastValidJsonText;
+    const hasTree = !!jsonTree.querySelector('.json-node');
+    if (jsonCopyBtn) jsonCopyBtn.disabled = !hasOutput || jsonIsStale();
+    if (jsonClearBtn) jsonClearBtn.disabled = !hasInput && !hasOutput;
+    if (jsonTreeViewBtn) {
+      jsonTreeViewBtn.disabled = jsonMinified || !hasTree;
+      // Minified output has no tree switch: Tree only belongs to Formatted.
+      jsonTreeViewBtn.classList.toggle('is-hidden', jsonMinified);
+    }
+    syncJsonFilterClear();
+  }
+  function syncJsonFilterClear() {
+    if (!jsonFilterClear) return;
+    jsonFilterClear.classList.toggle('is-hidden', !(jsonFilterInput && jsonFilterInput.value));
+  }
+  function setJsonView(view) {
+    const tree = view === 'tree' && !jsonMinified && !!jsonTree.querySelector('.json-node');
+    jsonActiveView = tree ? 'tree' : 'formatted';
+    document.querySelectorAll('.json-view').forEach((b) => {
+      const active = b.dataset.jview === jsonActiveView;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    jsonFormatted.style.display = tree ? 'none' : 'block';
+    jsonTree.style.display = tree ? 'block' : 'none';
+    if (jsonToolbar) jsonToolbar.classList.toggle('is-hidden', !tree);
+  }
+  function setJsonStale(stale) {
+    if (jsonStaleEl) jsonStaleEl.classList.toggle('is-hidden', !stale);
+    jsonFormatted.classList.toggle('is-stale', !!stale);
+    jsonTree.classList.toggle('is-stale', !!stale);
+    syncJsonActions();
+  }
+  function syncJsonStale() {
+    if (!jsonLastSnapshot) { setJsonStale(false); return; }
+    setJsonStale(jsonInput.value !== jsonLastSnapshot.input);
+  }
+  function resetJsonFilter() {
+    if (jsonFilterInput) jsonFilterInput.value = '';
+    syncJsonFilterClear();
+  }
+  // Filtering shows matching rows plus every ancestor needed to see them, and
+  // hides unrelated branches. Clearing restores the tree exactly as rendered.
+  function applyJsonFilter(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const nodes = Array.from(jsonTree.querySelectorAll('.json-node'));
+    if (!q) {
+      nodes.forEach((n) => { n.style.display = ''; });
+      return;
+    }
+    nodes.forEach((n) => { n.style.display = 'none'; });
+    const rows = Array.from(jsonTree.querySelectorAll('.json-row'));
+    let firstPath = null;
+    for (const row of rows) {
+      const text = (row.textContent || '').toLowerCase();
+      if (!text.includes(q)) continue;
+      if (!firstPath) firstPath = row.dataset.path || null;
+      let node = row.parentElement;
+      while (node && node !== jsonTree) {
+        if (node.classList && node.classList.contains('json-node')) {
+          node.style.display = '';
+          const kids = node.querySelector(':scope > .json-children');
+          if (kids) kids.style.display = '';
+        }
+        node = node.parentElement;
+      }
+    }
+    if (firstPath) expandAncestors(firstPath);
+  }
+  function setAllTreeNodes(expand) {
+    jsonTree.querySelectorAll('.json-children').forEach((el) => { el.style.display = expand ? '' : 'none'; });
+    jsonTree.querySelectorAll('.json-toggle').forEach((el) => { el.classList.toggle('collapsed', !expand); });
+    jsonTree.querySelectorAll('.json-row[aria-expanded]').forEach((el) => el.setAttribute('aria-expanded', expand ? 'true' : 'false'));
+  }
 
   const JSON_MAX_DEPTH = 150;
   // Per-view node budget (formatted view + tree view each get their own
@@ -244,15 +334,21 @@ export function initJsonTool() {
   // The "Formatted" view button doubles as the label of the pretty/minified
   // mode, so it has to name what the pane actually shows after Minify.
   const jsonFormattedViewBtn = document.querySelector('.json-view[data-jview="formatted"]');
-  const setFormattedViewLabel = (minified) => {
-    if (jsonFormattedViewBtn) jsonFormattedViewBtn.textContent = minified ? 'Minified' : 'Formatted';
-  };
+  function setFormattedViewLabel(minified) {
+    jsonMinified = !!minified;
+    if (jsonFormattedViewBtn) jsonFormattedViewBtn.textContent = jsonMinified ? 'Minified' : 'Formatted';
+    if (jsonMinified) setJsonView('formatted');
+    syncJsonActions();
+  }
 
   // One reset path for failed/empty/oversized Minify. Clearing only the status
   // left the previous document visible and copyable, so Copy could export a
   // JSON value that no longer matched the input.
   function resetJsonResultViews(formattedHint, treeHint) {
     lastValidJsonText = '';
+    jsonLastSnapshot = null;
+    setJsonStale(false);
+    resetJsonFilter();
     clearPathState();
     clearChildren(jsonFormatted);
     jsonFormatted.style.whiteSpace = '';
@@ -270,6 +366,8 @@ export function initJsonTool() {
       jsonTree.appendChild(hint);
     }
     setFormattedViewLabel(false);
+    setJsonView('formatted');
+    syncJsonActions();
   }
 
   function escapeAttr(s) {
@@ -536,6 +634,8 @@ export function initJsonTool() {
     clearChildren(jsonStatus);
     resetNodeBudget();
     if (!raw.trim()) {
+      jsonLastSnapshot = null;
+      setJsonStale(false);
       jsonFormatted.innerHTML = '';
       {
         const hint = document.createElement('div');
@@ -552,17 +652,25 @@ export function initJsonTool() {
       clearPathState();
       jsonStatus.appendChild(makeBadge('warn', 'Empty input'));
       jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Format / Validate.'));
+      setFormattedViewLabel(false);
+      setJsonView('formatted');
+      syncJsonActions();
       return;
     }
     // Guard pasted text against multi-MB payloads freezing the tab
     // (file input is capped at 5 MB — paste gets the same budget).
     if (raw.length > 5 * 1024 * 1024) {
       lastValidJsonText = '';
+      jsonLastSnapshot = null;
+      setJsonStale(false);
       clearPathState();
       clearChildren(jsonFormatted);
       clearChildren(jsonTree);
       jsonStatus.appendChild(makeBadge('err', 'Input too large'));
       jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
+      setFormattedViewLabel(false);
+      setJsonView('formatted');
+      syncJsonActions();
       toast('JSON too large (max 5,000,000 characters)');
       return;
     }
@@ -603,6 +711,8 @@ export function initJsonTool() {
         }
       }
       lastValidJsonText = '';
+      jsonLastSnapshot = null;
+      setJsonStale(false);
       clearPathState();
       clearChildren(jsonFormatted);
       setFormattedViewLabel(false);
@@ -630,6 +740,9 @@ export function initJsonTool() {
       jsonTree.appendChild(h);
       jsonStatus.appendChild(makeBadge('err', 'Invalid JSON' + errorLoc));
       jsonStatus.appendChild(document.createTextNode(' ' + msg));
+      setFormattedViewLabel(false);
+      setJsonView('formatted');
+      syncJsonActions();
       return;
     }
 
@@ -651,6 +764,10 @@ export function initJsonTool() {
     resetNodeBudget();
     jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
 
+    jsonLastSnapshot = { input: raw };
+    setJsonStale(false);
+    resetJsonFilter();
+    syncJsonActions();
     jsonStatus.appendChild(makeBadge('ok', 'Valid JSON'));
     const count = Array.isArray(parsed) ? parsed.length : (parsed !== null && typeof parsed === 'object' ? Object.keys(parsed).length : 1);
     jsonStatus.appendChild(document.createTextNode(Array.isArray(parsed) ? ` (${count} items)` : (parsed !== null && typeof parsed === 'object' ? ` (${count} keys)` : ' (primitive value)')));
@@ -674,7 +791,37 @@ export function initJsonTool() {
   }
 
   jsonParseBtn.addEventListener('click', () => parseAndDisplay(jsonInput.value));
-  jsonInput.addEventListener('input', () => { jsonFileReadSeq++; });
+  jsonInput.addEventListener('input', () => { jsonFileReadSeq++; syncJsonStale(); syncJsonActions(); });
+  onCtrlEnter(jsonInput, () => jsonParseBtn.click());
+
+  if ($('jsonSample')) {
+    $('jsonSample').addEventListener('click', () => {
+      // Loading an example only fills the editor. The user chooses Format or
+      // Minify explicitly, so the current format/mode is never silently changed.
+      jsonInput.value = '{\n  "name": "NaaB Tools",\n  "private": true,\n  "tools": ["hash", "jwt", "diff"],\n  "counts": { "free": 15, "ads": 0 }\n}';
+      jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
+      jsonInput.focus();
+      toast('Example loaded — click Format / Validate or Minify');
+    });
+  }
+
+  if ($('jsonExpandAll')) $('jsonExpandAll').addEventListener('click', () => setAllTreeNodes(true));
+  if ($('jsonCollapseAll')) $('jsonCollapseAll').addEventListener('click', () => setAllTreeNodes(false));
+  if (jsonFilterInput) {
+    jsonFilterInput.addEventListener('input', (e) => {
+      applyJsonFilter(e.target.value);
+      syncJsonFilterClear();
+    });
+  }
+  if (jsonFilterClear) {
+    jsonFilterClear.addEventListener('click', () => {
+      if (!jsonFilterInput) return;
+      jsonFilterInput.value = '';
+      applyJsonFilter('');
+      syncJsonFilterClear();
+      jsonFilterInput.focus();
+    });
+  }
 
   // Formatted -> tree direction of the path highlighting. The CSS already
   // presents .json-region as clickable (pointer cursor, hover/active state);
@@ -723,6 +870,9 @@ export function initJsonTool() {
         const parsed = JSON.parse(src);
         const minified = JSON.stringify(parsed);
         lastValidJsonText = minified;
+        jsonLastSnapshot = { input: raw };
+        setJsonStale(false);
+        resetJsonFilter();
         clearPathState();
         resetNodeBudget();
         // Show the minified document on one line, exactly as produced
@@ -732,6 +882,7 @@ export function initJsonTool() {
         clearChildren(jsonTree);
         resetNodeBudget();
         jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
+        syncJsonActions();
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('ok', 'Minified'));
         jsonStatus.appendChild(document.createTextNode(` (${minified.length} chars)`));
@@ -767,23 +918,43 @@ export function initJsonTool() {
 
   if ($('jsonClear')) {
     $('jsonClear').addEventListener('click', () => {
+      const hadContent = !!jsonInput.value || !!lastValidJsonText;
+      const snapshot = jsonInput.value;
       // Invalidate a pending file read before clearing, so it cannot refill
       // the editor after the user has explicitly reset the tool.
       jsonFileReadSeq++;
       jsonInput.value = '';
       jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
       jsonFormatted.innerHTML = '';
+      jsonFormatted.style.whiteSpace = '';
       clearChildren(jsonTree);
       clearChildren(jsonStatus);
       lastValidJsonText = '';
+      jsonLastSnapshot = null;
+      setJsonStale(false);
       clearPathState();
       setFormattedViewLabel(false);
+      resetJsonFilter();
+      setJsonView('formatted');
+      syncJsonActions();
       jsonInput.focus();
+      if (hadContent && snapshot) {
+        showUndo('JSON input cleared', () => {
+          jsonInput.value = snapshot;
+          jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
+          parseAndDisplay(snapshot);
+          jsonInput.focus();
+        });
+      }
     });
   }
 
   if ($('jsonCopy')) {
     $('jsonCopy').addEventListener('click', async () => {
+      if (jsonLastSnapshot && jsonInput.value !== jsonLastSnapshot.input) {
+        toast('Input changed — format again before copying');
+        return;
+      }
       // lastValidJsonText is the single source of truth: a failed parse
       // clears it while the panel shows only the error — copying the error
       // text with a success toast would be a lie.
@@ -798,24 +969,10 @@ export function initJsonTool() {
 
   // View switchers (Formatted vs Tree) — main markup uses .json-view + data-jview.
   document.querySelectorAll('.json-view').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.json-view').forEach((b) => {
-        b.classList.remove('active');
-        b.setAttribute('aria-pressed', 'false');
-      });
-      btn.classList.add('active');
-      btn.setAttribute('aria-pressed', 'true');
-      const view = btn.dataset.jview;
-      if (!jsonFormatted || !jsonTree) return;
-      if (view === 'formatted') {
-        jsonFormatted.style.display = 'block';
-        jsonTree.style.display = 'none';
-      } else {
-        jsonFormatted.style.display = 'none';
-        jsonTree.style.display = 'block';
-      }
-    });
+    btn.addEventListener('click', () => setJsonView(btn.dataset.jview));
   });
+  setJsonView('formatted');
+  syncJsonActions();
 
   // Drag and Drop files
   if (jsonDropZone && jsonFileInput) {

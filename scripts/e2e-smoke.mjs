@@ -560,6 +560,19 @@ try {
     ok('editing hash input resets pending rows', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
     await new Promise((r) => setTimeout(r, 800));
     ok('late digest cannot repopulate rows after an input edit', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+    await fill('hashInput', 'undo after clear');
+    await click('hashGenBtn');
+    await waitFor(`document.getElementById('h-sha256').textContent === 'computing...'`, 'hash undo race started');
+    await click('hashClear');
+    await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash busy undo bar');
+    await ev(`document.querySelector('.undo-bar.show button').click()`);
+    await new Promise((r) => setTimeout(r, 100));
+    ok('hash busy-clear undo restores fields but not transient rows', await ev(`
+      document.getElementById('hashInput').value === 'undo after clear'
+      && ['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')
+      && document.getElementById('hashStatus').children.length === 0
+      && document.getElementById('hashGenBtn').disabled === false
+    `));
     await ev(`window.__naabTextDigestRestore()`);
     drainErrors('hash input edit race');
   }
@@ -604,6 +617,7 @@ try {
   await click('hashClear');
   ok('hash Clear releases Generate immediately during a file read', await ev(`document.getElementById('hashGenBtn').disabled === false`));
   ok('hash Clear resets rows immediately during a file read', await ev(`['h-md5','h-sha1','h-sha256','h-sha512','h-sha3_256','h-sha3_512'].every((id) => document.getElementById(id).textContent === '—')`));
+  ok('hash Clear during a file read offers no transient-state Undo', await ev(`!document.querySelector('.undo-bar.show')`));
   await click('hashClear');
   ok('repeated hash Clear remains safe and available', await ev(`document.getElementById('hashGenBtn').disabled === false`));
   await fill('hashInput', 'abc');
@@ -814,6 +828,7 @@ try {
     window.__jwtRestoreCrypto = () => { crypto.subtle.verify = orig; };
   })()`);
   await click('jwtSampleBtn');
+  await click('jwtDecodeBtn');
   await fill('jwtSecretKey', 'your-256-bit-secret');
   await click('jwtVerifyBtn');
   await waitFor(`document.getElementById('jwtVerifyBtn')?.disabled === true`, 'jwt clear race started');
@@ -831,6 +846,7 @@ try {
   })()`));
 
   await click('jwtSampleBtn');
+  await click('jwtDecodeBtn');
   await fill('jwtSecretKey', 'your-256-bit-secret');
   await click('jwtVerifyBtn');
   await waitFor(`document.getElementById('jwtVerifyBtn')?.disabled === true`, 'jwt edit race started');
@@ -887,6 +903,7 @@ try {
   await click('cidrCalc');
   await waitFor(`document.querySelector('#cidrResults table')`, 'cidr table');
   ok('cidr renders table', true);
+  ok('cidr Copy appears after calculation', await ev(`getComputedStyle(document.getElementById('cidrCopy')).display !== 'none'`));
   ok('cidr network address', (await text('cidrResults')).includes('192.168.1.0'));
   drainErrors('cidr interact');
   await a11y('cidr');
@@ -1043,6 +1060,11 @@ try {
   await new Promise((r) => setTimeout(r, 100));
   ok('ts copy refuses an out-of-range timestamp', (await ev('window.__naabCopied')) === null);
   await fill('tsUnixInput', '0');
+  await click('tsSample');
+  ok('ts sample fills the input and clears the previous conversion', await ev(`document.getElementById('tsUnixInput').value === '1700000000' && document.getElementById('tsUtc').textContent.trim() === '—' && !document.getElementById('tsCopy').disabled`));
+  await fill('tsUnixInput', '1700000000');
+  await waitFor(`(document.getElementById('tsUtc')?.textContent || '').includes('2023')`, 'ts sample converts after edit');
+  ok('ts sample produces a valid result only after the user acts', true);
   drainErrors('ts interact');
   await a11y('ts');
 
@@ -1107,14 +1129,204 @@ try {
   ok('diff copy announcement reaches #srStatus', (await ev(`(document.getElementById('srStatus')?.textContent || '').length > 0`)));
   drainErrors('diff copy');
 
-  // --- codeshot: canvas renders ---
+  // --- UX pass: home chips, stale guards, undo, tree controls, side-by-side ---
+  await load('/', 'home UX');
+  ok('home category cards are containers, not whole-card links', await ev(`document.querySelector('.home-cat-card')?.tagName === 'DIV'`));
+  ok('home chips navigate directly to each tool', await ev(`!!document.querySelector('.home-cat-card a.home-cat-tool[href="hash/"]') && !!document.querySelector('.home-cat-card a.home-cat-tool[href="jwt/"]')`));
+  drainErrors('home UX');
+
+  await load('/hash/', 'hash UX');
+  ok('hash starts with Cancel hidden', await ev(`getComputedStyle(document.getElementById('hashCancel')).display === 'none'`));
+  await click('hashSample');
+  await waitFor(`(document.getElementById('hashInput')?.value || '').includes('quick brown fox')`, 'hash sample');
+  await click('hashGenBtn');
+  await waitFor(`(document.getElementById('h-sha256')?.textContent || '').length === 64`, 'hash sample digest');
+  ok('hash sample produces digests', await ev(`(document.getElementById('h-md5')?.textContent || '').length === 32`));
+  ok('hash copy enabled after generation', await ev(`!document.querySelector('.hash-row .copy')?.disabled`));
+  await fill('hashInput', 'changed after hashing');
+  ok('hash marks a completed digest stale on edit', await ev(`!document.getElementById('hashStale')?.classList.contains('is-hidden') && !!document.querySelector('.hash-row .copy')?.disabled`));
+  await click('hashClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  ok('hash undo restores the cleared input', await ev(`(document.getElementById('hashInput')?.value || '') === 'changed after hashing'`));
+  ok('hash undo restores copy access', await ev(`!(document.querySelector('.hash-row .copy')?.disabled)`));
+  await fill('hashInput', 'ctrl-enter probe');
+  await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`);
+  await waitFor(`(document.getElementById('h-sha1')?.textContent || '').length === 40`, 'hash ctrl+enter');
+  ok('Ctrl/Cmd+Enter runs the hash generator', true);
+  drainErrors('hash UX');
+
+  await load('/encoder/', 'encoder sample');
+  await ev(`(() => { const s = document.getElementById('encFormat'); s.value = 'hex'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await click('encSample');
+  ok('encoder sample preserves the selected format', await ev(`document.getElementById('encFormat').value === 'hex'`));
+  ok('encoder sample only fills input and leaves Copy disabled', await ev(`document.getElementById('encInput').value.length > 10 && document.getElementById('encOutput').classList.contains('empty') && document.getElementById('encCopy').disabled`));
+  await click('encEncode');
+  await waitFor(`!document.getElementById('encCopy').disabled`, 'encoder explicit run');
+  ok('encoder Encode runs after the sample is loaded', true);
+  drainErrors('encoder sample');
+
+  await load('/regex/', 'regex sample');
+  ok('regex starts with Copy and Clear disabled', await ev(`document.getElementById('rxCopy').disabled && document.getElementById('rxClear').disabled`));
+  await click('rxSample');
+  ok('regex sample only fills the fields', await ev(`document.getElementById('rxPattern').value.length > 5 && !document.querySelector('#rxResults .rx-list li') && document.getElementById('rxCopy').disabled`));
+  await click('rxTest');
+  await waitFor(`document.querySelectorAll('#rxResults .rx-list li').length > 0`, 'regex explicit test');
+  ok('regex Copy enables after the explicit test', await ev(`!document.getElementById('rxCopy').disabled`));
+  drainErrors('regex sample');
+
+  await load('/json/', 'json UX');
+  ok('json initial Copy, Clear and Tree actions are disabled', await ev(`document.getElementById('jsonCopy').disabled && document.getElementById('jsonClear').disabled && document.getElementById('jsonTreeBtn').disabled`));
+  ok('json tree toolbar starts hidden and Tree switch starts disabled in Formatted mode', await ev(`getComputedStyle(document.getElementById('jsonToolbar')).display === 'none' && document.getElementById('jsonTreeBtn').disabled`));
+  await click('jsonSample');
+  ok('json sample only fills the editor', await ev(`!!document.getElementById('jsonInput').value && !document.querySelector('#jsonTree .json-row') && document.getElementById('jsonCopy').disabled`));
+  await click('jsonParse');
+  await waitFor(`document.querySelectorAll('#jsonTree .json-row').length > 4`, 'json sample tree');
+  ok('json parse builds a tree after the explicit action', true);
+  ok('json Copy and Tree enable after a valid parse', await ev(`!document.getElementById('jsonCopy').disabled && !document.getElementById('jsonTreeBtn').disabled`));
+  await click('jsonTreeBtn');
+  ok('json tree toolbar appears only in Tree view', await ev(`!document.getElementById('jsonToolbar').classList.contains('is-hidden')`));
+  await click('jsonCollapseAll');
+  ok('json collapse-all closes every branch', await ev(`Array.from(document.querySelectorAll('#jsonTree .json-children')).every((el) => el.style.display === 'none')`));
+  await click('jsonExpandAll');
+  ok('json expand-all reopens every branch', await ev(`Array.from(document.querySelectorAll('#jsonTree .json-children')).every((el) => el.style.display !== 'none')`));
+  await fill('jsonFilter', 'tools');
+  ok('json filter reveals matching paths and hides unrelated nodes', await ev(`(() => {
+    const rows = Array.from(document.querySelectorAll('#jsonTree .json-row'));
+    const hit = rows.find((r) => (r.textContent || '').toLowerCase().includes('tools'));
+    const miss = rows.find((r) => (r.dataset.path || '') === '$root.counts');
+    return !!hit && hit.parentElement.style.display !== 'none' && !!miss && miss.parentElement.style.display === 'none';
+  })()`));
+  ok('json filter clear action appears for a non-empty query', await ev(`!document.getElementById('jsonFilterClear').classList.contains('is-hidden')`));
+  await click('jsonFilterClear');
+  ok('json filter clear action resets the query', await ev(`document.getElementById('jsonFilter').value === '' && document.getElementById('jsonFilterClear').classList.contains('is-hidden')`));
+  await click('jsonMinify');
+  ok('json minify hides the Tree switch and tree toolbar', await ev(`document.getElementById('jsonTreeBtn').classList.contains('is-hidden') && document.getElementById('jsonToolbar').classList.contains('is-hidden') && document.getElementById('jsonFormatted').style.display !== 'none'`));
+  ok('json Copy stays available for minified output', await ev(`!document.getElementById('jsonCopy').disabled`));
+  await click('jsonParse');
+  ok('json Format restores the Tree switch', await ev(`getComputedStyle(document.getElementById('jsonTreeBtn')).display !== 'none'`));
+  await fill('jsonInput', '{"changed":true}');
+  ok('json marks the formatted result stale on edit', await ev(`!document.getElementById('jsonStale')?.classList.contains('is-hidden') && document.getElementById('jsonCopy').disabled`));
+  drainErrors('json UX');
+
+  await load('/diff/', 'diff UX');
+  ok('diff initial Compare, Clear and Copy actions are disabled', await ev(`document.getElementById('diffCompare').disabled && document.getElementById('diffClear').disabled && document.getElementById('diffCopy').disabled`));
+  await click('diffSample');
+  ok('diff sample only fills both editors', await ev(`!document.querySelector('#diffOutput .diff-row') && document.getElementById('diffCopy').disabled && !document.getElementById('diffClear').disabled`));
+  await click('diffCompare');
+  await waitFor(`document.querySelectorAll('#diffOutput .diff-row').length > 0`, 'diff sample');
+  await click('diffSideBySide');
+  await waitFor(`document.querySelectorAll('#diffOutput .diff-side-row').length > 0`, 'diff side-by-side');
+  ok('diff side-by-side renders two labelled columns', await ev(`document.querySelectorAll('#diffOutput .diff-side-head span').length === 2 && document.querySelectorAll('#diffOutput .diff-side-cell').length >= 2`));
+  await fill('diffB', 'changed again');
+  ok('diff marks a completed comparison stale on edit', await ev(`!document.getElementById('diffStale')?.classList.contains('is-hidden') && document.getElementById('diffCopy').disabled`));
+  await fill('diffA', '');
+  await fill('diffB', '');
+  ok('diff Clear stays enabled for a stale result after both editors are emptied', await ev(`!document.getElementById('diffClear').disabled && !document.getElementById('diffStale').classList.contains('is-hidden')`));
+  await click('diffClear');
+  ok('diff Clear removes the stale output', await ev(`!document.querySelector('#diffOutput .diff-row, #diffOutput .diff-side-row') && document.getElementById('diffClear').disabled`));
+  // Reloading the same example can legitimately match the previous snapshot,
+  // so only assert the explicit Compare path re-establishes the result.
+  await click('diffSample');
+  await click('diffCompare');
+  await waitFor(`!document.getElementById('diffCopy')?.disabled`, 'diff sample refresh');
+  ok('diff Compare re-enables Copy after the sample reload', true);
+  drainErrors('diff UX');
+
+  await load('/aes/', 'aes UX');
+  ok('aes starts with Copy, Clear and Cancel inactive', await ev(`document.getElementById('aesCopy').disabled && document.getElementById('aesClear').disabled && getComputedStyle(document.getElementById('aesCancel')).display === 'none'`));
+  await click('aesSample');
+  const aesBusyShown = await ev(`(() => {
+    document.getElementById('aesGo').click();
+    return document.getElementById('aesGo').disabled && getComputedStyle(document.getElementById('aesCancel')).display !== 'none';
+  })()`);
+  ok('aes shows Cancel while the operation runs', aesBusyShown);
+  await waitFor(`!document.getElementById('aesOutput')?.classList.contains('empty')`, 'aes sample output');
+  ok('aes hides Cancel after completion', await ev(`getComputedStyle(document.getElementById('aesCancel')).display === 'none'`));
+  await fill('aesInput', 'changed after encryption');
+  ok('aes marks a completed result stale on edit', await ev(`!document.getElementById('aesStale')?.classList.contains('is-hidden') && document.getElementById('aesCopy').disabled`));
+  await click('aesClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'aes undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  ok('aes undo restores the ciphertext and Copy', await ev(`!document.getElementById('aesOutput')?.classList.contains('empty') && !document.getElementById('aesCopy')?.disabled`));
+  await click('aesSample');
+  await ev(`document.getElementById('aesGo').click()`);
+  await waitFor(`document.getElementById('aesGo').disabled`, 'aes busy for clear');
+  await click('aesClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'aes busy undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  await new Promise((r) => setTimeout(r, 100));
+  ok('aes busy-clear undo restores inputs without a phantom spinner', await ev(`document.getElementById('aesInput').value.length > 0 && document.getElementById('aesOutput').classList.contains('empty') && document.getElementById('aesStatus').children.length === 0 && document.getElementById('aesOutput').getAttribute('aria-busy') === 'false' && getComputedStyle(document.getElementById('aesCancel')).display === 'none'`));
+  drainErrors('aes UX');
+
+  await load('/jwt/', 'jwt UX');
+  ok('jwt starts with Copy and Cancel inactive', await ev(`document.getElementById('jwtCopySig').disabled && getComputedStyle(document.getElementById('jwtVerifyCancel')).display === 'none'`));
+  await click('jwtSampleBtn');
+  ok('jwt sample only fills fields and waits for Decode', await ev(`document.getElementById('jwtHeader').textContent.trim() === '—' && document.getElementById('jwtCopySig').disabled`));
+  await click('jwtDecodeBtn');
+  await waitFor(`(document.getElementById('jwtHeader')?.textContent || '').includes('HS256')`, 'jwt sample decode');
+  ok('jwt exposes a separate signature copy action', await ev(`!!document.getElementById('jwtCopySig') && !document.getElementById('jwtCopySig').disabled`));
+  await fill('jwtInput', 'changed.token.value');
+  ok('jwt marks decoded output stale on token edit', await ev(`!document.getElementById('jwtStale')?.classList.contains('is-hidden') && document.getElementById('jwtCopySig').disabled`));
+  drainErrors('jwt UX');
+
+  await load('/ipdns/', 'ipdns UX');
+  await ev(`window.dispatchEvent(new Event('offline'))`);
+  await waitFor(`(document.getElementById('lookupStatus')?.textContent || '').includes('Offline')`, 'offline notice');
+  ok('ipdns shows an immediate offline notice', true);
+  drainErrors('ipdns UX');
+
+  await load('/', 'search UX');
+  await ev(`localStorage.setItem('naab_pinned', JSON.stringify(['hash']))`);
+  await ev(`(() => { const el = document.getElementById('toolSearch'); el.focus(); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await waitFor(`Array.from(document.querySelectorAll('#searchResults .search-group')).some((el) => el.textContent === 'Pinned')`, 'pinned search group');
+  ok('empty search shows a Pinned group', true);
+  await ev(`localStorage.removeItem('naab_pinned')`);
+  await ev(`localStorage.removeItem('naab_recent')`);
+  await load('/uuid/', 'recent direct entry');
+  await load('/', 'recent search');
+  await ev(`(() => { const el = document.getElementById('toolSearch'); el.focus(); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await waitFor(`Array.from(document.querySelectorAll('#searchResults .search-group')).some((el) => el.textContent === 'Recent')`, 'recent search group');
+  ok('opening a tool directly records it in Recent', await ev(`JSON.parse(localStorage.getItem('naab_recent') || '[]').includes('uuid')`));
+  await ev(`localStorage.removeItem('naab_recent')`);
+  drainErrors('search UX');
+
+  // --- codeshot: canvas renders and export actions follow preview state ---
   await load('/codeshot/', 'codeshot');
+  ok('codeshot starts with image, code and render actions disabled', await ev(`document.getElementById('shotGo').disabled && document.getElementById('shotDownload').disabled && document.getElementById('shotCopyPng').disabled && document.getElementById('shotCopy').disabled && document.getElementById('shotClear').disabled`));
   await fill('shotCode', 'console.log(1)');
+  ok('codeshot enables code actions after input but not image export', await ev(`!document.getElementById('shotGo').disabled && !document.getElementById('shotCopy').disabled && document.getElementById('shotDownload').disabled`));
   await click('shotGo');
   await waitFor(`(document.getElementById('shotCanvas')?.width || 0) > 0`, 'shot canvas');
   ok('codeshot canvas renders', true);
+  ok('codeshot enables PNG actions only after a render', await ev(`!document.getElementById('shotDownload').disabled && !document.getElementById('shotCopyPng').disabled && !document.getElementById('shotClear').disabled`));
+  await fill('shotCode', 'console.log(2)');
+  ok('codeshot editing invalidates the previous PNG actions', await ev(`document.getElementById('shotDownload').disabled && document.getElementById('shotCopyPng').disabled`));
+  await click('shotGo');
+  await waitFor(`(document.getElementById('shotCanvas')?.width || 0) > 0`, 'shot re-render');
+  await click('shotClear');
+  ok('codeshot Clear resets all actions', await ev(`document.getElementById('shotCode').value === '' && document.getElementById('shotGo').disabled && document.getElementById('shotDownload').disabled && document.getElementById('shotClear').disabled`));
   drainErrors('codeshot interact');
   await a11y('codeshot');
+
+  // --- initial action states on the remaining tools ---
+  await load('/uuid/', 'uuid initial');
+  ok('uuid starts with Copy disabled', await ev(`document.getElementById('uuidCopy').disabled`));
+  await load('/pwgen/', 'pwgen initial');
+  ok('pwgen starts with Copy and Mask disabled', await ev(`document.getElementById('pwCopy').disabled && document.getElementById('pwMask').disabled`));
+  await load('/revshell/', 'revshell initial');
+  ok('reverse shell starts with Copy disabled', await ev(`document.getElementById('rsCopy').disabled`));
+  await load('/dork/', 'dork initial');
+  ok('dork starts with Search, Copy and Clear disabled', await ev(`document.getElementById('dorkSearchBtn').disabled && document.getElementById('dorkCopyBtn').disabled && document.getElementById('dorkClearBtn').disabled`));
+  await load('/contact/', 'contact initial');
+  ok('contact starts with Copy disabled', await ev(`document.getElementById('contactCopy').disabled`));
+  await load('/ts/', 'ts initial');
+  ok('timestamp Copy is enabled for the current timestamp', await ev(`!document.getElementById('tsCopy').disabled && !!document.getElementById('tsUnixInput').value`));
+  await load('/cidr/', 'cidr initial');
+  ok('cidr starts with Copy hidden', await ev(`getComputedStyle(document.getElementById('cidrCopy')).display === 'none'`));
+  await load('/ipdns/', 'ipdns initial');
+  ok('ipdns starts with Copy hidden', await ev(`getComputedStyle(document.getElementById('lookupCopy')).display === 'none'`));
+  drainErrors('initial action states');
 
   // --- pwgen: password appears ---
   await load('/pwgen/', 'pwgen');
@@ -1292,6 +1504,73 @@ try {
   ok('closed drawer leaves the tab order again', (await ev(`document.getElementById('sidebar').hasAttribute('inert') || document.getElementById('sidebar').getAttribute('aria-hidden') === 'true'`)));
   drainErrors('mobile drawer');
   await session.send('Emulation.clearDeviceMetricsOverride');
+
+  // --- responsive width audit: no horizontal clipping on key pages ---
+  {
+    const RESPONSIVE_PAGES = [
+      ['/', 'home'], ['/hash/', 'hash'], ['/json/', 'json'], ['/diff/', 'diff'],
+      ['/aes/', 'aes'], ['/jwt/', 'jwt'], ['/ipdns/', 'ipdns'], ['/regex/', 'regex'],
+      ['/encoder/', 'encoder'], ['/cidr/', 'cidr'],
+    ];
+    for (const width of [360, 390, 768]) {
+      await session.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 700 });
+      for (const [path, name] of RESPONSIVE_PAGES) {
+        await load(path, `responsive ${width} ${name}`);
+        const audit = await ev(`(() => {
+          const de = document.documentElement;
+          const clipped = Array.from(document.querySelectorAll('main, .card, .btn-row, .json-toolbar, .home-cat-tools, .result-actions'))
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && (r.left < -1 || r.right > innerWidth + 1);
+            })
+            .map((el) => el.className || el.tagName)
+            .slice(0, 5);
+          return { innerW: innerWidth, scrollW: de.scrollWidth, clientW: de.clientWidth, clipped };
+        })()`);
+        ok(`responsive ${width}px ${name} has no horizontal overflow`, audit.scrollW <= audit.clientW + 1 && audit.clipped.length === 0, JSON.stringify(audit));
+        drainErrors(`responsive ${width} ${name}`);
+      }
+    }
+
+    // Deep mobile check: the side-by-side view must stay legible and labeled
+    // after it collapses to one column, and primary result actions must stick.
+    await session.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await load('/diff/', 'responsive diff detail');
+    await click('diffSample');
+    await click('diffCompare');
+    await click('diffSideBySide');
+    await waitFor(`document.querySelectorAll('#diffOutput .diff-side-cell').length >= 2`, 'responsive side-by-side cells');
+    const diffMobile = await ev(`(() => ({
+      headHidden: getComputedStyle(document.querySelector('#diffOutput .diff-side-head')).display === 'none',
+      hasBLabel: !!document.querySelector('#diffOutput .diff-side-cell[data-side="B"]'),
+      hasSign: Array.from(document.querySelectorAll('#diffOutput .diff-side-cell .diff-sign')).some((el) => el.textContent.trim() === '+' || el.textContent.trim() === '-'),
+      stickyCopy: getComputedStyle(document.getElementById('diffCopy').closest('.result-actions')).position === 'sticky',
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    }))()`);
+    ok('mobile side-by-side keeps explicit side and +/- labels', diffMobile.headHidden && diffMobile.hasBLabel && diffMobile.hasSign, JSON.stringify(diffMobile));
+    ok('mobile diff Copy action is sticky and fits', diffMobile.stickyCopy && diffMobile.scrollW <= diffMobile.clientW + 1, JSON.stringify(diffMobile));
+
+    await load('/json/', 'responsive json detail');
+    await click('jsonSample');
+    await click('jsonParse');
+    await click('jsonTreeBtn');
+    await waitFor(`document.querySelectorAll('#jsonTree .json-row').length > 4`, 'responsive json tree');
+    const jsonMobile = await ev(`(() => {
+      const bar = document.querySelector('.json-toolbar').getBoundingClientRect();
+      const filter = document.getElementById('jsonFilter').getBoundingClientRect();
+      return {
+        barRight: bar.right,
+        filterW: filter.width,
+        stickyCopy: getComputedStyle(document.getElementById('jsonCopy').closest('.result-actions')).position === 'sticky',
+        innerW: innerWidth,
+      };
+    })()`);
+    ok('mobile JSON toolbar/filter stay inside the viewport', jsonMobile.barRight <= jsonMobile.innerW + 1 && jsonMobile.filterW >= 150, JSON.stringify(jsonMobile));
+    ok('mobile JSON Copy action is sticky', jsonMobile.stickyCopy, JSON.stringify(jsonMobile));
+    drainErrors('responsive detail');
+    await session.send('Emulation.clearDeviceMetricsOverride');
+  }
 
   // --- complete-theme WCAG sweep: the ambient page loop above audits the
   // environment's default theme; headless defaults are outside our control,
@@ -1526,7 +1805,7 @@ try {
         ok('offline DNS input validation rejects malformed targets', true);
         await fill('lookupInput', '1.1.1.1');
         await click('lookupBtn');
-        await waitFor(`/No Response|Error|unreachable/i.test(document.getElementById('lookupStatus')?.textContent || '')`, 'offline network lookup failure');
+        await waitFor(`/Offline|No Response|Error|unreachable/i.test(document.getElementById('lookupStatus')?.textContent || '')`, 'offline network lookup failure');
         ok('offline public lookup fails gracefully (network-dependent)', true);
       },
       '/cidr/': async () => {

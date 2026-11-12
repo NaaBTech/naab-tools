@@ -542,6 +542,13 @@ export function initRegexTool() {
       }
       rxResults.appendChild(list);
     }
+    syncRxActions();
+  }
+
+  function syncRxActions() {
+    const hasMatches = !!(rxResults && rxResults.querySelector('.rx-list > li'));
+    if ($('rxCopy')) $('rxCopy').disabled = !hasMatches;
+    if ($('rxClear')) $('rxClear').disabled = !(rxPattern?.value || rxText?.value || hasMatches);
   }
 
   // skipFocus=true keeps programmatic runs from stealing focus
@@ -586,6 +593,21 @@ export function initRegexTool() {
 
   rxTestBtn.addEventListener('click', () => runRegex());
 
+  if ($('rxSample')) {
+    $('rxSample').addEventListener('click', () => {
+      // Load only: keep the current flags and wait for Test Regex.
+      if (rxPattern) rxPattern.value = '\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b';
+      if (rxText) rxText.value = 'Contact support@naabtools.ir or security@example.com for help.';
+      clearChildren(rxStatus);
+      clearChildren(rxError);
+      if (rxCount) rxCount.textContent = '';
+      renderHighlight('', []);
+      syncRxActions();
+      toast('Example loaded — click Test Regex');
+      rxText?.focus();
+    });
+  }
+
   // Live re-test while typing (debounced) + on flag toggles
   let rxTimer = null;
   const scheduleLive = () => {
@@ -620,9 +642,12 @@ export function initRegexTool() {
       clearChildren(rxError);
       if (rxCount) rxCount.textContent = '';
       renderHighlight('', []);
+      syncRxActions();
       if (rxPattern) rxPattern.focus();
     });
   }
+
+  syncRxActions();
 
   if ($('rxCopy')) {
     $('rxCopy').addEventListener('click', async () => {

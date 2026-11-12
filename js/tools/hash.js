@@ -3,7 +3,7 @@
  * Supports MD5, SHA-1, SHA-256, SHA-512, HMAC, and NIST-compliant pure-JS SHA-3 (SHA3-256 / SHA3-512) fallback.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, strToUtf8BinStr } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, strToUtf8BinStr, showUndo, onCtrlEnter } from '../core/utils.js';
 
 // ---- MD5 Implementation ----
 function md5SafeAdd(x, y) {
@@ -205,6 +205,52 @@ export function initHashTool() {
   // cannot touch columns, toasts, or the button state of a newer run.
   const hashCancelBtn = $('hashCancel');
   let activeHashRun = null;
+  let hashLastSnapshot = null;
+  const hashStaleEl = $('hashStale');
+  const hashClearBtn = $('hashClear');
+
+  function hashCopyButtons() {
+    return document.querySelectorAll('.hash-row .copy');
+  }
+  function hashHasResults() {
+    return Array.from(document.querySelectorAll('.hash-row .val')).some((el) => {
+      const v = (el.textContent || '').trim();
+      return !!v && v !== '—' && !el.classList.contains('muted');
+    });
+  }
+  function syncHashClear() {
+    if (!hashClearBtn) return;
+    const hasInput = !!($('hashInput')?.value || $('hmacKey')?.value);
+    hashClearBtn.disabled = !hasInput && !hashHasResults() && !activeHashRun;
+  }
+  function setHashBusy(busy) {
+    const results = $('hashResults');
+    if (results) results.setAttribute('aria-busy', busy ? 'true' : 'false');
+    cacheCopyDisabled(busy || !hashHasResults());
+    syncHashClear();
+  }
+  function setHashStale(stale) {
+    if (hashStaleEl) hashStaleEl.classList.toggle('is-hidden', !stale);
+    const results = $('hashResults');
+    if (results) results.classList.toggle('is-stale', !!stale);
+    cacheCopyDisabled(!!stale || !hashHasResults());
+    syncHashClear();
+  }
+  function cacheCopyDisabled(disabled) {
+    hashCopyButtons().forEach((b) => { b.disabled = !!disabled; });
+  }
+  function syncHashStale() {
+    if (!hashLastSnapshot) { setHashStale(false); return; }
+    const input = $('hashInput')?.value || '';
+    const key = $('hmacKey')?.value || '';
+    setHashStale(input !== hashLastSnapshot.input || key !== hashLastSnapshot.key);
+  }
+  function setHashStatus(node) {
+    const el = $('hashStatus');
+    if (!el) return;
+    clearChildren(el);
+    if (node) el.appendChild(node);
+  }
 
   const isActiveHashRun = (run) => !!run && activeHashRun === run;
 
@@ -220,6 +266,9 @@ export function initHashTool() {
     hashFile._busy = true;
     hashFile._cancel = null;
     hashGenBtn.disabled = true;
+    hashLastSnapshot = null;
+    setHashStale(false);
+    setHashBusy(true);
     hideHashCancel();
     return run;
   }
@@ -243,6 +292,8 @@ export function initHashTool() {
     hashFile._cancel = null;
     hashGenBtn.disabled = false;
     hideHashCancel();
+    setHashBusy(false);
+    syncHashStale();
   }
 
   function clearHashRun() {
@@ -252,6 +303,9 @@ export function initHashTool() {
     hashFile._cancel = null;
     hashGenBtn.disabled = false;
     hideHashCancel();
+    setHashBusy(false);
+    hashLastSnapshot = null;
+    setHashStale(false);
     if (run && run.cancel) {
       try { run.cancel(); } catch { /* best-effort */ }
     }
@@ -264,6 +318,9 @@ export function initHashTool() {
       el.textContent = '—';
       el.classList.add('muted');
     });
+    hashLastSnapshot = null;
+    setHashBusy(false);
+    setHashStale(false);
   }
 
   // A text run's results describe the exact input/key captured at start. If
@@ -271,10 +328,16 @@ export function initHashTool() {
   // cancel the run instead of letting an old digest land beside the new text.
   function invalidateTextRunForEdit() {
     const run = activeHashRun;
-    if (!run || run.kind !== 'text') return;
-    clearHashRun();
-    resetHashRows();
-    toast('Hashing cancelled — input changed');
+    if (run && run.kind === 'text') {
+      clearHashRun();
+      resetHashRows();
+      setHashStatus(makeMuted('Input changed — generate hashes again.'));
+      toast('Hashing cancelled — input changed');
+      return;
+    }
+    // A completed text result becomes stale as soon as its exact input or
+    // HMAC key changes; Copy stays disabled until it is regenerated.
+    syncHashStale();
   }
 
   function requireSubtle() {
@@ -353,6 +416,7 @@ export function initHashTool() {
     }
     const isHmac = key.length > 0;
     const run = beginHashRun('text');
+    setHashStatus(makeMuted(isHmac ? 'Computing HMAC digests…' : 'Computing digests…'));
 
     for (const id in hashIds) {
       const el = $(id);
@@ -438,6 +502,9 @@ export function initHashTool() {
       // (e.g. hashing a password). Per-tool Copy is the only export path; the
       // topbar Share sends just the clean page URL.
       if (!isActiveHashRun(run)) return;
+      hashLastSnapshot = { input, key };
+      setHashStatus(makeMuted(isHmac ? 'HMAC digests generated.' : 'Digests generated.'));
+      setHashStale(false);
       if (!skipFocus) focusResult(hashResultsEl);
       toast('Hashes generated');
     } catch (e) {
@@ -448,6 +515,9 @@ export function initHashTool() {
         const el = $(id);
         if (el) { el.textContent = '—'; el.classList.add('muted'); }
       }
+      hashLastSnapshot = null;
+      setHashStale(false);
+      setHashStatus(makeMuted('Hash generation failed.'));
       toast('Hash error: ' + e.message);
     } finally {
       finishHashRun(run);
@@ -456,27 +526,99 @@ export function initHashTool() {
 
   hashGenBtn.addEventListener('click', () => generateHashes());
 
+  if ($('hashSample')) {
+    $('hashSample').addEventListener('click', () => {
+      const hi = $('hashInput');
+      const hk = $('hmacKey');
+      if (!hi) return;
+      hi.value = 'The quick brown fox jumps over the lazy dog';
+      if (hk) hk.value = '';
+      hi.dispatchEvent(new Event('input', { bubbles: true }));
+      hi.focus();
+      toast('Example loaded — click Generate Hashes');
+    });
+  }
+
+  if ($('hashKeyToggle') && $('hmacKey')) {
+    $('hashKeyToggle').addEventListener('click', () => {
+      const key = $('hmacKey');
+      const shown = key.type === 'text';
+      key.type = shown ? 'password' : 'text';
+      const btn = $('hashKeyToggle');
+      btn.setAttribute('aria-pressed', shown ? 'false' : 'true');
+      btn.setAttribute('aria-label', shown ? 'Show HMAC key' : 'Hide HMAC key');
+    });
+  }
+
+  onCtrlEnter($('hashInput'), () => { if (!hashGenBtn.disabled) hashGenBtn.click(); });
+  onCtrlEnter($('hmacKey'), () => { if (!hashGenBtn.disabled) hashGenBtn.click(); });
+  syncHashClear();
+  cacheCopyDisabled(true);
+
   // Editing the text or HMAC key during a text run owns the newer input: the
   // old digest must not be written under it. File runs are intentionally not
   // cancelled here — their result belongs to the selected file, not the text.
   ['hashInput', 'hmacKey'].forEach((id) => {
     const el = $(id);
-    if (el) el.addEventListener('input', invalidateTextRunForEdit);
+    if (el) el.addEventListener('input', () => { invalidateTextRunForEdit(); syncHashClear(); });
   });
 
   if ($('hashClear')) {
     $('hashClear').addEventListener('click', () => {
+      const hi = $('hashInput');
+      const hk = $('hmacKey');
+      const wasBusy = !!activeHashRun;
+      const snapshot = {
+        input: hi ? hi.value : '',
+        key: hk ? hk.value : '',
+        rows: Object.keys(hashIds).map((id) => {
+          const el = $(id);
+          return el ? { id, text: el.textContent, muted: el.classList.contains('muted') } : null;
+        }).filter(Boolean),
+        status: $('hashStatus') ? $('hashStatus').innerHTML : '',
+      };
+      const hasCompletedRows = snapshot.rows.some((r) => r.text !== '—' && r.text !== 'computing...');
       // Detach and, where possible, cancel the current run. Generate becomes
       // available immediately even if an uncancellable browser read continues.
       clearHashRun();
       resetHashRows();
-      const hi = $('hashInput');
       if (hi) {
         hi.value = '';
         hi.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      const hk = $('hmacKey');
       if (hk) hk.value = '';
+      setHashStatus(null);
+      syncHashClear();
+      if (snapshot.input || snapshot.key || hasCompletedRows) {
+        showUndo('Hash fields cleared', () => {
+          if (hi) hi.value = snapshot.input;
+          if (hk) hk.value = snapshot.key;
+          if (wasBusy) {
+            // Never restore "computing..." rows or a status from a run that is
+            // no longer active; restore only the user's fields.
+            resetHashRows();
+            setHashStatus(null);
+            hashLastSnapshot = null;
+          } else {
+            for (const row of snapshot.rows) {
+              const el = $(row.id);
+              if (!el) continue;
+              el.textContent = row.text;
+              el.classList.toggle('muted', row.muted);
+            }
+            if ($('hashStatus')) $('hashStatus').innerHTML = snapshot.status;
+            // Restored rows correspond to the restored input/key: keep a snapshot
+            // so the next edit marks them stale instead of leaving Copy enabled.
+            hashLastSnapshot = hasCompletedRows
+              ? { input: snapshot.input, key: snapshot.key }
+              : null;
+          }
+          setHashBusy(false);
+          setHashStale(false);
+          syncHashClear();
+          hi?.focus();
+        });
+      }
     });
   }
 
@@ -549,6 +691,9 @@ export function initHashTool() {
       hi.dispatchEvent(new Event('input', { bubbles: true }));
     }
     if (hk) hk.value = '';
+    hashLastSnapshot = null;
+    setHashStale(false);
+    setHashStatus(makeMuted('Hashing file: ' + file.name));
     for (const id in hashIds) {
       const el = $(id);
       if (el) { el.textContent = 'computing...'; el.classList.add('muted'); }
@@ -643,10 +788,18 @@ export function initHashTool() {
         }
       }
       if (isStale()) return;
+      // File digests belong to the selected file; the text fields were cleared
+      // when hashing began. A later text/key edit must still mark them stale.
+      hashLastSnapshot = { input: '', key: '' };
+      setHashStale(false);
+      setHashStatus(makeMuted('File hashed: ' + file.name));
       focusResult($('hashResults'));
       toast('File hashed: ' + file.name);
     } catch (e) {
       if (isStale()) return;
+      hashLastSnapshot = null;
+      setHashStale(false);
+      setHashStatus(makeMuted('File hash failed.'));
       toast('File hash error: ' + e.message);
       for (const id in hashIds) {
         const el = $(id);

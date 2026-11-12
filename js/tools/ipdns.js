@@ -207,10 +207,20 @@ export function initIpdnsTool() {
     setStatusEl($('lookupStatus'), b, document.createTextNode(' ' + hint));
   }
 
+  function setLookupStale(stale) {
+    const note = $('lookupStale');
+    if (note) note.classList.toggle('is-hidden', !stale);
+    const res = $('lookupResults');
+    if (res) res.classList.toggle('is-stale', !!stale);
+    const b = $('lookupCopy');
+    if (b) b.disabled = !!stale;
+  }
+
   function renderLookupResults(rows) {
     const el = $('lookupResults');
     clearChildren(el);
     el.appendChild(renderTableSafe(rows));
+    setLookupStale(false);
   }
 
   // Clear stale output whenever a lookup cannot run or fails: a previous
@@ -222,6 +232,16 @@ export function initIpdnsTool() {
     if (res) clearChildren(res);
     const b = $('lookupCopy');
     if (b) b.style.display = 'none';
+    setLookupStale(false);
+  }
+
+  function markLookupStale() {
+    const res = $('lookupResults');
+    if (res && res.querySelector('table')) {
+      setLookupStale(true);
+      return;
+    }
+    setLookupStale(false);
   }
 
   // The lookup target is the input, not the response. Editing it while a
@@ -543,6 +563,10 @@ async function lookupIp(ip, allowFocus = true) {
       el.appendChild(meta);
 
       el.appendChild(renderTableSafe(rows));
+      // A new successful lookup supersedes any stale-result marking left by
+      // editing the previous target (the IP path resets this in
+      // renderLookupResults; the domain path renders its own table).
+      setLookupStale(false);
 
       if ($('lookupCopy')) $('lookupCopy').style.display = 'inline-flex';
       if (outcome === 'done') setStatusBadge('ok', 'Done');
@@ -574,7 +598,25 @@ async function lookupIp(ip, allowFocus = true) {
       lookupBtn.click();
     }
   });
-  _lookupInputEl.addEventListener('input', cancelLookupForInputChange);
+  _lookupInputEl.addEventListener('input', () => {
+    cancelLookupForInputChange();
+    markLookupStale();
+  });
+
+  // Surface a lost connection immediately rather than waiting for the user
+  // to press Lookup and hit a timeout.
+  window.addEventListener('offline', () => {
+    // Detach any in-flight request (including public-IP detection): its late
+    // result must not repaint the offline state, and the buttons should be
+    // usable again the moment connectivity returns instead of waiting for a
+    // six-second fetch timeout.
+    lookupSeq++;
+    lookupBtn.disabled = false;
+    const myIp = $('lookupMyIp');
+    if (myIp) myIp.disabled = false;
+    resetLookupView();
+    setStatusEmpty('Offline', 'Network connection lost — reconnect before looking up an IP or domain.');
+  });
 
   lookupBtn.addEventListener('click', () => {
     const inputEl = $('lookupInput');
@@ -594,12 +636,24 @@ async function lookupIp(ip, allowFocus = true) {
     if (isIPv4(v) || isIPv6(v)) {
       // Never send RFC-1918/loopback to public geo-IP services.
       if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        resetLookupView();
+        setStatusEmpty('Offline', 'No network connection — reconnect and press Lookup again.');
+        toast('You are offline');
+        return;
+      }
       lookupIp(v);
     }
     else if (isDomain(v)) {
       // Internal hostnames are never queried on public DoH resolvers
       // (see isPrivateIpTarget).
       if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.'); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        resetLookupView();
+        setStatusEmpty('Offline', 'No network connection — reconnect and press Lookup again.');
+        toast('You are offline');
+        return;
+      }
       lookupDomain(v);
     }
     else { resetLookupView(); setStatusBadge('err', 'Invalid input', 'Not a valid IP address or domain name.'); }
@@ -708,6 +762,12 @@ async function lookupIp(ip, allowFocus = true) {
   if ($('lookupMyIp')) {
     $('lookupMyIp').addEventListener('click', async () => {
       const btn = $('lookupMyIp');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        resetLookupView();
+        setStatusEmpty('Offline', 'No network connection — “My Public IP” needs an internet connection.');
+        toast('You are offline');
+        return;
+      }
       // Detection and the lookup it triggers are one logical operation. The
       // token also covers the gap before lookupIp() takes over its own
       // sequence, so editing the input during detection cannot be overwritten

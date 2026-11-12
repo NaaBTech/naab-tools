@@ -165,7 +165,20 @@ export function initTsTool() {
     }
     showTsError(parsed.empty ? '—' : parsed.error);
   }
-  if (tsUnixInput) tsUnixInput.addEventListener('input', updateFromUnix);
+  function syncTsCopy() {
+    const btn = $('tsCopy');
+    if (!btn) return;
+    const raw = ((tsUnixInput && tsUnixInput.value) || '').trim();
+    let copyable = false;
+    if (raw) {
+      copyable = parseUnixTimestamp(raw).ok;
+    } else {
+      const picked = (($('tsFromdate') && $('tsFromdate').textContent) || '').trim();
+      copyable = /^-?\d+$/.test(picked);
+    }
+    btn.disabled = !copyable;
+  }
+  if (tsUnixInput) tsUnixInput.addEventListener('input', () => { updateFromUnix(); syncTsCopy(); });
 
   // ---------- Custom date-time picker (.dtp) ----------
   const dtp = $('tsDtp');
@@ -530,8 +543,22 @@ export function initTsTool() {
       $('tsNowBtn').addEventListener('click', resetToNow);
     }
 
+    if ($('tsSample')) {
+      $('tsSample').addEventListener('click', () => {
+        if (!tsUnixInput) return;
+        // Load only: do not silently run the conversion. Clear the previous
+        // conversion so the sample is never shown beside unrelated results.
+        tsUnixInput.value = '1700000000';
+        showTsError('—');
+        syncTsCopy();
+        tsUnixInput.focus();
+        toast('Example loaded — edit the field to convert it');
+      });
+    }
+
     renderDow();
     resetToNow();
+    syncTsCopy();
   }
 
   if ($('tsCopy')) {

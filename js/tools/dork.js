@@ -205,6 +205,16 @@ export function initDorkTool() {
   let dorkFromFree = false;
   let dorkFromFields = false;
 
+  function syncDorkActions() {
+    const q = ($('dorkFreeform')?.value || '').trim();
+    const copy = $('dorkCopyBtn');
+    const clear = $('dorkClearBtn');
+    const search = $('dorkSearchBtn');
+    if (copy) copy.disabled = !q;
+    if (clear) clear.disabled = !q;
+    if (search) search.disabled = !q;
+  }
+
   function dorkBuild() {
     const val = (id) => { const el = $(id); return el ? el.value : ''; };
     return buildDorkQuery({
@@ -231,6 +241,7 @@ export function initDorkTool() {
     }
     if (pv) pv.textContent = q || '(empty query)';
     dorkFromFields = false;
+    syncDorkActions();
   }
 
   function dorkParseFreeform(query) {
@@ -269,12 +280,14 @@ export function initDorkTool() {
     const pv = $('dorkPreview');
     if (pv) pv.textContent = q || '(empty query)';
     dorkFromFree = false;
+    syncDorkActions();
   }
 
   dorkFields.forEach(id => {
     if ($(id)) $(id).addEventListener('input', dorkUpdateFromFields);
   });
   if ($('dorkFreeform')) $('dorkFreeform').addEventListener('input', dorkUpdateFromFree);
+  syncDorkActions();
 
   dorkSearchBtn.addEventListener('click', () => {
     const ff = $('dorkFreeform');
@@ -326,6 +339,7 @@ export function initDorkTool() {
       }
       const pv = $('dorkPreview');
       if (pv) pv.textContent = '(empty query)';
+      syncDorkActions();
     });
   }
 

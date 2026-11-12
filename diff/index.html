@@ -97,7 +97,7 @@
       "name": "Can I ignore case or whitespace?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes — the checkboxes above Compare ignore letter case and blank differences; the report notes when they are active. Displayed lines always show your original text."
+        "text": "Yes — the Ignore case and Ignore whitespace checkboxes above Compare let you ignore letter case and blank-line differences; the report notes when they are active. Displayed lines always show your original text."
       }
     },
     {
@@ -274,19 +274,22 @@
         <div class="flag-row" role="group" aria-label="Diff options">
           <label class="flag"><input type="checkbox" id="diffIgnoreCase"> Ignore case</label>
           <label class="flag"><input type="checkbox" id="diffIgnoreWs"> Ignore whitespace</label>
+          <label class="flag"><input type="checkbox" id="diffSideBySide"> Side-by-side view</label>
         </div>
         <div class="btn-row">
           <button type="button" class="btn primary" id="diffCompare">Compare Texts</button>
           <button type="button" class="btn" id="diffSwap">Swap A / B</button>
+          <button type="button" class="btn ghost" id="diffSample">Load example</button>
           <button type="button" class="btn" id="diffClear">Clear</button>
         </div>
         <div id="diffStatus" class="u-mb10" aria-live="polite"></div>
+        <div id="diffStale" class="stale-note is-hidden" role="status">The texts changed since this comparison — compare again before copying.</div>
 
         <div class="field">
-          <span>Unified diff</span>
-          <div class="output" dir="auto" id="diffOutput" aria-live="polite"><div class="field-hint">Paste two texts above and click Compare — the unified diff appears here.</div></div>
+          <span>Diff</span>
+          <div class="output" dir="auto" id="diffOutput" aria-busy="false"><div class="field-hint">Paste two texts above and click Compare — the diff appears here.</div></div>
         </div>
-        <div class="btn-row">
+        <div class="btn-row result-actions">
           <button type="button" class="btn" id="diffCopy">Copy Diff</button>
         </div>
       </div>
@@ -302,7 +305,7 @@
         </details>
         <details class="faq">
           <summary>Can I ignore case or whitespace?</summary>
-          <p>Yes — the checkboxes above Compare ignore letter case and blank differences; the report notes when they are active. Displayed lines always show your original text.</p>
+          <p>Yes — the Ignore case and Ignore whitespace checkboxes above Compare let you ignore letter case and blank-line differences; the report notes when they are active. Displayed lines always show your original text.</p>
         </details>
         <details class="faq">
           <summary>Are there input limits?</summary>

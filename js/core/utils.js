@@ -156,6 +156,54 @@ export async function copyText(text) {
   return !!ok;
 }
 
+// In-memory Undo affordance for destructive Clear actions. Nothing is
+// persisted: the snapshot lives only in the caller's closure and the bar
+// disappears after the timeout (or when replaced by a newer Clear).
+let undoEl = null;
+let undoTimer = null;
+function hideUndo() {
+  if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
+  if (undoEl) undoEl.classList.remove('show');
+}
+export function showUndo(message, onUndo, duration = 8000) {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (!undoEl) {
+    undoEl = document.createElement('div');
+    undoEl.className = 'undo-bar';
+    undoEl.id = 'undoBar';
+    undoEl.setAttribute('role', 'status');
+    undoEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(undoEl);
+  }
+  clearTimeout(undoTimer);
+  undoEl.replaceChildren();
+  const label = document.createElement('span');
+  label.textContent = String(message || 'Cleared');
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'btn btn-xs';
+  action.textContent = 'Undo';
+  action.addEventListener('click', () => {
+    hideUndo();
+    try { onUndo(); } catch { /* a failed restore must not break the page */ }
+  });
+  undoEl.appendChild(label);
+  undoEl.appendChild(action);
+  undoEl.classList.add('show');
+  undoTimer = setTimeout(hideUndo, duration);
+}
+
+// Ctrl/Cmd+Enter is the conventional "run" shortcut in developer tools.
+export function onCtrlEnter(el, fn) {
+  if (!el || typeof fn !== 'function') return;
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      fn();
+    }
+  });
+}
+
 // DOM clearing helper
 export function clearChildren(el) {
   if (el) {

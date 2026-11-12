@@ -284,15 +284,16 @@
 
         <div class="btn-row">
           <button type="button" class="btn primary" id="rxTest">Test Regex</button>
+          <button type="button" class="btn ghost" id="rxSample">Load example</button>
           <button type="button" class="btn" id="rxClear">Clear</button>
         </div>
         <div id="rxStatus" class="u-mb10" aria-live="polite"></div>
 
         <div class="field">
           <span>Matches <span id="rxCount"></span></span>
-          <div class="output" dir="auto" id="rxResults" aria-live="polite"><div class="field-hint">Enter a pattern and test text above — highlighted matches appear here.</div></div>
+          <div class="output" dir="auto" id="rxResults" aria-busy="false"><div class="field-hint">Enter a pattern and test text above — highlighted matches appear here.</div></div>
         </div>
-        <div class="btn-row">
+        <div class="btn-row result-actions">
           <button type="button" class="btn" id="rxCopy">Copy Matches</button>
         </div>
       </div>

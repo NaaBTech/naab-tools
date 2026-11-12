@@ -9,6 +9,12 @@ import { $, toast, copyText, focusResult } from '../core/utils.js';
 export function initUuidTool() {
   const uuidGenBtn = $('uuidGenerate');
   if (!uuidGenBtn) return;
+  const uuidCopyBtn = $('uuidCopy');
+
+  function syncUuidCopy() {
+    const out = $('uuidOutput');
+    if (uuidCopyBtn) uuidCopyBtn.disabled = !out || out.classList.contains('empty') || !out.textContent.trim();
+  }
 
   function formatUuidBytes(b) {
     const h = Array.from(b, (x) => x.toString(16).padStart(2, '0'));
@@ -129,6 +135,7 @@ export function initUuidTool() {
 
     out.textContent = results.join('\n');
     out.classList.remove('empty');
+    syncUuidCopy();
     // Random outputs never leave the page except via Copy.
     if (!skipFocus) focusResult(out);
     toast(`${clamped} UUID${clamped > 1 ? 's' : ''} (${ver.toUpperCase()}) generated`);
@@ -152,4 +159,5 @@ export function initUuidTool() {
       toast(ok ? 'UUIDs copied!' : 'Copy failed');
     });
   }
+  syncUuidCopy();
 }

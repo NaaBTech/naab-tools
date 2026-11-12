@@ -268,7 +268,9 @@
           <button type="button" class="btn primary" id="lookupBtn">Lookup</button>
           <button type="button" class="btn" id="lookupMyIp">My Public IP</button>
         </div>
+        <p class="field-hint">“My Public IP” contacts public IP services (ipify, ipwho.is, freeipapi) to discover your address; normal lookups send only the target you enter.</p>
         <div id="lookupStatus" class="u-mb10" aria-live="polite"></div>
+        <div id="lookupStale" class="stale-note is-hidden" role="status">The target changed since this result was fetched — look it up again before copying.</div>
         <div id="lookupResults"><div class="field-hint">Enter an IP address or domain above and click Lookup — results appear here.</div></div>
         <div class="btn-row">
           <button type="button" class="btn is-hidden" id="lookupCopy">Copy Results</button>

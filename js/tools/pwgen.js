@@ -19,9 +19,17 @@ export function initPwgenTool() {
   const pwSyms = $('pwSymbols');
   const pwSim = $('pwExcludeSimilar');
   const pwOut = $('pwOutput');
+  const pwCopyBtn = $('pwCopy');
   const pwEntropyFill = $('pwEntropyFill');
   const pwEntropyLabel = $('pwEntropyLabel');
   const pwEntropyBits = $('pwEntropyBits');
+
+  function syncPwCopy() {
+    const hasPassword = !!pwOut && !pwOut.classList.contains('empty') && !!pwOut.textContent.trim();
+    if (pwCopyBtn) pwCopyBtn.disabled = !hasPassword;
+    const maskBtn = $('pwMask');
+    if (maskBtn) maskBtn.disabled = !hasPassword;
+  }
 
   const CHARS_UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const CHARS_LOWER = 'abcdefghijklmnopqrstuvwxyz';
@@ -177,11 +185,13 @@ export function initPwgenTool() {
       pwEntropyLabel.textContent = label;
     }
 
+    syncPwCopy();
     // The generated password never leaves the page except via Copy.
     if (!skipFocus) focusResult(pwOut);
     } catch (e) {
       const msg = (e && e.message) ? e.message : 'Generation failed — secure random is unavailable in this browser.';
       if (pwOut) { pwOut.textContent = msg; pwOut.classList.add('empty'); }
+      syncPwCopy();
       resetEntropy();
       toast(msg);
     }
@@ -225,4 +235,5 @@ export function initPwgenTool() {
       copyBtn.insertAdjacentElement('afterend', maskBtn);
     }
   } catch { /* mask toggle is progressive enhancement */ }
+  syncPwCopy();
 }

@@ -6,6 +6,17 @@ import { $, toast, copyText, focusResult, isIPv4, isIPv6, isHostname } from '../
 export function initRevshellTool() {
   const rsGenBtn = $('rsGen');
   if (!rsGenBtn) return;
+  const rsCopyBtn = $('rsCopy');
+
+  function isCopyableCommand() {
+    const out = $('rsOutput');
+    if (!out) return false;
+    const v = out.textContent || '';
+    return !!v && !out.classList.contains('empty') && !/^Error:/.test(v.trim()) && !/^# NOTE: classic (perl|lua)/i.test(v.trim());
+  }
+  function syncRsCopy() {
+    if (rsCopyBtn) rsCopyBtn.disabled = !isCopyableCommand();
+  }
 
   const isIpv6Target = (ip) => isIPv6(ip);
 
@@ -66,6 +77,7 @@ export function initRevshellTool() {
       out.textContent = msg;
       // Keep the message visible but marked non-copyable (see rsCopy guard below)
       out.classList.add('empty');
+      syncRsCopy();
       if (focusEl) focusEl.focus();
     };
     if (!ipRaw) {
@@ -100,6 +112,7 @@ export function initRevshellTool() {
     // Perl/Lua have no IPv6 payload (advisory NOTE only) — keep it visible
     // but marked empty so Copy guards refuse it like an error.
     if ((lang === 'perl' || lang === 'lua') && isIpv6Target(ip)) out.classList.add('empty');
+    syncRsCopy();
     focusResult(out);
   });
 
@@ -126,4 +139,5 @@ export function initRevshellTool() {
 
   // NOTE: intentionally no auto-generate on load — output appears only
   // after the user picks a language/target and clicks Generate.
+  syncRsCopy();
 }

@@ -9,24 +9,27 @@
 
 - **100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Open in Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
 - **Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
-- **NIST-Compliant Cryptography**:
+- **Standards-Based Cryptography**:
  - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
- - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback.
+ - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback. MD5 and SHA-1 are included for compatibility and are flagged as insecure in the UI.
  - **RFC 9562** compliant **UUIDv4** and time-ordered **UUIDv7** generators using `crypto.getRandomValues()`.
 - **Resilient Network Tools**:
  - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **DNS.SB** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
- - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved IPs are never written to the URL hash.
+ - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved addresses and internal hostnames are blocked before any lookup request is sent.
  - **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
 - **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication, per-tool FAQ, per-tool BreadcrumbList), and an XML sitemap.
 - **Clean URLs, always**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Tool inputs never enter the URL, so sharing an address never exposes what you typed.
 - **Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL, so no tool state or data ever leaks through Share.
 - **Installable PWA**: offline Service Worker (`sw.js`, cache-first app shell) + `beforeinstallprompt` Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
 - **Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you.
-- **Pinned tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage, disclosed in the privacy policy) — no layout shift, no separate section.
+- **Pinned & recent tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage) plus the last five opened tools (`naab_recent`) appear as quick-access groups in the empty Ctrl/⌘K search. Both lists are local-only, disclosed in the privacy policy, and never shift the layout.
+- **Example presets**: Load example buttons on Encoder, Hash, AES, JSON, Diff, JWT, Regex and Timestamp fill inputs only; no operation runs until you explicitly choose the action (Timestamp converts after your next edit).
+- **Undo for destructive clears**: Hash, AES, JSON, Diff and JWT keep an in-memory, eight-second Undo bar after Clear; nothing is persisted and the bar disappears on timeout or replacement.
+- **Cross-tool action states**: Copy, Clear, Cancel and image-export controls follow the real output, busy and stale state; Cancel appears only while work is running, and stale results cannot be copied.
 - **Live everything**: Encoder suggests the pasted format (Base64/Hex/URL/Binary/HTML) with one-click apply, regex re-tests while typing, and numeric inputs get steppers where valid.
 - **Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
-- **Code screenshots**: Any snippet becomes a themed PNG (window chrome, line numbers, syntax colors, 2x retina) with download and image-copy — rendered on Canvas, no libraries.
-- **Keyboard-First Results**: Explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
+- **Code screenshots**: Any snippet becomes a themed PNG with a dedicated editor surface, window chrome, right-aligned line numbers, syntax colors, code-footer branding and 2x retina output — rendered on Canvas, no libraries.
+- **Keyboard-first workflow**: Ctrl/⌘+Enter runs the explicit action in Hash, AES, JSON, Diff and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
 
 ---
 
@@ -42,11 +45,11 @@
 | **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and DNS.SB for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, and a HackerTarget fallback API when all DoH providers are unreachable. |
 | **Subnet / CIDR** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, and subnet division calculator. |
-| **JSON Parser** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree view (large structures truncated for responsiveness), and file drag-and-drop (max 5 MB). |
+| **JSON Parser** | [`/json/`](./json/) | JSON formatting, validation with syntax error location, minification, syntax-highlighted output, collapsible tree with expand/collapse and key/path filtering (tree hidden for minified output), and file drag-and-drop (max 5 MB). |
 | **Unix Timestamp Converter** | [`/ts/`](./ts/) | Epoch timestamp converter with seconds/ms/µs/ns auto-detect, live current timestamp counter, custom calendar date-time picker, and explicit IANA time-zone display. |
 | **Regex Tester** | [`/regex/`](./regex/) | Live regular-expression matcher with highlighted hits, capture-group listing, flag toggles (incl. unicode-sets `v`, mutually exclusive with `u`), nested-quantifier ReDoS guard, syntax-error reporting, and a quick-reference cheatsheet. |
-| **Text Diff Checker** | [`/diff/`](./diff/) | Line-based unified diff with add/remove coloring, change summary, swap, and file-size guards. |
-| **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with window chrome, line numbers, per-language highlighting, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
+| **Text Diff Checker** | [`/diff/`](./diff/) | Line-based diff in unified or side-by-side view with add/remove coloring, change summary, swap, and file-size guards. |
+| **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with a layered editor surface, window chrome, right-aligned line numbers, per-language highlighting, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
 | **UUID Generator** | [`/uuid/`](./uuid/) | Bulk generator for RFC 9562 random UUIDv4 and 48-bit Unix millisecond time-ordered UUIDv7 identifiers (with same-millisecond monotonic ordering and clock-regression guard). |
 
@@ -111,7 +114,7 @@ NaaBTools/
 │ │ ├── utils.js # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
 │ │ ├── validators.js # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
 │ │ ├── theme.js # Dark/light theme management with View Transitions
-│ │ ├── search.js # Ctrl+K / Cmd+K quick switcher and search indexing
+│ │ ├── search.js # Ctrl+K / Cmd+K quick switcher, pinned/recent access, search indexing
 │ │ ├── share.js # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
 │ │ ├── counters.js # data-count-for live chars/size readouts
 │ │ ├── pins.js # Opt-in sidebar pinning (naab_pinned localStorage)
@@ -291,7 +294,7 @@ per-file sizes, a 1,340,000-byte warning threshold and a 1,520,000-byte hard
 limit. `node scripts/precache-budget.mjs` prints totals, categories, largest
 resources, new entries and the largest increases; CI and `release.mjs` fail
 only at the hard limit. Raising a threshold is a reviewed change, not a
-side-effect of adding an asset. Full offline behaviour is asserted in E2E by
+side-effect of adding an asset. Full offline behavior is asserted in E2E by
 opening every tool route with the network disabled and running a real in-page
 operation (hash vector, AES roundtrip, JSON parse, canvas export, and so on)
 for each of the 15 tools.
@@ -327,7 +330,7 @@ The topbar Share button shares the clean canonical page URL (no tool state or in
 
 ## Security & Privacy Policy
 
-1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, and opt-in pinned sidebar tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
+1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, opt-in pinned sidebar tools, and the last five opened tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
 2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.

@@ -134,6 +134,16 @@ export function initContactTool() {
     });
   }
 
+  const contactCopyBtn = $('contactCopy');
+  function syncContactCopy() {
+    if (!contactCopyBtn) return;
+    const { name, email, subj, msg } = readContactFields();
+    contactCopyBtn.disabled = !(name && email && subj && msg);
+  }
+  form.addEventListener('input', syncContactCopy);
+  form.addEventListener('reset', () => setTimeout(syncContactCopy, 0));
+  syncContactCopy();
+
   const resetBtn = form.querySelector('button[type="reset"]');
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {

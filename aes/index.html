@@ -280,16 +280,19 @@
         <p class="field-hint" id="aesInputHint">Encrypt mode takes plaintext; decrypt mode takes Base64/Base64URL ciphertext produced by this tool. Max 1 MB UTF-8. Passphrase 8+ chars recommended, 1024 max.</p>
         <div class="btn-row">
           <button type="button" class="btn primary" id="aesGo">Execute Operation</button>
-          <button type="button" class="btn" id="aesClear">Clear</button>
+          <button type="button" class="btn is-hidden" id="aesCancel" title="Cancel the running operation">Cancel</button>
+          <button type="button" class="btn ghost" id="aesSample">Load example</button>
+          <button type="button" class="btn" id="aesClear" disabled>Clear</button>
         </div>
         <div id="aesStatus" class="u-mb10" aria-live="polite"></div>
+        <div id="aesStale" class="stale-note is-hidden" role="status">Inputs changed since this result was generated — run the operation again before using or copying it.</div>
         <div class="field">
           <span>Output</span>
-          <div class="output empty" id="aesOutput" aria-live="polite">Output will appear here.</div>
+          <div class="output empty" id="aesOutput" aria-busy="false">Output will appear here.</div>
         </div>
-        <div id="aesMeta" class="aes-meta" aria-live="polite"></div>
-        <div class="btn-row">
-          <button type="button" class="btn" id="aesCopy">Copy Output</button>
+        <div id="aesMeta" class="aes-meta"></div>
+        <div class="btn-row result-actions">
+          <button type="button" class="btn" id="aesCopy" disabled>Copy Output</button>
         </div>
       </div>
       <div class="card faq-card">

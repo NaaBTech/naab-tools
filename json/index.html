@@ -89,7 +89,7 @@
       "name": "What does Minify do?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "It compacts the document to a single line — the output, formatted view and tree all update together."
+        "text": "It compacts the document to a single line. The output and formatted view update; the Tree switch is hidden while the result is minified."
       }
     },
     {
@@ -97,7 +97,7 @@
       "name": "How do the two views relate?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Switch between Formatted and Tree anytime — clicking a tree node highlights the matching region in the formatted view."
+        "text": "Switch between Formatted and Tree while the result is formatted — clicking a tree node highlights the matching region in the formatted view. Tree is hidden for minified output."
       }
     },
     {
@@ -279,20 +279,31 @@
         <div class="btn-row">
           <button type="button" class="btn primary" id="jsonParse">Format / Validate</button>
           <button type="button" class="btn" id="jsonMinify">Minify</button>
-          <button type="button" class="btn ghost" id="jsonClear">Clear</button>
+          <button type="button" class="btn ghost" id="jsonSample">Load example</button>
+          <button type="button" class="btn ghost" id="jsonClear" disabled>Clear</button>
         </div>
         <div id="jsonStatus" class="u-mb10" aria-live="polite"></div>
+        <div id="jsonStale" class="stale-note is-hidden" role="status">The input changed since this result was formatted — run Format / Validate again before copying.</div>
 
         <div class="btn-row u-mt6">
           <span class="muted inline-note">View:</span>
           <button type="button" class="btn json-view active" data-jview="formatted" aria-pressed="true">Formatted</button>
-          <button type="button" class="btn json-view" data-jview="tree" aria-pressed="false">Tree</button>
+          <button type="button" class="btn json-view" id="jsonTreeBtn" data-jview="tree" aria-pressed="false" disabled>Tree</button>
+        </div>
+        <div class="btn-row json-toolbar is-hidden" id="jsonToolbar">
+          <button type="button" class="btn btn-xs" id="jsonExpandAll">Expand all</button>
+          <button type="button" class="btn btn-xs" id="jsonCollapseAll">Collapse all</button>
+          <div class="json-filter">
+            <svg class="json-filter-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+            <input type="search" id="jsonFilter" placeholder="Filter keys or paths…" autocomplete="off" spellcheck="false" aria-label="Filter tree by key or path">
+            <button type="button" class="json-filter-clear is-hidden" id="jsonFilterClear" aria-label="Clear tree filter">&times;</button>
+          </div>
         </div>
 
-        <div id="jsonFormatted" dir="auto" class="output"></div>
-        <div id="jsonTree" class="output is-hidden"></div>
-        <div class="btn-row">
-          <button type="button" class="btn" id="jsonCopy">Copy Output</button>
+        <div id="jsonFormatted" dir="auto" class="output" aria-busy="false"></div>
+        <div id="jsonTree" class="output is-hidden" aria-busy="false"></div>
+        <div class="btn-row result-actions">
+          <button type="button" class="btn" id="jsonCopy" disabled>Copy Output</button>
         </div>
       </div>
       <div class="card faq-card">
@@ -303,11 +314,11 @@
         </details>
         <details class="faq">
           <summary>What does Minify do?</summary>
-          <p>It compacts the document to a single line — the output, formatted view and tree all update together.</p>
+          <p>It compacts the document to a single line. The output and formatted view update; the Tree switch is hidden while the result is minified.</p>
         </details>
         <details class="faq">
           <summary>How do the two views relate?</summary>
-          <p>Switch between Formatted and Tree anytime — clicking a tree node highlights the matching region in the formatted view.</p>
+          <p>Switch between Formatted and Tree while the result is formatted — clicking a tree node highlights the matching region in the formatted view. Tree is hidden for minified output.</p>
         </details>
         <details class="faq">
           <summary>What do the type badges mean?</summary>

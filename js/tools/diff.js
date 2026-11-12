@@ -4,7 +4,7 @@
  * and a summary. Pure diff core at module scope (exported for reuse).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter } from '../core/utils.js';
 
 export const DIFF_MAX_CHARS = 200000;
 export const DIFF_MAX_LINES = 1000;
@@ -144,12 +144,138 @@ export function initDiffTool() {
   const diffStatus = $('diffStatus');
   const diffIgnoreCase = $('diffIgnoreCase');
   const diffIgnoreWs = $('diffIgnoreWs');
+  const diffSideBySide = $('diffSideBySide');
+  const diffStaleEl = $('diffStale');
+  const diffCopyBtn = $('diffCopy');
+  const diffClearBtn = $('diffClear');
+  const diffSwapBtn = $('diffSwap');
+  let diffLastOps = null;
+  let diffLastSnapshot = null;
 
   function readDiffOpts() {
     return {
       ignoreCase: !!(diffIgnoreCase && diffIgnoreCase.checked),
       ignoreWhitespace: !!(diffIgnoreWs && diffIgnoreWs.checked),
+      sideBySide: !!(diffSideBySide && diffSideBySide.checked),
     };
+  }
+  function diffHasText() {
+    return !!((diffA && diffA.value) || (diffB && diffB.value));
+  }
+  function syncDiffActions() {
+    const stale = !!diffStaleEl && !diffStaleEl.classList.contains('is-hidden');
+    const hasText = diffHasText();
+    // A stale render is still content the user may need to clear, even after
+    // both editors have been emptied manually.
+    const hasResult = !!(diffLastOps && diffLastOps.length);
+    if (diffCompareBtn) diffCompareBtn.disabled = !hasText;
+    if (diffSwapBtn) diffSwapBtn.disabled = !hasText;
+    if (diffClearBtn) diffClearBtn.disabled = !hasText && !hasResult;
+    if (diffCopyBtn) diffCopyBtn.disabled = stale || !hasResult;
+  }
+  function setDiffStale(stale) {
+    if (diffStaleEl) diffStaleEl.classList.toggle('is-hidden', !stale);
+    if (diffOutput) diffOutput.classList.toggle('is-stale', !!stale);
+    syncDiffActions();
+  }
+  function syncDiffStale() {
+    if (!diffLastSnapshot) { setDiffStale(false); return; }
+    const opts = readDiffOpts();
+    const changed = (diffA ? diffA.value : '') !== diffLastSnapshot.a ||
+      (diffB ? diffB.value : '') !== diffLastSnapshot.b ||
+      !!opts.ignoreCase !== diffLastSnapshot.ignoreCase ||
+      !!opts.ignoreWhitespace !== diffLastSnapshot.ignoreWhitespace;
+    setDiffStale(changed);
+  }
+
+  function appendSideCode(cell, op, marks) {
+    const code = document.createElement('code');
+    if (op.text === '') {
+      code.textContent = '(blank line)';
+      code.setAttribute('data-blank', '1');
+    } else if (marks) {
+      const cls = op.type === 'del' ? 'diff-chg-del' : 'diff-chg-add';
+      marks.tokens.forEach((tok, ti) => {
+        if (marks.changed.has(ti)) {
+          const hl = document.createElement('span');
+          hl.className = cls;
+          hl.textContent = tok;
+          code.appendChild(hl);
+        } else code.appendChild(document.createTextNode(tok));
+      });
+    } else code.textContent = op.text;
+    cell.appendChild(code);
+  }
+
+  function renderSideBySide(ops, delPair, addPair) {
+    const side = document.createElement('div');
+    side.className = 'diff-side';
+    side.setAttribute('role', 'list');
+    const head = document.createElement('div');
+    head.className = 'diff-side-head';
+    const aHead = document.createElement('span');
+    aHead.textContent = 'A (original)';
+    const bHead = document.createElement('span');
+    bHead.textContent = 'B (changed)';
+    head.append(aHead, bHead);
+    side.appendChild(head);
+    let oldLine = 0;
+    let newLine = 0;
+    let k = 0;
+    const makeCell = (op, marks, lineNo, sideName) => {
+      const cell = document.createElement('div');
+      cell.className = 'diff-side-cell' + (op ? ` diff-${op.type}` : '');
+      cell.dataset.side = sideName;
+      cell.setAttribute('role', 'listitem');
+      const gutter = document.createElement('span');
+      gutter.className = 'diff-gutter';
+      gutter.setAttribute('aria-hidden', 'true');
+      gutter.textContent = op ? String(lineNo) : '';
+      cell.appendChild(gutter);
+      if (op) {
+        // Color is never the only signal: the same ASCII +/- markers used by
+        // the unified view stay visible in each side-by-side cell.
+        const sign = document.createElement('span');
+        sign.className = 'diff-sign';
+        sign.setAttribute('aria-hidden', 'true');
+        sign.textContent = op.type === 'del' ? '- ' : (op.type === 'add' ? '+ ' : ' ');
+        cell.appendChild(sign);
+        const sr = document.createElement('span');
+        sr.className = 'sr-only';
+        sr.textContent = `${op.type === 'del' ? 'removed' : op.type === 'add' ? 'added' : 'unchanged'} ${sideName}:`;
+        cell.appendChild(sr);
+        appendSideCode(cell, op, marks);
+      }
+      return cell;
+    };
+    while (k < ops.length) {
+      if (ops[k].type === 'same') {
+        const row = document.createElement('div');
+        row.className = 'diff-side-row';
+        row.appendChild(makeCell(ops[k], null, oldLine + 1, 'A'));
+        row.appendChild(makeCell(ops[k], null, newLine + 1, 'B'));
+        side.appendChild(row);
+        oldLine++; newLine++; k++;
+        continue;
+      }
+      const dels = [];
+      const adds = [];
+      while (k < ops.length && ops[k].type === 'del') { dels.push({ op: ops[k], i: k }); k++; }
+      while (k < ops.length && ops[k].type === 'add') { adds.push({ op: ops[k], i: k }); k++; }
+      const n = Math.max(dels.length, adds.length);
+      for (let p = 0; p < n; p++) {
+        const d = dels[p];
+        const a = adds[p];
+        const row = document.createElement('div');
+        row.className = 'diff-side-row';
+        row.appendChild(makeCell(d ? d.op : null, d ? delPair.get(d.i) : null, oldLine + 1, 'A'));
+        row.appendChild(makeCell(a ? a.op : null, a ? addPair.get(a.i) : null, newLine + 1, 'B'));
+        side.appendChild(row);
+        if (d) oldLine++;
+        if (a) newLine++;
+      }
+    }
+    diffOutput.appendChild(side);
   }
 
   // skipFocus=true keeps programmatic runs from stealing focus
@@ -161,6 +287,9 @@ export function initDiffTool() {
     if (aText.length > DIFF_MAX_CHARS || bText.length > DIFF_MAX_CHARS) {
       // Clear stale output first: an old diff must never linger next to the
       // error badge (copy would export the previous comparison's text).
+      diffLastOps = null;
+      diffLastSnapshot = null;
+      setDiffStale(false);
       clearChildren(diffOutput);
       diffStatus.appendChild(makeBadge('err', 'Input too large'));
       diffStatus.appendChild(document.createTextNode(` Keep each side under ${DIFF_MAX_CHARS.toLocaleString('en-US')} chars.`));
@@ -174,25 +303,20 @@ export function initDiffTool() {
     let removed = 0;
     clearChildren(diffOutput);
     if (!aText && !bText) {
+      diffLastOps = null;
+      diffLastSnapshot = null;
+      setDiffStale(false);
       const hint = document.createElement('div');
       hint.className = 'field-hint padded-hint';
-      hint.textContent = 'Paste two texts above and click Compare — the unified diff appears here.';
+      hint.textContent = 'Paste two texts above and click Compare — the diff appears here.';
       diffOutput.appendChild(hint);
     } else {
-      const pre = document.createElement('div');
-      pre.className = 'diff-view';
-      pre.setAttribute('role', 'list');
-      // Pair each del-run with the add-run that follows it (positional
-      // pairing, like unified hunks) so changed words inside modified lines
-      // can be highlighted. Highlight spans are visual only — textContent
-      // stays byte-identical for copy/download.
+      // Pair del-runs with the following add-runs so changed words inside
+      // modified lines can be highlighted in either view.
       const delPair = new Map();
       const addPair = new Map();
       {
         let k = 0;
-        // Cap word-level highlighting: each wordDiff is up to ~40k DP cells,
-        // so 1000 paired lines would be ~40M ops synchronously.
-        // Beyond the cap, lines still render as plain add/del.
         const WORD_PAIR_BUDGET = 200;
         let wordPairs = 0;
         while (k < ops.length) {
@@ -216,64 +340,79 @@ export function initDiffTool() {
           k += d;
         }
       }
-      let oldLine = 0;
-      let newLine = 0;
-      for (let k = 0; k < ops.length; k++) {
-        const op = ops[k];
-        const marks = op.type === 'del' ? delPair.get(k) : (op.type === 'add' ? addPair.get(k) : null);
-        const row = document.createElement('div');
-        row.className = `diff-row diff-${op.type}`;
-        row.setAttribute('role', 'listitem');
-        const gutter = document.createElement('span');
-        gutter.className = 'diff-gutter';
-        gutter.setAttribute('aria-hidden', 'true');
-        gutter.setAttribute('data-export', 'skip');
-        // Context lines exist in both files: show old:new once they diverge
-        // (e.g. after an insertion above), otherwise a single number.
-        if (op.type === 'add') gutter.textContent = String(newLine + 1);
-        else if (op.type === 'del') gutter.textContent = String(oldLine + 1);
-        else gutter.textContent = (oldLine === newLine) ? String(oldLine + 1) : `${oldLine + 1}:${newLine + 1}`;
-        const sign = document.createElement('span');
-        sign.className = 'diff-sign';
-        sign.setAttribute('aria-hidden', 'true');
-        // ASCII markers (not icon glyphs): screen readers get the row label.
-        // Trailing space keeps downloaded/copied lines in "- old" diff format.
-        sign.textContent = op.type === 'same' ? ' ' : (op.type === 'del' ? '- ' : '+ ');
-        const code = document.createElement('code');
-        if (op.text === '') {
-          // Mark blank-line placeholders explicitly: matching on the literal
-          // text would corrupt a real "(blank line)" line on copy/export.
-          code.textContent = '(blank line)';
-          code.setAttribute('data-blank', '1');
-        } else if (marks) {
-          const cls = op.type === 'del' ? 'diff-chg-del' : 'diff-chg-add';
-          marks.tokens.forEach((tok, ti) => {
-            if (marks.changed.has(ti)) {
-              const hl = document.createElement('span');
-              hl.className = cls;
-              hl.textContent = tok;
-              code.appendChild(hl);
-            } else {
-              code.appendChild(document.createTextNode(tok));
-            }
-          });
-        } else {
-          code.textContent = op.text;
+
+      same = 0; added = 0; removed = 0;
+      if (opts.sideBySide) {
+        for (const op of ops) {
+          if (op.type === 'same') same++;
+          else if (op.type === 'add') added++;
+          else removed++;
         }
-        const sr = document.createElement('span');
-        sr.className = 'sr-only';
-        sr.textContent = op.type === 'same' ? 'unchanged:' : (op.type === 'del' ? 'removed:' : 'added:');
-        row.appendChild(gutter);
-        row.appendChild(sign);
-        row.appendChild(code);
-        row.appendChild(sr);
-        pre.appendChild(row);
-        if (op.type === 'same') { same++; oldLine++; newLine++; }
-        else if (op.type === 'add') { added++; newLine++; }
-        else { removed++; oldLine++; }
+        renderSideBySide(ops, delPair, addPair);
+      } else {
+        const pre = document.createElement('div');
+        pre.className = 'diff-view';
+        pre.setAttribute('role', 'list');
+        let oldLine = 0;
+        let newLine = 0;
+        for (let k = 0; k < ops.length; k++) {
+          const op = ops[k];
+          const marks = op.type === 'del' ? delPair.get(k) : (op.type === 'add' ? addPair.get(k) : null);
+          const row = document.createElement('div');
+          row.className = `diff-row diff-${op.type}`;
+          row.setAttribute('role', 'listitem');
+          const gutter = document.createElement('span');
+          gutter.className = 'diff-gutter';
+          gutter.setAttribute('aria-hidden', 'true');
+          gutter.setAttribute('data-export', 'skip');
+          if (op.type === 'add') gutter.textContent = String(newLine + 1);
+          else if (op.type === 'del') gutter.textContent = String(oldLine + 1);
+          else gutter.textContent = (oldLine === newLine) ? String(oldLine + 1) : `${oldLine + 1}:${newLine + 1}`;
+          const sign = document.createElement('span');
+          sign.className = 'diff-sign';
+          sign.setAttribute('aria-hidden', 'true');
+          sign.textContent = op.type === 'same' ? ' ' : (op.type === 'del' ? '- ' : '+ ');
+          const code = document.createElement('code');
+          if (op.text === '') {
+            code.textContent = '(blank line)';
+            code.setAttribute('data-blank', '1');
+          } else if (marks) {
+            const cls = op.type === 'del' ? 'diff-chg-del' : 'diff-chg-add';
+            marks.tokens.forEach((tok, ti) => {
+              if (marks.changed.has(ti)) {
+                const hl = document.createElement('span');
+                hl.className = cls;
+                hl.textContent = tok;
+                code.appendChild(hl);
+              } else {
+                code.appendChild(document.createTextNode(tok));
+              }
+            });
+          } else {
+            code.textContent = op.text;
+          }
+          const sr = document.createElement('span');
+          sr.className = 'sr-only';
+          sr.textContent = op.type === 'same' ? 'unchanged:' : (op.type === 'del' ? 'removed:' : 'added:');
+          row.appendChild(gutter);
+          row.appendChild(sign);
+          row.appendChild(code);
+          row.appendChild(sr);
+          pre.appendChild(row);
+          if (op.type === 'same') { same++; oldLine++; newLine++; }
+          else if (op.type === 'add') { added++; newLine++; }
+          else { removed++; oldLine++; }
+        }
+        diffOutput.appendChild(pre);
       }
-      diffOutput.appendChild(pre);
+      diffLastOps = ops;
+      diffLastSnapshot = {
+        a: aText, b: bText,
+        ignoreCase: !!opts.ignoreCase, ignoreWhitespace: !!opts.ignoreWhitespace,
+      };
+      setDiffStale(false);
     }
+    syncDiffActions();
     if (aText || bText) {
       diffStatus.appendChild(makeBadge('ok', added || removed ? 'Compared' : 'Identical'));
       const notes = [];
@@ -291,12 +430,33 @@ export function initDiffTool() {
   diffCompareBtn.addEventListener('click', () => runDiff());
 
   // Option toggles re-run silently when there is something to compare
-  for (const opt of [diffIgnoreCase, diffIgnoreWs]) {
+  for (const opt of [diffIgnoreCase, diffIgnoreWs, diffSideBySide]) {
     if (opt) {
       opt.addEventListener('change', () => {
         if ((diffA && diffA.value) || (diffB && diffB.value)) runDiff(true);
+        else syncDiffStale();
       });
     }
+  }
+
+  // A completed comparison is stale as soon as either text is edited; Copy is
+  // disabled until the user compares again.
+  for (const el of [diffA, diffB]) {
+    if (el) el.addEventListener('input', () => { syncDiffStale(); syncDiffActions(); });
+    if (el) onCtrlEnter(el, () => { if (!diffCompareBtn.disabled) diffCompareBtn.click(); });
+  }
+
+  if ($('diffSample')) {
+    $('diffSample').addEventListener('click', () => {
+      if (!diffA || !diffB) return;
+      // Load only: Compare remains the user's explicit action.
+      diffA.value = 'The quick brown fox\njumps over the lazy dog\nline three';
+      diffB.value = 'The quick brown fox\njumps over the very lazy dog\nline 3';
+      diffA.dispatchEvent(new Event('input', { bubbles: true }));
+      diffB.dispatchEvent(new Event('input', { bubbles: true }));
+      diffA.focus();
+      toast('Example loaded — click Compare');
+    });
   }
 
   if ($('diffSwap')) {
@@ -313,6 +473,13 @@ export function initDiffTool() {
 
   if ($('diffClear')) {
     $('diffClear').addEventListener('click', () => {
+      const snapshot = {
+        a: diffA ? diffA.value : '',
+        b: diffB ? diffB.value : '',
+        ignoreCase: !!(diffIgnoreCase && diffIgnoreCase.checked),
+        ignoreWhitespace: !!(diffIgnoreWs && diffIgnoreWs.checked),
+        side: !!(diffSideBySide && diffSideBySide.checked),
+      };
       if (diffA) {
         diffA.value = '';
         diffA.dispatchEvent(new Event('input', { bubbles: true }));
@@ -321,30 +488,46 @@ export function initDiffTool() {
         diffB.value = '';
         diffB.dispatchEvent(new Event('input', { bubbles: true }));
       }
+      diffLastOps = null;
+      diffLastSnapshot = null;
+      setDiffStale(false);
+      syncDiffActions();
       clearChildren(diffOutput);
       clearChildren(diffStatus);
       if (diffA) diffA.focus();
+      if (snapshot.a || snapshot.b) {
+        showUndo('Diff texts cleared', () => {
+          if (diffA) diffA.value = snapshot.a;
+          if (diffB) diffB.value = snapshot.b;
+          if (diffIgnoreCase) diffIgnoreCase.checked = snapshot.ignoreCase;
+          if (diffIgnoreWs) diffIgnoreWs.checked = snapshot.ignoreWhitespace;
+          if (diffSideBySide) diffSideBySide.checked = snapshot.side;
+          runDiff(true);
+          diffA?.focus();
+        });
+      }
     });
   }
 
   if ($('diffCopy')) {
     $('diffCopy').addEventListener('click', async () => {
-      const rows = diffOutput ? diffOutput.querySelectorAll('.diff-row') : [];
-      if (!rows.length) {
+      if (diffLastSnapshot) {
+        const opts = readDiffOpts();
+        if ((diffA ? diffA.value : '') !== diffLastSnapshot.a ||
+            (diffB ? diffB.value : '') !== diffLastSnapshot.b ||
+            !!opts.ignoreCase !== diffLastSnapshot.ignoreCase ||
+            !!opts.ignoreWhitespace !== diffLastSnapshot.ignoreWhitespace) {
+          toast('Texts changed — compare again before copying');
+          return;
+        }
+      }
+      if (!diffLastOps || !diffLastOps.length) {
         toast('Nothing to copy — compare two texts first');
         return;
       }
-      const txt = Array.from(rows).map((r) => {
-        const rawSign = (r.querySelector('.diff-sign') || {}).textContent || ' ';
-        const codeEl = r.querySelector('code') || {};
-        // Rendered blank lines show a placeholder — copy the real empty line.
-        // The data-blank marker (not the literal text) decides, so a genuine
-        // "(blank line)" line in the input survives copy/export untouched.
-        const isBlank = typeof codeEl.hasAttribute === 'function'
-          ? codeEl.hasAttribute('data-blank')
-          : codeEl.textContent === '(blank line)';
-        const code = isBlank ? '' : (codeEl.textContent || '');
-        return formatDiffCopyLine(rawSign, code, isBlank);
+      const txt = diffLastOps.map((op) => {
+        const sign = op.type === 'same' ? ' ' : (op.type === 'del' ? '- ' : '+ ');
+        return formatDiffCopyLine(sign, op.text, op.text === '');
       }).join('\n');
       const ok = await copyText(txt);
       toast(ok ? 'Diff copied!' : 'Copy failed');
@@ -355,7 +538,8 @@ export function initDiffTool() {
     clearChildren(diffOutput);
     const hint = document.createElement('div');
     hint.className = 'field-hint padded-hint';
-    hint.textContent = 'Paste two texts above and click Compare — the unified diff appears here.';
+    hint.textContent = 'Paste two texts above and click Compare — the diff appears here.';
     diffOutput.appendChild(hint);
   }
+  syncDiffActions();
 }

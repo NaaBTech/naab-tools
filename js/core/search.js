@@ -3,7 +3,7 @@
  * Provides Ctrl+K / Cmd+K quick switcher combobox, filtering, and keyboard navigation.
  */
 
-import { $, escapeHtml, getRootPath } from './utils.js';
+import { $, escapeHtml, getRootPath, storageGet, storageSet } from './utils.js';
 
 export const toolMeta = [
   { tab: 'encoder', name: 'Encoder / Decoder', cat: 'Crypto & Encoding', keywords: 'base64 url hex html rot13 binary octal decimal encode decode' },
@@ -36,8 +36,43 @@ export function initSearch() {
   try { searchResults.setAttribute('aria-label', 'Tool suggestions'); } catch { /* best-effort */ }
 
   const rootPath = getRootPath();
+  const PIN_KEY = 'naab_pinned';
+  const RECENT_KEY = 'naab_recent';
   let searchSelected = -1;
   let searchMatches = [];
+
+  function storedTabs(key) {
+    try {
+      const arr = JSON.parse(storageGet(key) || '[]');
+      if (!Array.isArray(arr)) return [];
+      const known = new Set(toolMeta.map((t) => t.tab));
+      return [...new Set(arr.filter((t) => typeof t === 'string' && known.has(t)))].slice(0, 5);
+    } catch { return []; }
+  }
+  function recordRecent(tab) {
+    const next = [tab, ...storedTabs(RECENT_KEY).filter((t) => t !== tab)].slice(0, 5);
+    storageSet(RECENT_KEY, JSON.stringify(next));
+  }
+
+  // Visiting a tool directly (bookmark, sidebar, external link) is an
+  // "opened tool" just as much as choosing it from the quick switcher. Record
+  // it on boot so Recent reflects every entry path, not only search clicks.
+  function currentToolTab() {
+    try {
+      const segs = String(window.location.pathname || '').split('/').filter(Boolean);
+      if (!segs.length) return null;
+      let last = decodeURIComponent(segs[segs.length - 1]);
+      if ((last.toLowerCase() === 'index.html' || last.toLowerCase() === 'index.htm') && segs.length >= 2) {
+        last = decodeURIComponent(segs[segs.length - 2]);
+      }
+      last = last.toLowerCase().replace(/\.html?$/i, '');
+      return toolMeta.some((t) => t.tab === last) ? last : null;
+    } catch {
+      return null;
+    }
+  }
+  const openedTab = currentToolTab();
+  if (openedTab) recordRecent(openedTab);
 
   function renderSearchResults(q) {
     const tokens = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -75,6 +110,15 @@ export function initSearch() {
     }
 
     const groups = {};
+    // Empty search shows quick access: pinned tools, then recently opened
+    // tools. Both lists are local-only (naab_pinned / naab_recent).
+    if (!tokens.length) {
+      const pinned = storedTabs(PIN_KEY);
+      const recent = storedTabs(RECENT_KEY).filter((t) => !pinned.includes(t));
+      const byTab = new Map(toolMeta.map((t) => [t.tab, t]));
+      if (pinned.length) groups['Pinned'] = pinned.map((t) => byTab.get(t)).filter(Boolean);
+      if (recent.length) groups['Recent'] = recent.map((t) => byTab.get(t)).filter(Boolean);
+    }
     searchMatches.forEach(t => {
       (groups[t.cat] = groups[t.cat] || []).push(t);
     });
@@ -127,6 +171,7 @@ export function initSearch() {
     if (!searchResults.classList.contains('show')) return;
     const item = searchMatches[idx];
     if (item) {
+      recordRecent(item.tab);
       window.location.href = rootPath + item.tab + '/';
       closeSearch();
     }
@@ -157,6 +202,12 @@ export function initSearch() {
   }
 
   searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
+  // Mouse/touch selection bypasses searchSelect (the anchor navigates), so
+  // record the recent entry here as well as on the keyboard Enter path.
+  searchResults.addEventListener('click', (e) => {
+    const link = e.target && e.target.closest ? e.target.closest('.search-item') : null;
+    if (link && link.dataset.tab) recordRecent(link.dataset.tab);
+  });
   searchInput.addEventListener('focus', () => renderSearchResults(searchInput.value));
   searchInput.addEventListener('keydown', (e) => {
     const isOpen = searchResults.classList.contains('show');

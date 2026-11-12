@@ -340,7 +340,14 @@ else:
         if f'data-count="{_total}"' not in _home:
             fail(f"index.html: home stat data-count={_total} missing (inventory mismatch)")
         for _tab, _name, _cat in _triples:
-            if f'home-cat-tool">{_name.replace("&", "&amp;")}</span>' not in _home:
+            _chip_name = _name.replace("&", "&amp;")
+            # Chips are independent links to their tool; the older span form
+            # remains accepted for non-linked category summaries.
+            _chip_ok = (
+                f'home-cat-tool">{_chip_name}</span>' in _home
+                or f'class="home-cat-tool" href="{_tab}/">{_chip_name}</a>' in _home
+            )
+            if not _chip_ok:
                 fail(f'index.html: home card chip missing for {_tab} ("{_name}")')
             if f'href="{_tab}/"' not in _home:
                 fail(f"index.html: sidebar/footer link missing for {_tab}/")

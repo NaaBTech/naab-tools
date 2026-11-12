@@ -290,6 +290,7 @@
         <div class="field-hint is-hidden" id="encDetect" aria-live="polite"></div>
 
         <div class="btn-row">
+          <button type="button" class="btn ghost" id="encSample">Load example</button>
           <button type="button" class="btn ghost" id="encSwap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m21 16-4 4-4-4"/></svg> Swap Input / Output</button>
           <label class="switch"><input type="checkbox" id="encLive"><span class="track"></span>Live mode (re-apply on input change)</label>
         </div>
@@ -298,7 +299,7 @@
           <span>Output</span>
           <div class="output empty" id="encOutput" aria-live="polite">Output will appear here.</div>
         </div>
-        <div class="btn-row">
+        <div class="btn-row result-actions">
           <button type="button" class="btn" id="encCopy">Copy Output</button>
         </div>
       </div>

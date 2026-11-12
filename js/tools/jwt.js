@@ -4,7 +4,7 @@
  * and detects algorithmic security vulnerabilities (e.g. alg:none, key confusion).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, makeSpinner, b64urlDecode, b64urlToBytes } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, makeSpinner, b64urlDecode, b64urlToBytes, showUndo, onCtrlEnter } from '../core/utils.js';
 
 export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
   HS256: { type: 'HMAC', hash: 'SHA-256' },
@@ -47,7 +47,7 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
     if (typeof secretOrKey === 'string') {
       const trimmed = secretOrKey.trim();
       if (/-----BEGIN\s+([A-Z\s]+)KEY/i.test(trimmed)) {
-        throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key. Symmetrical verification with a public key is a known security vulnerability.`);
+        throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key. Symmetric verification with a public key is a known security vulnerability.`);
       }
       // Heuristic (tight): only flag long base64 blobs that actually decode
       // to ASN.1 DER (first byte 0x30 SEQUENCE). A 200-char alphanumeric
@@ -158,6 +158,32 @@ export function initJwtTool() {
   // invalidates in-flight verification so a late result cannot reappear
   // beside a different (or cleared) token.
   let jwtVerifySeq = 0;
+  let jwtLastToken = null;
+  const jwtStaleEl = $('jwtStale');
+  const jwtVerifyCancelBtn = $('jwtVerifyCancel');
+  const jwtCopyHeaderBtn = $('jwtCopyHeader');
+  const jwtCopyPayloadBtn = $('jwtCopyPayload');
+  const jwtCopySigBtn = $('jwtCopySig');
+  const jwtClearBtn = $('jwtClear');
+  function syncJwtActions() {
+    const stale = !!jwtStaleEl && !jwtStaleEl.classList.contains('is-hidden');
+    const token = ($('jwtInput')?.value || '').trim();
+    const secret = ($('jwtSecretKey')?.value || '').trim();
+    const header = $('jwtHeader')?.textContent || '—';
+    if (jwtClearBtn) jwtClearBtn.disabled = !token && !secret && header === '—';
+    if (jwtCopyHeaderBtn) jwtCopyHeaderBtn.disabled = stale || !isCopyableJwt(header);
+    if (jwtCopyPayloadBtn) jwtCopyPayloadBtn.disabled = stale || !isCopyableJwt($('jwtPayload')?.textContent || '—');
+    if (jwtCopySigBtn) jwtCopySigBtn.disabled = stale || !isCopyableJwt($('jwtSig')?.textContent || '—');
+  }
+  function setJwtStale(stale) {
+    if (jwtStaleEl) jwtStaleEl.classList.toggle('is-hidden', !stale);
+    syncJwtActions();
+  }
+  function syncJwtStale() {
+    if (!jwtLastToken) { setJwtStale(false); return; }
+    const token = ($('jwtInput')?.value || '').replace(/\s+/g, '');
+    setJwtStale(token !== jwtLastToken);
+  }
   function jwtClearTimer() {
     if (jwtTimer) {
       clearInterval(jwtTimer);
@@ -258,6 +284,11 @@ export function initJwtTool() {
     if (!inputEl || !status || !hEl || !pEl || !sEl) return;
     jwtVerifySeq++;
     if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
+    if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.add('is-hidden');
+    if (jwtVerifyStatus) {
+      clearChildren(jwtVerifyStatus);
+      jwtVerifyStatus.setAttribute('aria-busy', 'false');
+    }
     // Pasted tokens often wrap with newlines/spaces: strip ALL whitespace so
     // decode matches the verify path (which already strips it).
     const token = inputEl.value.replace(/\s+/g, '');
@@ -268,6 +299,8 @@ export function initJwtTool() {
     jwtResetMeta();
     jwtStopTimer();
 
+    jwtLastToken = null;
+    setJwtStale(false);
     if (!token) {
       status.appendChild(makeBadge('warn', 'Enter a JWT'));
       status.appendChild(document.createTextNode(' Paste a JWT above and click Decode Token.'));
@@ -310,6 +343,8 @@ export function initJwtTool() {
     }
 
     $('jwtSig').textContent = parts[2] || '(no signature)';
+    jwtLastToken = token;
+    setJwtStale(false);
 
     if (parts.length === 2 || (parts.length === 3 && !parts[2])) {
       status.appendChild(makeBadge('warn', 'Missing signature'));
@@ -473,7 +508,26 @@ export function initJwtTool() {
     el.addEventListener('input', () => {
       jwtVerifySeq++;
       if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
-      if (jwtVerifyStatus) clearChildren(jwtVerifyStatus);
+      if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.add('is-hidden');
+      if (jwtVerifyStatus) {
+        clearChildren(jwtVerifyStatus);
+        jwtVerifyStatus.setAttribute('aria-busy', 'false');
+      }
+      syncJwtStale();
+    });
+  }
+  onCtrlEnter($('jwtInput'), () => jwtDecodeBtn.click());
+  if (jwtVerifyCancelBtn) {
+    jwtVerifyCancelBtn.addEventListener('click', () => {
+      jwtVerifySeq++;
+      if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
+      jwtVerifyCancelBtn.classList.add('is-hidden');
+      if (jwtVerifyStatus) {
+        jwtVerifyStatus.setAttribute('aria-busy', 'false');
+        clearChildren(jwtVerifyStatus);
+        jwtVerifyStatus.appendChild(makeBadge('warn', 'Cancelled'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' Verification cancelled.'));
+      }
     });
   }
 
@@ -559,6 +613,8 @@ export function initJwtTool() {
       }
 
       jwtVerifyBtn.disabled = true;
+      if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.remove('is-hidden');
+      jwtVerifyStatus.setAttribute('aria-busy', 'true');
       try {
         const isValid = await verifyJwtSignature(token, secret, normalizedAlg);
         if (verifyRun !== jwtVerifySeq) return;
@@ -594,7 +650,11 @@ export function initJwtTool() {
         jwtVerifyStatus.appendChild(makeBadge('err', 'Verification Failed'));
         jwtVerifyStatus.appendChild(document.createTextNode(' ' + err.message));
       } finally {
-        if (verifyRun === jwtVerifySeq) jwtVerifyBtn.disabled = false;
+        if (verifyRun === jwtVerifySeq) {
+          jwtVerifyBtn.disabled = false;
+          if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.add('is-hidden');
+          jwtVerifyStatus.setAttribute('aria-busy', 'false');
+        }
       }
     });
   }
@@ -604,12 +664,16 @@ export function initJwtTool() {
       const inputNode = $('jwtInput');
       if (!inputNode) return;
       // Classic jwt.io HS256 example (secret: "your-256-bit-secret").
+      // Loading only fills the fields; Decode remains an explicit action.
       inputNode.value = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
       inputNode.dispatchEvent(new Event('input', { bubbles: true }));
-      if (jwtSecretKey) jwtSecretKey.value = 'your-256-bit-secret';
-      jwtDecodeBtn.click();
-      toast('Sample HS256 token loaded — click Verify Cryptographic Signature');
-      if (jwtSecretKey) jwtSecretKey.focus();
+      if (jwtSecretKey) {
+        jwtSecretKey.value = 'your-256-bit-secret';
+        jwtSecretKey.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      syncJwtActions();
+      inputNode.focus();
+      toast('Sample HS256 token loaded — click Decode Token');
     });
   }
 
@@ -619,8 +683,17 @@ export function initJwtTool() {
       const hEl = $('jwtHeader');
       const pEl = $('jwtPayload');
       const sEl = $('jwtSig');
+      const snapshot = {
+        token: inputNode ? inputNode.value : '',
+        secret: jwtSecretKey ? jwtSecretKey.value : '',
+        header: hEl ? hEl.textContent : '—',
+        payload: pEl ? pEl.textContent : '—',
+        sig: sEl ? sEl.textContent : '—',
+        status: $('jwtStatus') ? $('jwtStatus').innerHTML : '',
+      };
       jwtVerifySeq++;
       if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
+      if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.add('is-hidden');
       if (inputNode) {
         inputNode.value = '';
         inputNode.dispatchEvent(new Event('input', { bubbles: true }));
@@ -632,6 +705,20 @@ export function initJwtTool() {
       clearChildren($('jwtStatus'));
       jwtResetMeta();
       jwtStopTimer();
+      jwtLastToken = null;
+      setJwtStale(false);
+      if (snapshot.token || snapshot.secret) {
+        showUndo('JWT fields cleared', () => {
+          if (inputNode) inputNode.value = snapshot.token;
+          if (jwtSecretKey) jwtSecretKey.value = snapshot.secret;
+          if (hEl) hEl.textContent = snapshot.header;
+          if (pEl) pEl.textContent = snapshot.payload;
+          if (sEl) sEl.textContent = snapshot.sig;
+          if ($('jwtStatus')) $('jwtStatus').innerHTML = snapshot.status;
+          if (snapshot.token) jwtDecodeBtn.click();
+          inputNode?.focus();
+        });
+      }
     });
   }
 
@@ -666,5 +753,17 @@ export function initJwtTool() {
       toast(ok ? 'Copied!' : 'Copy failed');
     });
   }
+
+  if (jwtCopySigBtn) {
+    jwtCopySigBtn.addEventListener('click', async () => {
+      const sEl = $('jwtSig');
+      if (!sEl) return;
+      const v = sEl.textContent;
+      if (!isCopyableJwt(v)) { toast('Nothing to copy — decode a valid token first'); return; }
+      const ok = await copyText(v);
+      toast(ok ? 'Signature copied!' : 'Copy failed');
+    });
+  }
+  syncJwtActions();
 }
 

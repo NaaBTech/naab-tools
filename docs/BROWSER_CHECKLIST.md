@@ -26,7 +26,7 @@ active` over CDP): selected options/days and keyboard focus keep visible
 outlines. A real Windows High Contrast session is still manual (below).
 
 For **Firefox and Safari the items below are assumptions with documented
-fallbacks**, not verified behaviour. Engine-specific assumptions worth
+fallbacks**, not verified behavior. Engine-specific assumptions worth
 double-checking by hand:
 
 | Assumption | Fallback if missing | Verify |
@@ -59,7 +59,7 @@ theme toggle → reload**.
 
 | Check | Expected | Known acceptable degradation |
 |---|---|---|
-| Home hero fills the viewport (`min-height: 100dvh` + `100vh` fallback) | Hero centred, no clipped button | On engines without `dvh` the fallback keeps `100vh`, which is slightly taller than the visible area on mobile |
+| Home hero fills the viewport (`min-height: 100dvh` + `100vh` fallback) | Hero centered, no clipped button | On engines without `dvh` the fallback keeps `100vh`, which is slightly taller than the visible area on mobile |
 | Sticky sidebar height (`calc(100dvh - 68px)`) | Sidebar scrolls independently of the content | `100vh` fallback: the last menu item needs a small scroll on iOS |
 | Breadcrumb + FAQ grid at ≥1024px (`:has(> .breadcrumbs)`) | FAQ card sits in the second row, aligned with the tool panel | Without `:has()` support the FAQ simply flows below — layout is still readable |
 | FAQ expand/collapse animation (`interpolate-size`, `content-visibility`) | Smooth height animation | Instant toggle (no animation) |
@@ -72,6 +72,9 @@ theme toggle → reload**.
 |---|---|
 | `Ctrl+K` / `⌘K` opens search, `Escape` closes the list, second `Escape` clears the query | Focus never escapes to the page behind |
 | Search: `↓`/`↑` move the highlight, `Enter` opens the highlighted tool | `aria-activedescendant` follows the highlight (inspect in devtools) |
+| Search with an empty query | Pinned and Recent groups appear; opening a tool records it in Recent; both lists stay local (`naab_pinned`, `naab_recent`) |
+| `Ctrl+Enter` / `⌘+Enter` in Hash, AES, JSON, Diff or JWT | Runs the primary action; it does not start a duplicate run while busy |
+| Clear then Undo (Hash, AES, JSON, Diff, JWT) | Eight-second in-memory Undo bar; it restores only valid state, never a stale spinner or `computing...` rows |
 | Any `.csel` dropdown: `Enter`/`Space`/`↓` opens, arrows move, `Home`/`End` jump, typing a letter jumps to that option, `Escape` closes and returns focus | Only one dropdown reports `aria-expanded="true"` at a time |
 | Mobile drawer: `Tab`/`Shift+Tab` wrap inside the drawer, `Escape` closes and returns focus to the hamburger | Focus is never behind the overlay; drawer is announced as a dialog |
 | Date/time picker: `Enter`/`Space` opens, arrows/`Home`/`End` move the day, `Enter`/`Space` selects, `Escape` closes | Focus returns to the picker trigger; selected day is visibly marked |
@@ -83,7 +86,7 @@ theme toggle → reload**.
 
 Chrome CDP emulation is automated; run this section in a **real Windows High
 Contrast theme** before shipping forced-colors CSS changes. Emulation does not
-cover OS colour mapping or `forced-color-adjust` quirks.
+cover OS color mapping or `forced-color-adjust` quirks.
 
 | Check | Expected |
 |---|---|
@@ -103,18 +106,22 @@ cover OS colour mapping or `forced-color-adjust` quirks.
 (workflow dispatch, `origin` input) or on a successful `deployment_status` for
 a production/GitHub Pages environment. It checks deployed bytes against the
 repository, content types, SW version, canonical origin, sitemap/robots/
-security.txt, headers and 404 behaviour. Exit 2 (DNS/connection/TLS) is shown
+security.txt, headers and 404 behavior. Exit 2 (DNS/connection/TLS) is shown
 as a warning, not a deployment defect; exit 1 is a real mismatch. It needs no
 secrets. Repository/environment variable `DEPLOY_ORIGIN` overrides the default
 origin.
 
-## Tool behaviour that touches browser APIs
+## Tool behavior that touches browser APIs
 
 | Check | Expected |
 |---|---|
 | **Copy** buttons (any tool) | Works on `https` and `http://127.0.0.1`; on plain `http` the button shows "Copy failed" instead of throwing |
 | **Hash** tool with a 1 MB input | Progress/spinner appears, tab stays responsive (worker-based) |
-| **Code Screenshot**: generate a PNG | Canvas renders and the image copies/downloads; Safari needs a real user gesture |
+| **Code Screenshot**: generate a PNG | Canvas renders and the image copies/downloads; Safari needs a real user gesture. Editing code or options disables image actions until the debounced re-render completes |
+| **Load example** (Encoder, Hash, AES, JSON, Diff, JWT, Regex, Timestamp) | Fills inputs only; no result is generated until the explicit action (Timestamp converts after the next edit) |
+| **Text Diff** side-by-side at mobile width | A/B labels stay visible; rows stack without horizontal scrolling |
+| **JSON tree** filter + Expand/Collapse all | Matching rows and their ancestors remain visible; clearing the filter restores the full tree |
+| **Undo** bar after Clear on a long/mobile page | Stays above the footer and scroll-to-top control; restoring leaves Copy valid only for real results |
 | **Timestamp** picker | Custom calendar/time picker opens, arrows move the day, Enter picks it; no locale crash |
 | **IP/DNS** lookup (needs network) | Three provider rows resolve; a hostile/filtered network shows the fallback message, never a blank table |
 | **File input** (if the tool has one) | Drag-and-drop and the picker both work |

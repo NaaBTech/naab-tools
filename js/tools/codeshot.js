@@ -44,6 +44,7 @@ export const SHOT_THEMES = {
     keyword: '#FF7B72', str: '#A5D6FF', comment: '#9BA6B4', num: '#79C0FF',
     chromeBg: '#1B222B', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E6EBF2',
     grad: ['#1E1B4B', '#020617'], card: '#131922', cardBorder: 'rgba(255,255,255,0.10)',
+    codeBg: '#0F151D', gutterBg: 'rgba(255,255,255,0.025)', codeSheen: 'rgba(255,255,255,0.025)',
     chipBg: 'rgba(76,154,255,0.16)', chipText: '#4C9AFF', foot: '#8B949E', footSite: '#4C9AFF',
   },
   paper: {
@@ -51,6 +52,7 @@ export const SHOT_THEMES = {
     keyword: '#0B5FCC', str: '#067A46', comment: '#8A94A6', num: '#7C3AED',
     chromeBg: '#E8EEF4', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#131A24',
     grad: ['#DCE7F7', '#F2F5F8'], card: '#FBFCFD', cardBorder: '#E2E8F0',
+    codeBg: '#FFFFFF', gutterBg: 'rgba(15,23,42,0.025)', codeSheen: 'rgba(11,95,204,0.025)',
     chipBg: '#E8F0FE', chipText: '#0B5FCC', foot: '#64748B', footSite: '#0B5FCC',
   },
 };
@@ -295,6 +297,31 @@ export function initCodeshotTool() {
   const shotChrome = $('shotChrome');
   const shotCanvas = $('shotCanvas');
   const shotStatus = $('shotStatus');
+  const shotDownloadBtn = $('shotDownload');
+  const shotCopyPngBtn = $('shotCopyPng');
+  const shotCopyBtn = $('shotCopy');
+  const shotClearBtn = $('shotClear');
+  let shotRendered = false;
+
+  function clearShotPreview() {
+    try {
+      if (shotCanvas && typeof shotCanvas.getContext === 'function') {
+        const ctx = shotCanvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, shotCanvas.width, shotCanvas.height);
+        shotCanvas.setAttribute('aria-label', 'Code screenshot preview — click Render Preview to generate an image.');
+      }
+    } catch { /* canvas reset is best-effort */ }
+    shotRendered = false;
+    syncShotActions();
+  }
+  function syncShotActions() {
+    const hasCode = !!(shotCode && shotCode.value.trim());
+    if (goBtn) goBtn.disabled = !hasCode;
+    if (shotCopyBtn) shotCopyBtn.disabled = !hasCode;
+    if (shotClearBtn) shotClearBtn.disabled = !hasCode && !shotRendered;
+    if (shotDownloadBtn) shotDownloadBtn.disabled = !shotRendered;
+    if (shotCopyPngBtn) shotCopyPngBtn.disabled = !shotRendered;
+  }
 
   const FONT_STACK = 'ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace';
 
@@ -322,8 +349,10 @@ export function initCodeshotTool() {
     try {
       const c2d = shotCanvas.getContext('2d');
       if (c2d) c2d.clearRect(0, 0, shotCanvas.width, shotCanvas.height);
-      shotCanvas.removeAttribute('aria-label');
+      shotCanvas.setAttribute('aria-label', 'Code screenshot preview — click Render Preview to generate an image.');
     } catch { /* canvas reset is best-effort */ }
+    shotRendered = false;
+    syncShotActions();
     if (!raw.trim()) {
       clearChildren(shotStatus);
       shotStatus.appendChild(makeBadge('warn', 'Empty input'));
@@ -383,7 +412,7 @@ export function initCodeshotTool() {
     const chromeH = opts.chromeOn ? Math.round(fontPx * 2.6) : 0;
     const footH = Math.round(fontPx * 2.1);
     const outer = Math.round(pad * SHOT_PAD_MULT);
-    const radius = 10;
+    const radius = 14;
     const cardX = outer;
     const cardY = outer;
     const cardW = codeW;
@@ -442,6 +471,12 @@ export function initCodeshotTool() {
     };
     orb(fullW * 0.18, fullH * 0.12, Math.max(fullW, fullH) * 0.42, bg.glow);
     orb(fullW * 0.85, fullH * 0.9, Math.max(fullW, fullH) * 0.38, bg.glow2);
+    // Gentle vignette keeps the eye on the card instead of the backdrop edges.
+    const vignette = ctx.createRadialGradient(fullW / 2, fullH / 2, Math.min(fullW, fullH) * 0.25, fullW / 2, fullH / 2, Math.max(fullW, fullH) * 0.72);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, fullW, fullH);
 
     // Card shadow: layered strokes (decorative). NOTE: do NOT use
     // shadowBlur together with a path fill here — some CPU renderers
@@ -511,14 +546,40 @@ export function initCodeshotTool() {
       ctx.font = `${fontPx}px ${FONT_STACK}`;
       y += chromeH;
     }
+    // A distinct code surface separates the text from the window chrome and
+    // gives the export a more deliberate, editor-like hierarchy.
+    const codeTop = y;
+    const codeH = cardH - (codeTop - cardY) - footH;
+    ctx.fillStyle = th.codeBg;
+    ctx.fillRect(cardX, codeTop, cardW, codeH);
+    if (codeH > 8) {
+      const sheen = ctx.createLinearGradient(0, codeTop, 0, codeTop + Math.min(140, codeH));
+      sheen.addColorStop(0, th.codeSheen);
+      sheen.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(cardX, codeTop, cardW, Math.min(140, codeH));
+    }
+    if (opts.gutterOn && codeH > 0) {
+      const gutterEdge = cardX + pad + gutterW - 8;
+      ctx.fillStyle = th.gutterBg;
+      ctx.fillRect(cardX, codeTop, gutterEdge - cardX, codeH);
+      ctx.strokeStyle = th.cardBorder;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gutterEdge + 0.5, codeTop + pad * 0.35);
+      ctx.lineTo(gutterEdge + 0.5, codeTop + codeH - pad * 0.35);
+      ctx.stroke();
+    }
     ctx.textBaseline = 'alphabetic';
-    const baseY = y + pad;
+    const baseY = codeTop + pad;
     rowsCapped.forEach((r, ri) => {
       const ly = baseY + ri * lineH + Math.round(lineH * 0.72);
       let x = cardX + pad;
       if (opts.gutterOn) {
         ctx.fillStyle = th.gutter;
-        ctx.fillText(r.wrap ? '·' : String(r.line), x, ly);
+        ctx.textAlign = 'right';
+        ctx.fillText(r.wrap ? '·' : String(r.line), cardX + pad + gutterW - 14, ly);
+        ctx.textAlign = 'left';
         x += gutterW;
       }
       for (const p of r.parts) {
@@ -529,7 +590,7 @@ export function initCodeshotTool() {
     });
 
     // Brand footer inside the card
-    const fy = y + pad + rowsCapped.length * lineH + pad;
+    const fy = codeTop + pad + rowsCapped.length * lineH + pad;
     ctx.strokeStyle = th.cardBorder;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -539,8 +600,12 @@ export function initCodeshotTool() {
     ctx.font = `${Math.round(fontPx * 0.78)}px ${FONT_STACK}`;
     ctx.textBaseline = 'middle';
     const fcy = fy + footH / 2 + 1;
+    ctx.beginPath();
+    ctx.fillStyle = th.chipText;
+    ctx.arc(cardX + pad + 3.5, fcy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = th.foot;
-    ctx.fillText('© 2026 NaaB Tools', cardX + pad, fcy);
+    ctx.fillText('© 2026 NaaB Tools', cardX + pad + 13, fcy);
     const site = 'naabtools.ir';
     ctx.fillStyle = th.footSite;
     const siteW = ctx.measureText(site).width;
@@ -566,6 +631,8 @@ export function initCodeshotTool() {
       const themeLabel = opts.theme === 'paper' ? 'Paper' : 'Midnight';
       shotCanvas.setAttribute('aria-label', `Rendered code screenshot preview: ${lines.length} lines, ${rowsCapped.length} rows, ${langLabel}, ${themeLabel} theme`);
     } catch { /* label is best-effort */ }
+    shotRendered = true;
+    syncShotActions();
     // skipFocus=true on option changes so dropdown use never steals focus
     // (explicit Render still moves it).
     if (!skipFocus) focusResult(shotCanvas);
@@ -574,10 +641,11 @@ export function initCodeshotTool() {
   }
 
   goBtn.addEventListener('click', () => { render(); });
+  if (shotCode) shotCode.addEventListener('input', clearShotPreview);
 
-  if ($('shotDownload')) {
-    $('shotDownload').addEventListener('click', async () => {
-      if (!render(true)) return;
+  if (shotDownloadBtn) {
+    shotDownloadBtn.addEventListener('click', async () => {
+      if (!shotRendered) { toast('Render a preview first'); return; }
       try {
         const blob = await new Promise((res, rej) => {
           shotCanvas.toBlob((b) => (b ? res(b) : rej(new Error('render failed'))), 'image/png');
@@ -598,9 +666,9 @@ export function initCodeshotTool() {
     });
   }
 
-  if ($('shotCopyPng')) {
-    $('shotCopyPng').addEventListener('click', async () => {
-      if (!render(true)) return;
+  if (shotCopyPngBtn) {
+    shotCopyPngBtn.addEventListener('click', async () => {
+      if (!shotRendered) { toast('Render a preview first'); return; }
       try {
         if (typeof ClipboardItem === 'undefined') {
           toast('Image copy not supported here — use Download PNG');
@@ -617,8 +685,8 @@ export function initCodeshotTool() {
     });
   }
 
-  if ($('shotCopy')) {
-    $('shotCopy').addEventListener('click', async () => {
+  if (shotCopyBtn) {
+    shotCopyBtn.addEventListener('click', async () => {
       if (!shotCode || !shotCode.value.trim()) {
         toast('Nothing to copy — paste code first');
         return;
@@ -627,22 +695,14 @@ export function initCodeshotTool() {
     });
   }
 
-  if ($('shotClear')) {
-    $('shotClear').addEventListener('click', () => {
+  if (shotClearBtn) {
+    shotClearBtn.addEventListener('click', () => {
       if (shotCode) {
         shotCode.value = '';
         shotCode.dispatchEvent(new Event('input', { bubbles: true }));
       }
       clearChildren(shotStatus);
-      // Clear the rendered canvas too: otherwise the old screenshot stays
-      // visible (and right-click-saveable) for now-empty input.
-      try {
-        if (shotCanvas && typeof shotCanvas.getContext === 'function') {
-          const ctx = shotCanvas.getContext('2d');
-          if (ctx) ctx.clearRect(0, 0, shotCanvas.width, shotCanvas.height);
-          shotCanvas.removeAttribute('aria-label');
-        }
-      } catch { /* canvas reset is best-effort */ }
+      clearShotPreview();
       if (shotCode) shotCode.focus();
     });
   }
@@ -655,6 +715,10 @@ export function initCodeshotTool() {
     if (!el) continue;
     const rerender = () => {
       if (shotCode && shotCode.value.trim()) {
+        // Any option change invalidates the current image actions until the
+        // debounced re-render finishes.
+        shotRendered = false;
+        syncShotActions();
         // Debounce: tokenize+layout+canvas is heavy (up to 20k chars/2000 rows);
         // rapid toggles otherwise jank. Matches encoder (150ms) pattern.
         if (shotRerenderTimer) clearTimeout(shotRerenderTimer);
@@ -665,4 +729,5 @@ export function initCodeshotTool() {
     el.addEventListener('input', rerender);
     el.addEventListener('change', rerender);
   }
+  syncShotActions();
 }

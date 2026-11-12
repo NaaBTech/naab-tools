@@ -20,6 +20,19 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 (canonical URLs, Open Graph cards, JSON-LD, sitemap).
 
 ### Added
+- Cross-tool **Load example** presets for Encoder, Hash, AES, JSON, Diff, JWT,
+  Regex and Timestamp. They only populate fields; no operation runs until the
+  user explicitly acts.
+- In-memory **Undo** for destructive Clear actions in Hash, AES, JSON, Diff
+  and JWT (eight-second timeout, no persistence).
+- Ctrl/⌘+Enter execution for Hash, AES, JSON, Diff and JWT.
+- Empty Ctrl+K search now shows Pinned and Recently opened groups using the
+  local-only `naab_pinned` / `naab_recent` keys, while keeping the full
+  categorized index.
+- JSON tree controls for Expand all, Collapse all and key/path filtering.
+- Text Diff side-by-side view with per-side gutters and A/B labels that remain
+  readable when columns stack on mobile.
+- JWT Debugger: separate Copy action for the signature segment.
 - Git- and dependency-aware `sitemap.xml` `lastmod` generation with fixture
   coverage for committed, staged, dirty, untracked, deleted and stale states.
 - Central precache budget (`scripts/precache-budget.json`, 60 entries /
@@ -57,6 +70,17 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   unchanged; the input now spans the card.
 
 ### Changed
+- Cross-tool actions now follow the actual result/busy/stale state: Copy,
+  Clear, Cancel and Code Screenshot export controls disable when nothing valid
+  is available; Cancel is limited to running work, and stale results are
+  visibly marked and blocked from copying.
+- Code Screenshot exports now use a dedicated code surface, right-aligned line
+  numbers, clearer gutter/footer hierarchy, and invalidate image actions until
+  the debounced re-render completes.
+- Timestamp Load example clears the previous conversion; the live converter
+  runs after the next edit instead of showing unrelated results.
+- README and the manual browser checklist now describe the preset, Undo,
+  search, JSON tree, side-by-side Diff and updated Code Screenshot surfaces.
 - Regex Tester: new unicode-sets (`v`) flag, mutually exclusive with `u`.
 - JWT Debugger: warns on untrusted `kid` values containing path/shell
   metacharacters.
@@ -71,7 +95,7 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   theme (dark text on the light dark-theme blue, white on the light theme's
   deeper blue). Translucent tints and focus rings now derive from
   `--accent-rgb` so hovers and borders keep the same hue. Light-theme status
-  colours were also darkened to clear 4.5:1 (`danger #B91C1C`,
+  colors were also darkened to clear 4.5:1 (`danger #B91C1C`,
   `warning #92400E`, `success #047857`); on white they measured 2.1–3.8:1.
   The second, cyan decorative accent (`--accent-2`, `#2DD4FF`) is
   gone too: the hero title and category-card gradients, both orbs, the feature
@@ -88,7 +112,7 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   5.1–5.8:1 (light). Dark `--danger` brightens to `#F87171` and light
   `--warning` darkens to `#92400E`, so status text is readable everywhere;
   the per-component light-theme overrides (badges, entropy labels, JSON
-  colours, diff signs) are therefore gone, and status badge tints drop from
+  colors, diff signs) are therefore gone, and status badge tints drop from
   0.15 to 0.10 alpha so 11px text keeps >=4.7:1 on the lighter dark cards
   (axe had flagged the JWT success badge at 4.35:1). `theme-color` metas, the
   web manifest and both Code Screenshot palettes move to the same surfaces.
@@ -108,6 +132,37 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   actually holds instead of always saying "Formatted".
 
 ### Fixed
+- CSS: the generic `.is-hidden` utility was overridden by button display rules,
+  so several supposedly hidden Cancel/Copy controls and the CIDR copy action
+  could render while marked hidden. The utility now wins without blocking the
+  intentional inline reveal used by CIDR and IP/DNS.
+- AES Encrypt / Decrypt: Copy was enabled on first load with no result; it now
+  starts disabled and is re-evaluated from the actual output, busy and stale
+  state.
+- AES and Hash: clearing an in-flight operation and then choosing Undo could
+  restore a spinner or `computing...` rows with no active run. Undo now
+  restores only valid state; a file-only Hash clear does not offer a transient
+  Undo at all.
+- Text Diff: Clear became disabled after both editors were emptied even while a
+  stale diff was still visible. It now remains available until that result is
+  explicitly removed.
+- Ctrl+K search: Recent only recorded tools chosen from the result list, so
+  opening a tool from the sidebar, a bookmark or an external link never
+  appeared under "Recently opened" despite the documented behavior. Every
+  tool page now records itself on load, and that direct-entry path is covered
+  by E2E.
+- IP/DNS Lookup: after editing the target, a successful domain lookup kept the
+  previous stale marker and left Copy disabled, because only the IP path reset
+  that state. The domain result now clears it, and going offline detaches any
+  pending request immediately instead of leaving both buttons locked until the
+  fetch timeout.
+- Copy and docs: the JWT algorithm-confusion warning now says "symmetric
+  verification" (not "symmetrical"), the changelog uses the same "normalizer"
+  spelling as the code, the Diff FAQ names the two ignore options instead of
+  saying the checkboxes themselves ignore input, and the README no longer calls
+  a list containing legacy MD5/SHA-1 "NIST-Compliant".
+- Timestamp: Load example left the previous conversion visible beside the new
+  sample input; it now clears the result until the next edit.
 - AES Encrypt / Decrypt: Clear, a mode switch, or editing the input/passphrase
   during PBKDF2/decryption left the operation running, so its late result could
   repopulate output and metadata that had already been cleared, re-scoped, or
@@ -122,7 +177,7 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   alive, so a digest for the old value could replace the rows after the input
   had changed. An input edit now cancels the run, resets pending rows, and
   releases Generate; file hashes remain tied to their selected file.
-- Hash Generator: Clear only cancelled an in-flight file hash once the worker
+- Hash Generator: Clear only canceled an in-flight file hash once the worker
   handle existed. Clearing during the file read or the SHA-2 digest phase let
   those continuations write stale digests back into the cleared rows. Clear now
   detaches the active run immediately, releases Generate without waiting for an
@@ -186,16 +241,16 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   `role="button"` container. An interactive control nested in a button is
   unreachable to assistive tech (axe `nested-interactive`), so the picker now
   sits directly after the zone; the click/keyboard wiring is unchanged.
-- Legal pages: inline links relied on colour alone to be recognisable
+- Legal pages: inline links relied on color alone to be recognizable
   (WCAG 1.4.1). They are underlined again — the underline is the affordance,
-  the accent colour only reinforces it.
+  the accent color only reinforces it.
 - Custom `.csel` dropdowns: opening one now fully resets the ARIA state of
   every other open dropdown (`aria-expanded`, `aria-activedescendant`, row
   focus marker). Previously the CSS class was cleared but the attributes
   stayed `expanded`, so assistive tech reported two open comboboxes and could
   move the virtual cursor into a hidden option list.
 - Character counters (`data-count-for`): the code-point fallback now counts in
-  place instead of materialising one array entry per code point, so a large
+  place instead of materializing one array entry per code point, so a large
   paste on engines without `Intl.Segmenter` no longer allocates tens of MB.
 - A stray brace in `js/tools/ipdns.js` (introduced during link-button
   removal) that broke the IP/DNS tool under the strict module goal while
@@ -310,6 +365,11 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   (`check-providers.mjs`, `verify-deploy.mjs`) it had been missing.
 
 ### Internal
+- Docs style: standardized the remaining British spellings in README, CHANGELOG and docs/ to American English (color, behavior, centered, and -ize/-ization forms); code identifiers and runtime status strings are unchanged.
+- Final pre-launch verification: behavioral suite `2360` assertions, init smoke
+  all 24 initializers, E2E `1085` assertions with zero page/console errors,
+  `validate.py` 0 errors, and the precache budget at 60 entries /
+  1,295,967 bytes (within the 1,340,000-byte warning threshold).
 - CI now runs: `node --check`, strict module-goal re-check (`.mjs` copies),
   behavioral regression suite (`2323` assertions), init smoke test
   (all 16 tool + 8 core inits), dependency-free E2E smoke (system Chrome
@@ -326,10 +386,10 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   exists inside its 250ms transition.
 - Behavioral suite now also covers the pure helpers that had no regression
   tests despite being exported for it: the regex matcher with its flag
-  sanitising and catastrophic-backtracking guards, line + word diff, dork
+  sanitizing and catastrophic-backtracking guards, line + word diff, dork
   query build/parse roundtrips, DoH outcome classification and the
   code-screenshot tokenizer/layout (`2066` → `2203` assertions).
-- The DoH response normaliser was extracted from the IP/DNS tool as the pure
+- The DoH response normalizer was extracted from the IP/DNS tool as the pure
   `normalizeDohAnswer(type, data)` and is now tested against recorded provider
   envelopes (dns.google A answers, NXDOMAIN without `Answer`, a non-array
   `Answer`, records without `data`, object/numeric payloads, a string `Status`,
@@ -340,9 +400,9 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   lives in `location.hash` — that system was removed with the deep links.
 - `scripts/validate.py` gained a contrast budget: both theme token blocks are
   parsed and 36 text/background pairs must clear 4.5:1 (glyphs on the brand
-  fill: 3:1 per WCAG 1.4.11). Colour tweaks are invisible in review and the two
+  fill: 3:1 per WCAG 1.4.11). Color tweaks are invisible in review and the two
   themes drift independently. Verified both ways (light `--text-dim` set to a
-  pale grey fails 4 pairs; the shipped values pass).
+  pale gray fails 4 pairs; the shipped values pass).
 - New `scripts/check-providers.mjs` live DoH check (opt-in, needs network):
   queries cloudflare/google/dns.sb exactly like the browser tool, feeds the real
   responses through `normalizeDohAnswer()` and the NXDOMAIN path, and exits 0

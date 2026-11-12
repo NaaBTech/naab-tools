@@ -78,7 +78,7 @@ node scripts/e2e-smoke.mjs          # real Chrome: load + interact + no errors
 
 The E2E run also audits the new page with axe-core (WCAG 2.0/2.1/2.2 A + AA),
 so add `await a11y('<tool>')` next to its `drainErrors(...)` call. A missing
-label, a colour-only link or a control nested in a `role="button"` zone fails
+label, a color-only link or a control nested in a `role="button"` zone fails
 the build with the selector and the measured contrast ratio.
 
 `scripts/validate.py` also cross-checks the tool inventory against

@@ -275,6 +275,7 @@
           <button type="button" class="btn" id="jwtClear">Clear</button>
           <span id="jwtStatus" aria-live="polite"></span>
         </div>
+        <div id="jwtStale" class="stale-note is-hidden" role="status">The token changed since it was decoded — decode again before relying on this output.</div>
 
         <div class="grid-2">
           <div class="jwt-section">
@@ -287,7 +288,7 @@
           </div>
         </div>
         <div class="jwt-section">
-          <h2>Signature</h2>
+          <div class="jwt-sec-head"><h2>Signature</h2><button type="button" class="btn ghost btn-xs" id="jwtCopySig">Copy signature</button></div>
           <div class="jwt-part" id="jwtSig">—</div>
         </div>
         <div class="jwt-section u-mt20">
@@ -300,8 +301,9 @@
             </label>
             <div class="btn-row btn-row-tight">
               <button class="btn primary" type="button" id="jwtVerifyBtn">Verify Cryptographic Signature</button>
+              <button class="btn is-hidden" type="button" id="jwtVerifyCancel" title="Cancel the running verification">Cancel</button>
               <button class="btn ghost" type="button" id="jwtSampleBtn" title="Load the classic jwt.io HS256 example">Load sample HS256 token</button>
-              <span id="jwtVerifyStatus" aria-live="polite"></span>
+              <span id="jwtVerifyStatus" aria-live="polite" aria-busy="false"></span>
             </div>
           </div>
         </div>

@@ -265,10 +265,13 @@
           <textarea id="hashInput" dir="auto" placeholder="Text to hash..." autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="hashInput">0 chars · 0 B</span>
         </label>
-        <label class="field">
-          <span>HMAC key (optional — enables HMAC mode)</span>
-          <input type="password" id="hmacKey" autocomplete="new-password" placeholder="Leave empty for plain hashes">
-        </label>
+        <div class="field">
+          <span id="hmacKeyLabel">HMAC key (optional — enables HMAC mode)</span>
+          <div class="pw-field">
+            <input type="password" id="hmacKey" autocomplete="new-password" placeholder="Leave empty for plain hashes" aria-labelledby="hmacKeyLabel">
+            <button type="button" class="pw-toggle" id="hashKeyToggle" aria-label="Show HMAC key" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </div>
 
         <div class="field">
           <span>Or hash a file (drag &amp; drop / browse)</span>
@@ -286,10 +289,13 @@
         <div class="btn-row">
           <button type="button" class="btn primary" id="hashGenBtn">Generate Hashes</button>
           <button type="button" class="btn is-hidden" id="hashCancel" title="Cancel the running hash">Cancel</button>
+          <button type="button" class="btn ghost" id="hashSample">Load example</button>
           <button type="button" class="btn" id="hashClear">Clear</button>
         </div>
+        <div id="hashStatus" class="u-mb10" aria-live="polite"></div>
+        <div id="hashStale" class="stale-note is-hidden" role="status">The input changed since these digests were generated — generate again before using or copying them.</div>
 
-        <div id="hashResults" aria-live="polite">
+        <div id="hashResults" aria-busy="false">
           <div class="hash-row"><span class="label">MD5 <span class="badge warn" title="Broken: do not use for passwords or integrity of untrusted data">insecure</span></span><span class="val muted" id="h-md5">—</span><button type="button" class="btn copy" data-copy="h-md5" aria-label="Copy MD5">Copy</button></div>
           <div class="hash-row"><span class="label">SHA-1 <span class="badge warn" title="Weak: do not use for passwords or signatures">weak</span></span><span class="val muted" id="h-sha1">—</span><button type="button" class="btn copy" data-copy="h-sha1" aria-label="Copy SHA-1">Copy</button></div>
           <div class="hash-row"><span class="label">SHA-256</span><span class="val muted" id="h-sha256">—</span><button type="button" class="btn copy" data-copy="h-sha256" aria-label="Copy SHA-256">Copy</button></div>
