@@ -40,6 +40,24 @@ jobs:
       DEPLOY_ORIGIN: ${{ github.event.inputs.origin || vars.DEPLOY_ORIGIN || 'https://naabtools.ir' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          version="8.30.1"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" \
+            --output "/tmp/${archive}"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "/tmp/${archive}" --directory /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Scan the committed files for secrets
+        # The files that are committed are scanned. The values are redacted, so
+        # a finding never puts a credential into the log.
+        run: gitleaks detect --source . --no-git --redact --no-banner --verbose
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.23.4"
@@ -68,3 +86,4 @@ jobs:
             echo '::error title=Deployment verification failed::The deployed bytes/headers do not match this repository; see the job summary.'
             exit 1
           fi
+

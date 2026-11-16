@@ -1,0 +1,21 @@
+title = "NaaB Tools"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "The known false positives of this repository."
+paths = [
+  # The git directory holds the objects of the repository, not content.
+  '''(^|/)\.git(/|$)''',
+  # The local override files hold values by design and are never
+  # committed, so they are not part of what is scanned.
+  '''(^|/)\.env(\.[^/]*)?\.local$''',
+  '''(^|/)\.env\.local$''',
+  # The token tools carry the public example of the jwt.io HS256 token,
+  # whose secret is the published string 'your-256-bit-secret'.
+  '''(^|/)js/tools/jwt\.js$''',
+  # The HMAC implementation of the hash tool. A generic pattern reads
+  # the assignment of the block key as a credential.
+  '''(^|/)js/tools/hash\.js$''',
+]

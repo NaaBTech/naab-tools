@@ -16,6 +16,11 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The workflow only reads the repository. It needs no write
+# access and no secrets.
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -29,6 +34,23 @@ jobs:
       # upstream tags) so a moved tag cannot inject code into the pipeline.
       # Bump by re-resolving the tag -> commit and updating both lines.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          version="8.30.1"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" \
+            --output "/tmp/${archive}"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "/tmp/${archive}" --directory /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Scan the committed files for secrets
+        # The files that are committed are scanned. The values are redacted, so
+        # a finding never puts a credential into the log.
+        run: gitleaks detect --source . --no-git --redact --no-banner --verbose
 
       # Lint the workflow itself before anything else runs: actionlint parses
       # the full YAML, validates `${{ }}` expressions, runner labels, action
@@ -183,3 +205,4 @@ jobs:
             echo "provider check crashed with exit $code"
             exit 1
           fi
+
