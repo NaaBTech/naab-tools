@@ -18,4 +18,8 @@ paths = [
   # The HMAC implementation of the hash tool. A generic pattern reads
   # the assignment of the block key as a credential.
   '''(^|/)js/tools/hash\.js$''',
+  # The same two tools were published as a single page before they were
+  # split into modules, and the page carried the same implementation.
+  '''(^|/)naab-toolbox\.html$''',
+  '''(^|/)archive/naab-tools\.html$''',
 ]
