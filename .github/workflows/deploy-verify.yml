@@ -18,6 +18,10 @@ on:
         type: string
   deployment_status:
 
+  schedule:
+    # Weekly full-history scan, Monday 04:00 UTC.
+    - cron: '0 4 * * 1'
+
 permissions:
   contents: read
 
@@ -40,6 +44,8 @@ jobs:
       DEPLOY_ORIGIN: ${{ github.event.inputs.origin || vars.DEPLOY_ORIGIN || 'https://naabtools.ir' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
 
       - name: Install gitleaks
         run: |
@@ -57,6 +63,30 @@ jobs:
         # The files that are committed are scanned. The values are redacted, so
         # a finding never puts a credential into the log.
         run: gitleaks detect --source . --no-git --redact --no-banner --verbose
+
+      - name: Scan the commits of a pull request
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          gitleaks git --redact --no-banner --log-opts "${base}..${head}" --verbose
+
+      - name: Scan the commits of a push
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          before="${{ github.event.before }}"
+          after="${{ github.event.after }}"
+          if [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            gitleaks git --redact --no-banner --log-opts "--all" --verbose
+          else
+            gitleaks git --redact --no-banner --log-opts "${before}..${after}" --verbose
+          fi
+
+      - name: Scan the full reachable history
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: gitleaks git --redact --no-banner --log-opts "--all" --verbose
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
