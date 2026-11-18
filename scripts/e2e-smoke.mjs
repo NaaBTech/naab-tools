@@ -38,7 +38,7 @@ const BASE = (process.env.E2E_BASE || 'http://127.0.0.1:8123').replace(/\/+$/, '
 const NAV_TIMEOUT = 20000;
 const ACT_TIMEOUT = 10000;
 const WS_TIMEOUT = 20000;
-const CDP_PORT = 19223;
+const CDP_PORT = Number(process.env.CDP_PORT) || 29223;
 
 function findChrome() {
   const cands = [
@@ -164,6 +164,7 @@ const child = spawn(chromeBin, [
   '--no-first-run',
   '--no-default-browser-check',
   '--mute-audio',
+  '--remote-allow-origins=*',
   `--user-data-dir=${profile}`,
   `--remote-debugging-port=${CDP_PORT}`,
   'about:blank',

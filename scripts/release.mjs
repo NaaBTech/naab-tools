@@ -209,6 +209,16 @@ async function cacheVersionGate() {
   }
 }
 
+if (has('--bump-sw')) {
+  const swPath = join(ROOT, 'sw.js');
+  const txt = readFileSync(swPath, 'utf8');
+  const m = /const SW_VERSION = 'naab-v(\d+)'/.exec(txt);
+  if (!m) throw new Error("could not read `const SW_VERSION = 'naab-vN'` from sw.js");
+  const next = Number(m[1]) + 1;
+  writeFileSync(swPath, txt.replace(/const SW_VERSION = 'naab-v\d+'/, `const SW_VERSION = 'naab-v${next}'`), 'utf8');
+  console.log(`   SW_VERSION bumped to naab-v${next}`);
+}
+
 // Test hook: evaluate only the cache-version gate against the current Git
 // state. Used by scripts/test-release-gate.mjs; normal releases never pass it.
 if (has('--gate-only')) {
@@ -228,14 +238,7 @@ await step('SW_VERSION', () => {
   const txt = readFileSync(swPath, 'utf8');
   const m = /const SW_VERSION = 'naab-v(\d+)'/.exec(txt);
   if (!m) throw new Error("could not read `const SW_VERSION = 'naab-vN'` from sw.js");
-  if (has('--bump-sw')) {
-    // Write ONLY the version literal: no reformat, no rewrite of anything
-    // else in sw.js, and no staging/committing on the caller's behalf.
-    writeFileSync(swPath, txt.replace(/const SW_VERSION = 'naab-v\d+'/, `const SW_VERSION = 'naab-v${Number(m[1]) + 1}'`), 'utf8');
-    console.log(`   SW_VERSION bumped to naab-v${Number(m[1]) + 1}`);
-  } else {
-    console.log(`   SW_VERSION is naab-v${m[1]}`);
-  }
+  console.log(`   SW_VERSION is naab-v${m[1]}`);
 });
 
 await step('cache version drift', () => cacheVersionGate());
