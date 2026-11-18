@@ -20,6 +20,22 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 (canonical URLs, Open Graph cards, JSON-LD, sitemap).
 
 ### Added
+- Drag-and-drop file loading (`attachFileDrop`) across text inputs in Encoder,
+  AES, Text Diff (both A and B inputs) and Code Screenshot (with automatic
+  filename populating the snippet title), plus existing JSON drop support,
+  featuring client-side 5 MB size guards and `.dragover` visual feedback.
+- Encoder: Line-by-line batch processing toggle (`Line-by-line (batch)`)
+  allowing multi-line list conversion with per-line error isolation.
+- Code Screenshot: Social media aspect ratio presets (`Auto`, `16:9`
+  Twitter/LinkedIn, `1:1` Instagram square, and `4:3`) with automatic canvas
+  dimensioning and card centering.
+- In-page cheatsheet and quick-reference cards:
+  - Subnet & CIDR: IPv4 subnet prefixes (/32 to /8), masks, host capacities,
+    and RFC 1918 / CGNAT special IP allocation ranges.
+  - IP / DNS Lookup: DNS Resource Record types (A, AAAA, CNAME, MX, TXT, NS,
+    SOA, SRV, CAA, PTR) and well-known service ports reference.
+  - Encoder: ASCII decimal/hex/binary codes, control characters, and common
+    HTML entities reference.
 - Cross-tool **Load example** presets for Encoder, Hash, AES, JSON, Diff, JWT,
   Regex and Timestamp. They only populate fields; no operation runs until the
   user explicitly acts.

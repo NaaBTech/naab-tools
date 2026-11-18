@@ -52,6 +52,8 @@ forbidden by CI (`validate.py` fails on any reference).
   (never copy placeholders or `Error:` text), confirmed with `toast()`.
 - Cap inputs (see `RX_MAX_TEXT`-style guards) and never leave stale output
   next to a new error (clear + reset, like `resetCidrView`).
+- Text inputs: wire `attachFileDrop(textarea)` from `../core/utils.js` if the
+  tool accepts file uploads or pasted payloads.
 - No `console.log` / `debugger` / `eval` / `new Function` (hygiene gate).
 
 ## 3. Wiring
