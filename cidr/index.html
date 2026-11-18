@@ -284,6 +284,55 @@
           <button type="button" class="btn is-hidden" id="cidrCopy">Copy Report</button>
         </div>
       </div>
+      <div class="card">
+        <h2>IPv4 Subnet &amp; CIDR Cheat Sheet</h2>
+        <p class="desc">Common subnet masks, usable host capacities, and RFC 1918 private network allocations.</p>
+        <table class="cheatsheet-table">
+          <thead>
+            <tr>
+              <th scope="col">Prefix</th>
+              <th scope="col">Subnet Mask</th>
+              <th scope="col">Total IPs</th>
+              <th scope="col">Usable Hosts</th>
+              <th scope="col">Common Use Case</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">/32</th><td>255.255.255.255</td><td>1</td><td>1 (Host route)</td><td>Single host / Loopback</td></tr>
+            <tr><th scope="row">/30</th><td>255.255.255.252</td><td>4</td><td>2</td><td>Point-to-point link</td></tr>
+            <tr><th scope="row">/29</th><td>255.255.255.248</td><td>8</td><td>6</td><td>Small office / DMZ</td></tr>
+            <tr><th scope="row">/28</th><td>255.255.255.240</td><td>16</td><td>14</td><td>Small subnet</td></tr>
+            <tr><th scope="row">/27</th><td>255.255.255.224</td><td>32</td><td>30</td><td>Medium departmental subnet</td></tr>
+            <tr><th scope="row">/26</th><td>255.255.255.192</td><td>64</td><td>62</td><td>Departmental subnet</td></tr>
+            <tr><th scope="row">/25</th><td>255.255.255.128</td><td>128</td><td>126</td><td>Large departmental subnet</td></tr>
+            <tr><th scope="row">/24</th><td>255.255.255.0</td><td>256</td><td>254</td><td>Standard LAN (Class C)</td></tr>
+            <tr><th scope="row">/23</th><td>255.255.254.0</td><td>512</td><td>510</td><td>Dual Class C supernet</td></tr>
+            <tr><th scope="row">/20</th><td>255.255.240.0</td><td>4,096</td><td>4,094</td><td>Enterprise campus subnet</td></tr>
+            <tr><th scope="row">/16</th><td>255.255.0.0</td><td>65,536</td><td>65,534</td><td>Large enterprise (Class B)</td></tr>
+            <tr><th scope="row">/8</th><td>255.0.0.0</td><td>16,777,216</td><td>16,777,214</td><td>ISP / Cloud block (Class A)</td></tr>
+          </tbody>
+        </table>
+        <h3 class="u-mt20 u-mb8">Special &amp; Private IPv4 Ranges</h3>
+        <table class="cheatsheet-table">
+          <thead>
+            <tr>
+              <th scope="col">Block</th>
+              <th scope="col">Scope</th>
+              <th scope="col">Standard / RFC</th>
+              <th scope="col">Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">10.0.0.0/8</th><td>Private LAN</td><td>RFC 1918</td><td>Enterprise private intranets</td></tr>
+            <tr><th scope="row">172.16.0.0/12</th><td>Private LAN</td><td>RFC 1918</td><td>Mid-size private networks (172.16 - 172.31)</td></tr>
+            <tr><th scope="row">192.168.0.0/16</th><td>Private LAN</td><td>RFC 1918</td><td>Home / SOHO local networks</td></tr>
+            <tr><th scope="row">127.0.0.0/8</th><td>Host</td><td>RFC 1122</td><td>Loopback (localhost)</td></tr>
+            <tr><th scope="row">169.254.0.0/16</th><td>Subnet</td><td>RFC 3927</td><td>Link-local (APIPA autoconfiguration)</td></tr>
+            <tr><th scope="row">100.64.0.0/10</th><td>ISP</td><td>RFC 6598</td><td>Carrier-Grade NAT (CGNAT)</td></tr>
+            <tr><th scope="row">224.0.0.0/4</th><td>Multicast</td><td>RFC 5771</td><td>Multicast group communication</td></tr>
+          </tbody>
+        </table>
+      </div>
       <div class="card faq-card">
         <h2>Frequently Asked Questions</h2>
         <details class="faq">

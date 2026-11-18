@@ -8,7 +8,7 @@
  * No plaintext, passphrase or ciphertext is ever written to the URL.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64, showUndo, onCtrlEnter } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 export const AES_V1_MAGIC = 'NAL1';
 export const AES_DEFAULT_ITERATIONS = 600000;
@@ -595,4 +595,6 @@ export function initAesTool() {
       aesPassInput.addEventListener('blur', () => capsHint.classList.add('is-hidden'));
     }
   } catch { /* caps hint is best-effort */ }
+
+  attachFileDrop($('aesInput'));
 }

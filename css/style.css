@@ -851,10 +851,11 @@ mark.rx-hit { background: rgba(var(--accent-rgb), 0.35); color: inherit; border-
 .rx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .rx-item-head { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
 .rx-groups { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); margin-top: 2px; overflow-wrap: anywhere; }
-.rx-cheats { width: 100%; border-collapse: collapse; font-size: 12.5px; display: block; overflow-x: auto; max-width: 100%; }
-.rx-cheats th, .rx-cheats td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.rx-cheats th { font-family: var(--font-mono); white-space: nowrap; color: var(--accent); }
-.rx-cheats tr:last-child th, .rx-cheats tr:last-child td { border-bottom: 0; }
+.cheatsheet-table, .rx-cheats { width: 100%; border-collapse: collapse; font-size: 12.5px; display: block; overflow-x: auto; max-width: 100%; }
+.cheatsheet-table th, .cheatsheet-table td, .rx-cheats th, .rx-cheats td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.cheatsheet-table th, .rx-cheats th { font-family: var(--font-mono); white-space: nowrap; color: var(--accent); }
+.cheatsheet-table tr:last-child th, .cheatsheet-table tr:last-child td, .rx-cheats tr:last-child th, .rx-cheats tr:last-child td { border-bottom: 0; }
+textarea.dragover, .dropzone.dragover { border-color: var(--accent) !important; background: var(--bg-elev-2) !important; box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.35) !important; }
 
 /* Diff Checker (unified view; +/- are ASCII markers, rows carry sr labels) */
 .diff-view { font-family: var(--font-mono); font-size: 12.5px; border-radius: 4px; overflow: auto; max-height: 480px; }

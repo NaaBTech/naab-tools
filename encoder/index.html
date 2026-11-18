@@ -293,6 +293,7 @@
           <button type="button" class="btn ghost" id="encSample">Load example</button>
           <button type="button" class="btn ghost" id="encSwap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m21 16-4 4-4-4"/></svg> Swap Input / Output</button>
           <label class="switch"><input type="checkbox" id="encLive"><span class="track"></span>Live mode (re-apply on input change)</label>
+          <label class="switch"><input type="checkbox" id="encBatch"><span class="track"></span>Line-by-line (batch)</label>
         </div>
 
         <div class="field" aria-live="off">
@@ -302,6 +303,42 @@
         <div class="btn-row result-actions">
           <button type="button" class="btn" id="encCopy">Copy Output</button>
         </div>
+      </div>
+      <div class="card">
+        <h2>Common ASCII &amp; HTML Entities Reference</h2>
+        <p class="desc">Standard character code representations across decimal, hexadecimal, binary, and HTML entities.</p>
+        <table class="cheatsheet-table">
+          <thead>
+            <tr>
+              <th scope="col">Char</th>
+              <th scope="col">Decimal</th>
+              <th scope="col">Hex</th>
+              <th scope="col">Binary</th>
+              <th scope="col">HTML Entity</th>
+              <th scope="col">Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">SPACE</th><td>32</td><td>0x20</td><td>00100000</td><td>&amp;#32; / &amp;nbsp;</td><td>Space character</td></tr>
+            <tr><th scope="row">!</th><td>33</td><td>0x21</td><td>00100001</td><td>&amp;#33;</td><td>Exclamation mark</td></tr>
+            <tr><th scope="row">&quot;</th><td>34</td><td>0x22</td><td>00100010</td><td>&amp;quot; / &amp;#34;</td><td>Quotation mark</td></tr>
+            <tr><th scope="row">#</th><td>35</td><td>0x23</td><td>00100011</td><td>&amp;#35;</td><td>Number sign (hash)</td></tr>
+            <tr><th scope="row">$</th><td>36</td><td>0x24</td><td>00100100</td><td>&amp;#36;</td><td>Dollar sign</td></tr>
+            <tr><th scope="row">%</th><td>37</td><td>0x25</td><td>00100101</td><td>&amp;#37;</td><td>Percent sign</td></tr>
+            <tr><th scope="row">&amp;</th><td>38</td><td>0x26</td><td>00100110</td><td>&amp;amp; / &amp;#38;</td><td>Ampersand</td></tr>
+            <tr><th scope="row">&#39;</th><td>39</td><td>0x27</td><td>00100111</td><td>&amp;apos; / &amp;#39;</td><td>Apostrophe</td></tr>
+            <tr><th scope="row">(</th><td>40</td><td>0x28</td><td>00101000</td><td>&amp;#40;</td><td>Left parenthesis</td></tr>
+            <tr><th scope="row">)</th><td>41</td><td>0x29</td><td>00101001</td><td>&amp;#41;</td><td>Right parenthesis</td></tr>
+            <tr><th scope="row">+</th><td>43</td><td>0x2B</td><td>00101011</td><td>&amp;#43;</td><td>Plus sign</td></tr>
+            <tr><th scope="row">/</th><td>47</td><td>0x2F</td><td>00101111</td><td>&amp;#47;</td><td>Slash</td></tr>
+            <tr><th scope="row">&lt;</th><td>60</td><td>0x3C</td><td>00111100</td><td>&amp;lt; / &amp;#60;</td><td>Less than</td></tr>
+            <tr><th scope="row">=</th><td>61</td><td>0x3D</td><td>00111101</td><td>&amp;#61;</td><td>Equals sign</td></tr>
+            <tr><th scope="row">&gt;</th><td>62</td><td>0x3E</td><td>00111110</td><td>&amp;gt; / &amp;#62;</td><td>Greater than</td></tr>
+            <tr><th scope="row">?</th><td>63</td><td>0x3F</td><td>00111111</td><td>&amp;#63;</td><td>Question mark</td></tr>
+            <tr><th scope="row">@</th><td>64</td><td>0x40</td><td>01000000</td><td>&amp;#64;</td><td>At sign</td></tr>
+            <tr><th scope="row">\</th><td>92</td><td>0x5C</td><td>01011100</td><td>&amp;#92;</td><td>Backslash</td></tr>
+          </tbody>
+        </table>
       </div>
       <div class="card faq-card">
         <h2>Frequently Asked Questions</h2>

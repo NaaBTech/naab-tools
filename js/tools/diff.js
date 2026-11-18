@@ -4,7 +4,7 @@
  * and a summary. Pure diff core at module scope (exported for reuse).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 export const DIFF_MAX_CHARS = 200000;
 export const DIFF_MAX_LINES = 1000;
@@ -542,4 +542,7 @@ export function initDiffTool() {
     diffOutput.appendChild(hint);
   }
   syncDiffActions();
+
+  attachFileDrop(diffA);
+  attachFileDrop(diffB);
 }

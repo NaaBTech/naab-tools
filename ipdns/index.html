@@ -276,6 +276,58 @@
           <button type="button" class="btn is-hidden" id="lookupCopy">Copy Results</button>
         </div>
       </div>
+      <div class="card">
+        <h2>DNS Records &amp; Common Ports Quick Reference</h2>
+        <p class="desc">Standard Resource Record (RR) types and IANA well-known service ports.</p>
+        <table class="cheatsheet-table">
+          <thead>
+            <tr>
+              <th scope="col">Record</th>
+              <th scope="col">Type</th>
+              <th scope="col">Description &amp; Example</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">A</th><td>Address</td><td>Maps hostname to 32-bit IPv4 address (e.g. 192.0.2.1)</td></tr>
+            <tr><th scope="row">AAAA</th><td>IPv6 Address</td><td>Maps hostname to 128-bit IPv6 address (e.g. 2001:db8::1)</td></tr>
+            <tr><th scope="row">CNAME</th><td>Canonical Name</td><td>Alias pointing to another canonical domain name</td></tr>
+            <tr><th scope="row">MX</th><td>Mail Exchange</td><td>Specifies SMTP mail servers and preference priorities</td></tr>
+            <tr><th scope="row">TXT</th><td>Text Record</td><td>Machine-readable text (SPF, DKIM, DMARC, site verification)</td></tr>
+            <tr><th scope="row">NS</th><td>Name Server</td><td>Delegates a DNS zone to authoritative name servers</td></tr>
+            <tr><th scope="row">SOA</th><td>Start of Authority</td><td>Primary master server, zone admin contact, and refresh timers</td></tr>
+            <tr><th scope="row">SRV</th><td>Service Locator</td><td>Host and port for specific services (SIP, XMPP, LDAP)</td></tr>
+            <tr><th scope="row">CAA</th><td>CA Authorization</td><td>Restricts which Certificate Authorities may issue SSL/TLS certificates</td></tr>
+            <tr><th scope="row">PTR</th><td>Pointer</td><td>Reverse DNS lookup mapping an IP address to a hostname</td></tr>
+          </tbody>
+        </table>
+        <h3 class="u-mt20 u-mb8">Well-Known Network Service Ports</h3>
+        <table class="cheatsheet-table">
+          <thead>
+            <tr>
+              <th scope="col">Port</th>
+              <th scope="col">Protocol</th>
+              <th scope="col">Service Name</th>
+              <th scope="col">Default Security</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">21</th><td>TCP</td><td>FTP (File Transfer Protocol)</td><td>Cleartext (recommend FTPS/SFTP)</td></tr>
+            <tr><th scope="row">22</th><td>TCP</td><td>SSH / SFTP (Secure Shell)</td><td>Encrypted</td></tr>
+            <tr><th scope="row">25</th><td>TCP</td><td>SMTP (Simple Mail Transfer)</td><td>Cleartext (STARTTLS optional)</td></tr>
+            <tr><th scope="row">53</th><td>UDP/TCP</td><td>DNS (Domain Name System)</td><td>Cleartext / DoH for encrypted</td></tr>
+            <tr><th scope="row">80</th><td>TCP</td><td>HTTP (World Wide Web)</td><td>Cleartext (recommend HTTPS)</td></tr>
+            <tr><th scope="row">110</th><td>TCP</td><td>POP3 (Post Office Protocol)</td><td>Cleartext</td></tr>
+            <tr><th scope="row">143</th><td>TCP</td><td>IMAP (Internet Message Access)</td><td>Cleartext</td></tr>
+            <tr><th scope="row">443</th><td>TCP/UDP</td><td>HTTPS / HTTP/3 (TLS Web)</td><td>Encrypted</td></tr>
+            <tr><th scope="row">465</th><td>TCP</td><td>SMTPS (SMTP over SSL)</td><td>Encrypted</td></tr>
+            <tr><th scope="row">587</th><td>TCP</td><td>SMTP Submission (Mail client)</td><td>STARTTLS required</td></tr>
+            <tr><th scope="row">993</th><td>TCP</td><td>IMAPS (IMAP over SSL)</td><td>Encrypted</td></tr>
+            <tr><th scope="row">3306</th><td>TCP</td><td>MySQL / MariaDB Database</td><td>Internal only</td></tr>
+            <tr><th scope="row">5432</th><td>TCP</td><td>PostgreSQL Database</td><td>Internal only</td></tr>
+            <tr><th scope="row">8080</th><td>TCP</td><td>HTTP Alternate / Proxy / Dev</td><td>Cleartext</td></tr>
+          </tbody>
+        </table>
+      </div>
       <div class="card faq-card">
         <h2>Frequently Asked Questions</h2>
         <details class="faq">

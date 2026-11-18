@@ -7,7 +7,7 @@
  * DOM wiring stays inside init.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, attachFileDrop } from '../core/utils.js';
 
 export const SHOT_MAX_CHARS = 20000;
 export const SHOT_MAX_LINES = 200;
@@ -292,6 +292,7 @@ export function initCodeshotTool() {
   const shotCode = $('shotCode');
   const shotLang = $('shotLang');
   const shotTheme = $('shotTheme');
+  const shotRatio = $('shotRatio');
   const shotFile = $('shotFile');
   const shotLines = $('shotLines');
   const shotChrome = $('shotChrome');
@@ -327,10 +328,12 @@ export function initCodeshotTool() {
 
   function currentOpts() {
     const lang = shotLang ? shotLang.value : 'plain';
+    const ratio = shotRatio ? shotRatio.value : 'auto';
     return {
       lang: SHOT_LANGS.includes(lang) ? lang : 'plain',
       theme: (shotTheme && SHOT_THEMES[shotTheme.value]) ? shotTheme.value : 'midnight',
       fontPx: SHOT_FONT_PX,
+      ratio: ['auto', '16:9', '1:1', '4:3'].includes(ratio) ? ratio : 'auto',
       file: shotFile ? shotFile.value.trim().slice(0, 60) : '',
       gutterOn: !shotLines || shotLines.checked !== false,
       chromeOn: !shotChrome || shotChrome.checked !== false,
@@ -413,10 +416,38 @@ export function initCodeshotTool() {
     const footH = Math.round(fontPx * 2.1);
     const outer = Math.round(pad * SHOT_PAD_MULT);
     const radius = 14;
-    const cardX = outer;
-    const cardY = outer;
+    let cardX = outer;
+    let cardY = outer;
     const cardW = codeW;
     const cardH = chromeH + pad + rowsCapped.length * lineH + pad + footH;
+    let fullW = cardX * 2 + cardW;
+    let fullH = cardY * 2 + cardH;
+
+    if (opts.ratio === '16:9') {
+      const target = 16 / 9;
+      if (fullW / fullH < target) {
+        fullW = Math.round(fullH * target);
+        cardX = Math.round((fullW - cardW) / 2);
+      } else {
+        fullH = Math.round(fullW / target);
+        cardY = Math.round((fullH - cardH) / 2);
+      }
+    } else if (opts.ratio === '1:1') {
+      const maxDim = Math.max(fullW, fullH);
+      fullW = maxDim;
+      fullH = maxDim;
+      cardX = Math.round((fullW - cardW) / 2);
+      cardY = Math.round((fullH - cardH) / 2);
+    } else if (opts.ratio === '4:3') {
+      const target = 4 / 3;
+      if (fullW / fullH < target) {
+        fullW = Math.round(fullH * target);
+        cardX = Math.round((fullW - cardW) / 2);
+      } else {
+        fullH = Math.round(fullW / target);
+        cardY = Math.round((fullH - cardH) / 2);
+      }
+    }
     // Absolute row-count failsafe: refuse rather than OOM when even scale=1
     // would exceed a sane canvas (~460kpx height from 20k wrapped rows).
     if (rowsCapped.length * lineH > 60000) {
@@ -426,14 +457,14 @@ export function initCodeshotTool() {
       return false;
     }
     let scale = SHOT_EXPORT_SCALE;
-    let W = Math.ceil((cardX * 2 + cardW) * scale);
-    let H = Math.ceil((cardY * 2 + cardH) * scale);
+    let W = Math.ceil(fullW * scale);
+    let H = Math.ceil(fullH * scale);
     // Pixel-budget guard: an enormous snippet at 3x could OOM the tab —
     // step down gracefully instead of crashing.
     while (scale > 1 && W * H > SHOT_MAX_PIXELS) {
       scale--;
-      W = Math.ceil((cardX * 2 + cardW) * scale);
-      H = Math.ceil((cardY * 2 + cardH) * scale);
+      W = Math.ceil(fullW * scale);
+      H = Math.ceil(fullH * scale);
     }
     // Even at scale=1 the budget can be exceeded (tall 2000-row cards ≈54M px,
     // ~216MB RGBA — mobile Safari caps at ~16-32M). Refuse instead of OOM-crash.
@@ -452,8 +483,6 @@ export function initCodeshotTool() {
     ctx.font = `${fontPx}px ${FONT_STACK}`;
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
-    const fullW = cardX * 2 + cardW;
-    const fullH = cardY * 2 + cardH;
 
     // Backdrop: diagonal brand gradient + two soft glow orbs
     const bg = BACKDROP[opts.theme] || BACKDROP.midnight;
@@ -710,7 +739,7 @@ export function initCodeshotTool() {
   // Suppress option-driven re-renders while fields are set programmatically
   // (values are set silently, then rendered exactly once).
   let shotRerenderTimer = null;
-  for (const id of ['shotLang', 'shotTheme', 'shotLines', 'shotChrome']) {
+  for (const id of ['shotLang', 'shotTheme', 'shotRatio', 'shotLines', 'shotChrome']) {
     const el = $(id);
     if (!el) continue;
     const rerender = () => {
@@ -730,4 +759,13 @@ export function initCodeshotTool() {
     el.addEventListener('change', rerender);
   }
   syncShotActions();
+
+  attachFileDrop(shotCode, (text, file) => {
+    shotCode.value = text;
+    if (shotFile && !shotFile.value && file && file.name) {
+      shotFile.value = file.name;
+    }
+    shotCode.dispatchEvent(new Event('input', { bubbles: true }));
+    render();
+  });
 }

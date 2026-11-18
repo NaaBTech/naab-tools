@@ -22,7 +22,7 @@ import { md5, hmacMd5, sha3_pure } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
-import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode } from '../js/core/utils.js';
+import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, attachFileDrop } from '../js/core/utils.js';
 import { hasUnsafeIntegers, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
 import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
@@ -612,6 +612,7 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   const wideWrap = layoutShot([[{ text: '\u65e5'.repeat(11), cls: 'plain' }]], 20);
   eq('layout wide-char wrap', wideWrap.length, 2);
   eq('layout wide-char split', wideWrap[0].parts.map((p) => p.text).join(''), '\u65e5'.repeat(10));
+  eq('attachFileDrop export is function', typeof attachFileDrop, 'function');
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---

@@ -3,7 +3,7 @@
  * Pure codecs live at module scope (exported for reuse); DOM wiring stays inside init.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom, attachFileDrop } from '../core/utils.js';
 
 // HTML entity decode (internal codec; not imported anywhere else)
 function encHtmlUnescape(s) {
@@ -193,6 +193,7 @@ export function initEncoderTool() {
 
   const encCopyBtn = $('encCopy');
   const encSwapBtn = $('encSwap');
+  const encBatchInput = $('encBatch');
   let encLiveMode = false;
   let encLastOp = null;
   let encLastDir = 'enc';
@@ -252,7 +253,21 @@ export function initEncoderTool() {
       return;
     }
     try {
-      const out = encOps[op](input);
+      const isBatch = !!(encBatchInput && encBatchInput.checked);
+      let out;
+      if (isBatch && input.includes('\n')) {
+        const lines = input.split('\n');
+        out = lines.map((line, idx) => {
+          if (!line.trim()) return line;
+          try {
+            return encOps[op](line);
+          } catch (err) {
+            return `[Line ${idx + 1} Error: ${err.message}]`;
+          }
+        }).join('\n');
+      } else {
+        out = encOps[op](input);
+      }
       encOutput.textContent = out;
       encOutput.classList.remove('empty');
       encLastOp = op;
@@ -383,4 +398,12 @@ export function initEncoderTool() {
       toast(ok ? 'Copied!' : 'Copy failed');
     });
   }
+
+  if (encBatchInput) {
+    encBatchInput.addEventListener('change', () => {
+      if (encLastOp) runEnc(encOp(encLastDir));
+    });
+  }
+
+  attachFileDrop(encInput);
 }

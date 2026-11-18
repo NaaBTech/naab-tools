@@ -428,5 +428,45 @@ export function stripBom(s) {
   return str.charCodeAt(0) === 0xFEFF ? str.slice(1) : str;
 }
 
+/**
+ * Attaches drag-and-drop file reading to a textarea or container element.
+ * Reads file text content via FileReader and dispatches input/change events.
+ */
+export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024 } = {}) {
+  const el = typeof target === 'string' ? $(target) : target;
+  if (!el) return;
+  el.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    el.classList.add('dragover');
+  });
+  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.classList.remove('dragover');
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || !files.length) return;
+    if (files.length > 1) toast('Multiple files dropped — loading the first one only');
+    const file = files[0];
+    if (file.size > maxSize) {
+      toast(`File too large (max ${Math.round(maxSize / (1024 * 1024))} MB)`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = String(ev.target.result || '');
+      if (typeof onLoaded === 'function') {
+        onLoaded(text, file);
+      } else if ('value' in el) {
+        el.value = text;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      toast('Loaded ' + file.name);
+    };
+    reader.onerror = () => toast('Failed to read file');
+    reader.readAsText(file);
+  });
+}
+
 export * from './validators.js';
 
