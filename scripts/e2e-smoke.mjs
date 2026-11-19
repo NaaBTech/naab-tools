@@ -1345,6 +1345,22 @@ try {
     'uuid v4 shape',
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/m.test(await text('uuidOutput')),
   );
+  await click('uuidUpper');
+  ok(
+    'uuid uppercase live reformat',
+    /^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/m.test(await text('uuidOutput')),
+  );
+  await click('uuidHyphens');
+  ok(
+    'uuid hyphenless uppercase live reformat',
+    /^[0-9A-F]{32}$/m.test(await text('uuidOutput')),
+  );
+  await click('uuidHyphens');
+  await click('uuidUpper');
+  ok(
+    'uuid standard format restored',
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/m.test(await text('uuidOutput')),
+  );
   drainErrors('uuid interact');
   await a11y('uuid');
 

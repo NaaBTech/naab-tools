@@ -6,6 +6,14 @@
 
 import { $, toast, copyText, focusResult } from '../core/utils.js';
 
+export function formatOneUuid(u, withHyphens = true, isUpper = false) {
+  let hex = String(u || '').replace(/[^0-9a-fA-F]/g, '');
+  if (hex.length === 32 && withHyphens) {
+    hex = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  }
+  return isUpper ? hex.toUpperCase() : hex.toLowerCase();
+}
+
 export function initUuidTool() {
   const uuidGenBtn = $('uuidGenerate');
   if (!uuidGenBtn) return;
@@ -103,6 +111,17 @@ export function initUuidTool() {
     return formatUuidBytes(b);
   }
 
+  function reformatCurrentOutput() {
+    const out = $('uuidOutput');
+    if (!out || out.classList.contains('empty') || !out.textContent.trim()) return;
+    const hyphensEl = $('uuidHyphens');
+    const upperEl = $('uuidUpper');
+    const withHyphens = !hyphensEl || hyphensEl.checked !== false;
+    const isUpper = !!(upperEl && upperEl.checked);
+    const lines = out.textContent.split('\n').filter(Boolean);
+    out.textContent = lines.map(line => formatOneUuid(line, withHyphens, isUpper)).join('\n');
+  }
+
   // Note: monotonicity (same-ms ordering + clock-regression guard) holds
   // within a single page session only — lastTs/lastRand live in RAM and
   // reset on reload. Cross-reload ordering is not guaranteed.
@@ -122,11 +141,16 @@ export function initUuidTool() {
     }
     const count = /^\d+$/.test(String(countEl.value).trim()) ? parseInt(countEl.value, 10) : 1;
     const clamped = Math.min(Math.max(count, 1), 100);
+    const hyphensEl = $('uuidHyphens');
+    const upperEl = $('uuidUpper');
+    const withHyphens = !hyphensEl || hyphensEl.checked !== false;
+    const isUpper = !!(upperEl && upperEl.checked);
     const results = [];
 
     try {
       for (let i = 0; i < clamped; i++) {
-        results.push(ver === 'v7' ? generateV7() : generateV4());
+        const raw = ver === 'v7' ? generateV7() : generateV4();
+        results.push(formatOneUuid(raw, withHyphens, isUpper));
       }
     } catch (e) {
       toast(e && e.message ? e.message : 'Generation failed');
@@ -142,6 +166,8 @@ export function initUuidTool() {
   }
 
   uuidGenBtn.addEventListener('click', () => generateUUIDs());
+  if ($('uuidHyphens')) $('uuidHyphens').addEventListener('change', reformatCurrentOutput);
+  if ($('uuidUpper')) $('uuidUpper').addEventListener('change', reformatCurrentOutput);
 
   // NOTE: intentionally no change-listener on version/count and no initial
   // generateUUIDs() call — output appears only after clicking Generate.

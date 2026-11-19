@@ -53,7 +53,7 @@
 | **Text Diff Checker** | [`/diff/`](./diff/) | Line-based diff in unified or side-by-side view with add/remove coloring, change summary, swap, file drag-and-drop on both inputs, and file-size guards. |
 | **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with a layered editor surface, window chrome, right-aligned line numbers, per-language highlighting, aspect ratio presets (Auto, 16:9, 1:1, 4:3), file drag-and-drop, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
-| **UUID Generator** | [`/uuid/`](./uuid/) | Bulk generator for RFC 9562 random UUIDv4 and 48-bit Unix millisecond time-ordered UUIDv7 identifiers (with same-millisecond monotonic ordering and clock-regression guard). |
+| **UUID Generator** | [`/uuid/`](./uuid/) | Bulk generator for RFC 9562 random UUIDv4 and 48-bit Unix millisecond time-ordered UUIDv7 identifiers (with same-millisecond monotonic ordering, clock-regression guard, optional hyphens toggle, uppercase switch, and live reformatting). |
 
 ---
 

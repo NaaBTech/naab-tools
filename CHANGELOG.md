@@ -29,6 +29,8 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 - Code Screenshot: Social media aspect ratio presets (`Auto`, `16:9`
   Twitter/LinkedIn, `1:1` Instagram square, and `4:3`) with automatic canvas
   dimensioning and card centering.
+- UUID Generator: "Include hyphens" and "Uppercase (A-F)" formatting options
+  with reactive, live output reformatting without re-generation.
 - In-page cheatsheet and quick-reference cards:
   - Subnet & CIDR: IPv4 subnet prefixes (/32 to /8), masks, host capacities,
     and RFC 1918 / CGNAT special IP allocation ranges.

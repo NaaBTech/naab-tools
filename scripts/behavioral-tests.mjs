@@ -29,6 +29,7 @@ import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } f
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
 import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii } from '../js/tools/ipdns.js';
 import { tokenizeLine, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
+import { formatOneUuid } from '../js/tools/uuid.js';
 import { isValidIsoDate } from './iso-date.mjs';
 
 let pass = 0, fail = 0;
@@ -613,6 +614,17 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('layout wide-char wrap', wideWrap.length, 2);
   eq('layout wide-char split', wideWrap[0].parts.map((p) => p.text).join(''), '\u65e5'.repeat(10));
   eq('attachFileDrop export is function', typeof attachFileDrop, 'function');
+}
+
+// --- UUID formatting options ---
+{
+  const raw = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
+  eq('uuid format standard', formatOneUuid(raw, true, false), 'f47ac10b-58cc-4372-a567-0e02b2c3d479');
+  eq('uuid format upper', formatOneUuid(raw, true, true), 'F47AC10B-58CC-4372-A567-0E02B2C3D479');
+  eq('uuid format no-hyphens', formatOneUuid(raw, false, false), 'f47ac10b58cc4372a5670e02b2c3d479');
+  eq('uuid format no-hyphens upper', formatOneUuid(raw, false, true), 'F47AC10B58CC4372A5670E02B2C3D479');
+  const clean = 'f47ac10b58cc4372a5670e02b2c3d479';
+  eq('uuid restore hyphens', formatOneUuid(clean, true, false), 'f47ac10b-58cc-4372-a567-0e02b2c3d479');
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---
