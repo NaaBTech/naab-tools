@@ -1,6 +1,6 @@
 /**
  * NaaB Tools — Core Utilities Module
- * Safe DOM manipulation, storage wrappers, clipboard, toast, and encoding helpers.
+ * Safe DOM manipulation, storage wrappers, clipboard, toast, file drop, and encoding helpers.
  */
 
 // Selector helper (string-coerced so getElementById({}) can't throw on
