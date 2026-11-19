@@ -21,9 +21,9 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 
 ### Added
 - Drag-and-drop file loading (`attachFileDrop`) across text inputs in Encoder,
-  AES, Text Diff (both A and B inputs) and Code Screenshot (with automatic
-  filename populating the snippet title), plus existing JSON drop support,
-  featuring client-side 5 MB size guards and `.dragover` visual feedback.
+  Hash, AES, JWT, JSON, Regex, Text Diff (both A and B inputs) and Code Screenshot
+  (with automatic filename populating the snippet title), featuring client-side
+  5 MB size guards and `.dragover` visual feedback.
 - Encoder: Line-by-line batch processing toggle (`Line-by-line (batch)`)
   allowing multi-line list conversion with per-line error isolation.
 - Code Screenshot: Social media aspect ratio presets (`Auto`, `16:9`

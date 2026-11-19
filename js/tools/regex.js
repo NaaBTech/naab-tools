@@ -9,7 +9,7 @@
  * including via crafted multi-megabyte pastes).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, attachFileDrop } from '../core/utils.js';
 
 export const RX_MAX_PATTERN = 500;
 export const RX_MAX_TEXT = 100000;
@@ -662,4 +662,6 @@ export function initRegexTool() {
       toast(ok ? 'Matches copied!' : 'Copy failed');
     });
   }
+
+  if (rxText) attachFileDrop(rxText);
 }

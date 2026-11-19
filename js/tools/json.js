@@ -4,7 +4,7 @@
  * bidirectional path highlighting, precise error locations, and drag & drop.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 // Pure (testable): true when a bare integer literal outside strings exceeds
 // Number.MAX_SAFE_INTEGER (9007199254740991). float64 JSON.parse rounds larger
@@ -975,6 +975,9 @@ export function initJsonTool() {
   syncJsonActions();
 
   // Drag and Drop files
+  if (jsonInput) {
+    attachFileDrop(jsonInput, (_text, file) => loadJsonFile(file));
+  }
   if (jsonDropZone && jsonFileInput) {
     jsonDropZone.addEventListener('click', () => jsonFileInput.click());
     jsonDropZone.addEventListener('keydown', (e) => {

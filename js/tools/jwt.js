@@ -4,7 +4,7 @@
  * and detects algorithmic security vulnerabilities (e.g. alg:none, key confusion).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, makeSpinner, b64urlDecode, b64urlToBytes, showUndo, onCtrlEnter } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, makeSpinner, b64urlDecode, b64urlToBytes, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
   HS256: { type: 'HMAC', hash: 'SHA-256' },
@@ -764,6 +764,7 @@ export function initJwtTool() {
       toast(ok ? 'Signature copied!' : 'Copy failed');
     });
   }
+  if ($('jwtInput')) attachFileDrop($('jwtInput'));
   syncJwtActions();
 }
 

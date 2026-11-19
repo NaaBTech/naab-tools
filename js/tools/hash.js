@@ -3,7 +3,7 @@
  * Supports MD5, SHA-1, SHA-256, SHA-512, HMAC, and NIST-compliant pure-JS SHA-3 (SHA3-256 / SHA3-512) fallback.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, strToUtf8BinStr, showUndo, onCtrlEnter } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, strToUtf8BinStr, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 // ---- MD5 Implementation ----
 function md5SafeAdd(x, y) {
@@ -893,4 +893,6 @@ export function initHashTool() {
       }
     });
   }
+
+  if ($('hashInput')) attachFileDrop($('hashInput'));
 }
