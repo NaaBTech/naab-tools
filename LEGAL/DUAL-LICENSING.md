@@ -62,4 +62,7 @@ Dual licensing is legally feasible because **NaaB Tech** holds the original copy
 The open-source release of NaaB Tools under AGPLv3 is **permanent and irrevocable** for each published version. NaaB Tech cannot retroactively revoke the AGPLv3 rights granted to existing releases.
 
 ### 3.3 No Coercion or Forced Conversion
-No community user or developer using NaaB Tools under AGPLv3 is ever compelled to buy a commercial license. As long as users respect the reciprocal terms of the AGPLv3 (including Section 13 network interaction source disclosure and Section 7 notice retention), their use of NaaB Tools is entirely free of charge.
+No community user or developer using NaaB Tools under AGPLv3 is ever compelled to buy a commercial license. As long as users respect the reciprocal terms of the AGPLv3 (including Section 13 network interaction Corresponding Source disclosure for modified versions and Section 7 notice retention), their use of NaaB Tools is entirely free of charge.
+
+### 3.4 Distinctness of Corresponding Source vs. External Systems
+AGPLv3 Section 13 copyleft obligations attach strictly to the covered Program and its direct derivative works. Independent backend services, separate databases, or unrelated external microservices communicating with NaaB Tools across network APIs are not captured by Section 13 and do not become part of the Corresponding Source. Commercial licensing is designed specifically for organizations that modify the NaaB Tools codebase itself and wish to keep those modifications proprietary.

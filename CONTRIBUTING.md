@@ -17,24 +17,35 @@ Before writing code, please understand the non-negotiable architectural principl
 
 ---
 
-## 2. Contributor License Agreement (CLA)
+## 2. Contributor Governance: CLA and DCO
 
-To protect both our contributors and the community, **NaaB Tech** requires contributors to agree to the terms of the **NaaB Contributor License Agreement (CLA)**:
+To protect contributors, users, and the project's long-term sustainability, **NaaB Tech** enforces a strict two-layer contribution governance framework:
+
+### Layer 1: Developer Certificate of Origin (DCO)
+Every commit submitted to NaaB Tools must include a `Signed-off-by` trailer certifying code origin under the Developer Certificate of Origin:
+```bash
+git commit -s -m "feat(tool): add new parser feature
+
+Signed-off-by: Your Full Name <you@example.com>"
+```
+
+### Layer 2: Contributor License Agreement (CLA) Acceptance
+> [!IMPORTANT]
+> **A `Signed-off-by` commit trailer alone does NOT constitute CLA acceptance.**  
+> While DCO certifies commit provenance, you must also be an active signatory in the [NaaB CLA Registry (`LEGAL/cla-registry.json`)](./LEGAL/cla-registry.json) to grant dual-licensing rights.
 
 - **You retain full copyright ownership of your contribution.** You are not assigning your copyright to NaaB Tech.
-- You grant NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free license to distribute your contribution under the **GNU AGPLv3** and under separate commercial enterprise licenses as part of NaaB Tech's dual-licensing business model.
+- You grant NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, sublicensable license to distribute your contribution under the **GNU AGPLv3** and under commercial enterprise licenses.
 - You provide a standard patent license grant to protect users of the software.
 
-### How to Sign
-1. For individuals, read the [Individual Contributor License Agreement](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md).
-2. Use the standard Git **Developer Certificate of Origin (DCO)** sign-off when committing:
-   ```bash
-   git commit -s -m "feat(tool): add new parser feature
-
-   Signed-off-by: Your Full Name <you@example.com>"
-   ```
-3. By adding the `Signed-off-by` line and submitting a pull request, you confirm that you have read, understand, and agree to the terms of the NaaB CLA.
-4. For corporate contributions made by employees of an organization, your organization must execute the [Corporate CLA](./LEGAL/CORPORATE-CLA.md).
+#### How to Record CLA Acceptance
+1. **Individual Contributors**:
+   - Read the [Individual Contributor License Agreement](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md).
+   - In your pull request, add your signatory entry to `individual_signatories` in [`LEGAL/cla-registry.json`](./LEGAL/cla-registry.json) with your name, GitHub handle, email, and timestamp.
+   - Once merged, your CLA acceptance is recorded permanently for all future contributions.
+2. **Corporate Contributors**:
+   - If you are contributing code owned by your employer or developed within the scope of your employment, your organization must execute the [Corporate CLA](./LEGAL/CORPORATE-CLA.md).
+   - An authorized officer submits the signed Corporate CLA to `cla@naabtech.ir`. Once approved, your GitHub handle will be added to `corporate_signatories` in `LEGAL/cla-registry.json`.
 
 ---
 

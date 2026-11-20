@@ -82,6 +82,7 @@ NaaBTools/
 │   ├── COPYRIGHT-POLICY.md # AGPLv3 Section 7 additional terms & notice preservation
 │   ├── CONTRIBUTOR-LICENSE-AGREEMENT.md # Individual CLA (dual-licensing rights)
 │   ├── CORPORATE-CLA.md # Corporate entity CLA
+│   ├── cla-registry.json # Verifiable registry of approved CLA signatories
 │   ├── DUAL-LICENSING.md # Dual-licensing model (AGPL-3.0-only OR Commercial)
 │   ├── COMMERCIAL-LICENSING.md # Enterprise permissions & proprietary SaaS exemptions
 │   ├── THIRD-PARTY-NOTICES.md # Zero-dependency audit & open standards declarations
@@ -367,6 +368,7 @@ For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
 - [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md)
 - [Copyright & Section 7 Terms](./LEGAL/COPYRIGHT-POLICY.md)
 - [Individual CLA](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md) & [Corporate CLA](./LEGAL/CORPORATE-CLA.md)
+- [CLA Signatory Registry](./LEGAL/cla-registry.json)
 - [Dual-Licensing Model](./LEGAL/DUAL-LICENSING.md) & [Commercial Licensing](./LEGAL/COMMERCIAL-LICENSING.md)
 - [Third-Party Notices](./LEGAL/THIRD-PARTY-NOTICES.md)
 - [Attribution Policy](./LEGAL/ATTRIBUTION-POLICY.md)

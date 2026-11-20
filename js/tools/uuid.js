@@ -1,3 +1,14 @@
+/*
+ * NaaB Tools — Modern Offline-First Web Tools Suite
+ * Copyright (c) 2026 NaaB Tech <tools@naabtech.ir>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
 /**
  * NaaB Tools — UUID Generator Tool Module
  * RFC 9562 compliant UUIDv4 (random) and UUIDv7 (48-bit Unix-ms time-ordered + 74 random bits).

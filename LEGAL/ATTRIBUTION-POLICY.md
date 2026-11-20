@@ -24,20 +24,21 @@ Under **AGPLv3 Section 4** and **Section 5**:
 
 ---
 
-## 3. User Interface (UI) Attribution
+## 3. Preservation of Appropriate Legal Notices (Section 7(b))
 
-Under **AGPLv3 Section 7(b)**, which authorizes requirements to preserve specified reasonable legal notices in the *Appropriate Legal Notices* displayed by works containing the material:
+Pursuant to **AGPLv3 Section 7(b)**, which authorizes requiring preservation of specified reasonable legal notices or author attributions in that material or in the Appropriate Legal Notices displayed by works containing it:
 
-### 3.1 Web Application Footer / About Screen
-If your deployment of the software displays a visual user interface (such as a website or web application), it must display an Appropriate Legal Notice accessible to end users:
+### 3.1 Interactive User Interface Notice Preservation
+The original NaaB Tools web application displays *Appropriate Legal Notices* (as defined in AGPLv3 Section 0) in its page footers and legal dialogs:
+- A copyright notice identifying NaaB Tech.
+- A statement that the software is licensed under the GNU AGPLv3 with no warranty.
+- A functional link to view the license and access the source code.
 
-- **Placement**: In the global page footer, navigation menu, or an accessible "About / Legal" modal dialog.
-- **Content Requirement**: The notice must state:
-  > *"Powered by [NaaB Tools](https://github.com/NaaBTech/naab-tools) &copy; 2026 NaaB Tech. Licensed under AGPL-3.0-only."*
-- **Clickable Link**: The name "NaaB Tools" must be an active hyperlink pointing directly to the official repository or project website.
+Downstream redistributors and operators of modified versions that present an interactive user interface must **preserve** these Appropriate Legal Notices or an equivalent prominent, conveniently accessible notice conveying:
+> *"Contains material from [NaaB Tools](https://github.com/NaaBTech/naab-tools) &copy; 2026 NaaB Tech, licensed under AGPL-3.0-only."*
 
-### 3.2 Command-Line Interfaces (CLI) & API Services
-If the tools are deployed as a command-line utility or API service, executing `--version` or `--help` or querying `GET /health` or `GET /about` must return a notice acknowledging NaaB Tools and AGPLv3.
+### 3.2 Marking of Modified Versions (Section 7(c))
+In accordance with AGPLv3 Section 5(a) and Section 7(c), modified versions must be marked in reasonable ways as different from the original version. Downstream distributors must not misrepresent the origin of the software or obscure the distinction between their derivative work and the official upstream release.
 
 ---
 

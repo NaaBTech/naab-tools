@@ -12,7 +12,7 @@ While the open-source **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)
 
 You should consider acquiring a **NaaB Commercial License** if your organization:
 
-1. **Operates a Proprietary SaaS Platform**: You host or deliver a modified version of NaaB Tools to external network users but wish to keep your internal business logic, proprietary enhancements, or customer integrations confidential without triggering **AGPLv3 Section 13** source disclosure obligations.
+1. **Operates a Proprietary SaaS Platform**: You host or deploy a modified version of the NaaB Tools codebase to remote network users, but wish to keep your proprietary modifications, customized tool modules, and integrated enhancements closed-source without triggering **AGPLv3 Section 13** Corresponding Source disclosure obligations. (Note: Independent external backend systems or separate services communicating over decoupled network APIs are not captured by Section 13; this exemption covers modifications to the covered codebase itself).
 2. **Embeds into Closed-Source Commercial Products**: You wish to package NaaB Tools components into closed-source commercial desktop software, mobile applications, or hardware appliances.
 3. **Requires IP Indemnification & Warranties**: Enterprise governance or risk-management policies require contractual guarantees of non-infringement, title warranty, and defense against third-party claims (which AGPLv3 Sections 15–16 expressly disclaim).
 4. **Requires White-Label Rights**: You want to deploy the tools under your corporate brand without preserving the standard user-facing attribution notices required by AGPLv3 Section 7(b).

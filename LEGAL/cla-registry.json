@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0",
+  "description": "Official registry of verified NaaB Contributor License Agreement (CLA) signatories.",
+  "individual_signatories": [
+    {
+      "id": "naabtech-core",
+      "name": "NaaB Tech Core Maintainers",
+      "github": "NaaBTech",
+      "email": "tools@naabtech.ir",
+      "agreement_type": "individual",
+      "agreement_version": "1.0",
+      "signed_at": "2026-11-20T00:00:00Z",
+      "verification_method": "founder-core-maintainer",
+      "status": "active"
+    }
+  ],
+  "corporate_signatories": [
+    {
+      "id": "naabtech-org",
+      "entity_name": "NaaB Tech",
+      "entity_jurisdiction": "IR",
+      "authorized_signatory": "NaaB Tech Directorate",
+      "corporate_email": "legal@naabtech.ir",
+      "agreement_type": "corporate",
+      "agreement_version": "1.0",
+      "signed_at": "2026-11-20T00:00:00Z",
+      "verification_method": "entity-founder",
+      "status": "active",
+      "authorized_contributors": [
+        {
+          "name": "NaaB Tech Maintainer",
+          "github": "NaaBTech",
+          "email": "tools@naabtech.ir"
+        }
+      ]
+    }
+  ]
+}

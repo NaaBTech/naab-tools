@@ -1,7 +1,7 @@
 name: Open Source & Legal Compliance
 
 # Verifies licensing integrity, legal documentation completeness,
-# SPDX identifier conformity, and Contributor License Agreement (CLA) readiness.
+# SPDX identifier conformity, and Contributor License Agreement (CLA) enforcement.
 on:
   push:
     branches: [main]
@@ -30,58 +30,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify License File & SPDX Identifiers
+      - name: Run Legal & Compliance Audit
         run: |
-          python -c "
-          from pathlib import Path
-          import sys
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python scripts/compliance-check.py --check-pr-user "${{ github.event.pull_request.user.login }}"
+          else
+            python scripts/compliance-check.py
+          fi
 
-          errors = []
-          lic = Path('LICENSE')
-          if not lic.exists():
-              errors.append('LICENSE file missing at repository root.')
-          else:
-              text = lic.read_text(encoding='utf-8')
-              if 'GNU AFFERO GENERAL PUBLIC LICENSE' not in text:
-                  errors.append('LICENSE does not contain GNU Affero General Public License text.')
-              if len(text.strip()) < 15000:
-                  errors.append(f'LICENSE file size suspiciously small ({len(text)} chars).')
-
-          legal_files = [
-              'LEGAL/README.md',
-              'LEGAL/TRADEMARK-POLICY.md',
-              'LEGAL/COPYRIGHT-POLICY.md',
-              'LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md',
-              'LEGAL/CORPORATE-CLA.md',
-              'LEGAL/DUAL-LICENSING.md',
-              'LEGAL/COMMERCIAL-LICENSING.md',
-              'LEGAL/THIRD-PARTY-NOTICES.md',
-              'LEGAL/ATTRIBUTION-POLICY.md',
-              'LEGAL/ENFORCEMENT-POLICY.md',
-              'LEGAL/LICENSE-FAQ.md',
-              'LEGAL/VERSION-HISTORY.md',
-              'CONTRIBUTING.md',
-              '.github/CONTRIBUTING.md',
-          ]
-
-          for lf in legal_files:
-              p = Path(lf)
-              if not p.exists():
-                  errors.append(f'Required legal document missing: {lf}')
-              elif p.stat().st_size < 200:
-                  errors.append(f'Legal document too short or empty: {lf}')
-
-          if errors:
-              print('\n'.join(f'FAIL: {e}' for e in errors))
-              sys.exit(1)
-
-          print('SUCCESS: All legal, trademark, and contributor governance documents verified.')
-          "
-
-      - name: Check Contributor DCO / CLA Sign-off on Pull Requests
+      - name: Check Contributor DCO Sign-off on Pull Requests
         if: github.event_name == 'pull_request'
         run: |
-          echo "Checking commits in PR for Signed-off-by (DCO/CLA acceptance)..."
+          echo "Checking commits in PR for Signed-off-by (DCO provenance)..."
           MISSING_SIGNOFF=0
           for commit in $(git rev-list ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}); do
             if ! git log -n 1 --format="%B" "$commit" | grep -qi "Signed-off-by:"; then
@@ -90,7 +50,7 @@ jobs:
             fi
           done
           if [ "$MISSING_SIGNOFF" -gt 0 ]; then
-            echo "::warning::One or more commits do not include a 'Signed-off-by:' line. Please sign your commits to record CLA agreement (git commit --amend -s)."
+            echo "::warning::One or more commits do not include a 'Signed-off-by:' line. Please sign your commits with 'git commit -s'."
           else
-            echo "All PR commits have valid DCO/CLA signatures."
+            echo "All PR commits carry valid DCO signatures."
           fi

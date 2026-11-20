@@ -19,9 +19,9 @@ By licensing the software under the **GNU Affero General Public License v3.0 (`A
 Section 7 of the GNU AGPLv3 explicitly permits a copyright holder to supplement the standard license terms with specific categories of additional requirements. Pursuant to AGPLv3 Section 7, the code of NaaB Tools is subject to the following non-permissive additional terms:
 
 ### 2.1 Preservation of Legal Notices and Author Attributions (Section 7(b))
-- Any copy, modified version, or derivative work containing material from NaaB Tools must preserve all existing copyright notices, license notices, and author attributions present in the source files, documentation, and user interfaces.
-- Where NaaB Tools or a derivative work displays "Appropriate Legal Notices" (such as a footer link, "About" dialog, or interactive CLI/UI help screen), recipients must preserve a functional link to the source code repository and the original copyright notice:  
-  `Based on NaaB Tools (c) 2026 NaaB Tech — AGPL-3.0-only`.
+- Any copy, modified version, or derivative work containing material from NaaB Tools must preserve all existing copyright notices, license notices, and author attributions present in that material.
+- Where NaaB Tools displays Appropriate Legal Notices (as defined in AGPLv3 Section 0) in its interactive user interface, downstream works containing this material must preserve these Appropriate Legal Notices (or equivalent prominent legal notices) informing users of the copyright, license, lack of warranty, and access to Corresponding Source:  
+  `Contains material from NaaB Tools (c) 2026 NaaB Tech — AGPL-3.0-only`.
 
 ### 2.2 Prohibition Against Misrepresenting Origin (Section 7(c))
 - No person or entity may misrepresent the origin of this software or any part thereof.
@@ -70,8 +70,14 @@ All source files within the NaaB Tools repository should carry the standard SPDX
 
 ---
 
-## 5. Derivative Works and Section 13 Network Interaction
+## 5. Derivative Works and Section 13 Corresponding Source Obligations
 
-If you run a modified version of NaaB Tools on a server and let other users interact with it remotely through a computer network (e.g., as a hosted website or cloud service), **Section 13 of the AGPLv3** mandates that your software must prominently offer all users a way to receive the Corresponding Source of your version at no charge, via standard network protocols (e.g., an accessible download link or public Git repository).
+Under **Section 13 of the AGPLv3**, if you modify NaaB Tools and run the modified Program on a server that interacts with users remotely through a computer network (e.g. as a web application or cloud service), your modified version must prominently offer all network users an opportunity to receive the **Corresponding Source** of your modified version at no charge, through a network server.
 
-Deploying a closed-source modified version of NaaB Tools accessible to network users is a direct violation of AGPLv3 Section 13 unless you have secured a separate commercial license from NaaB Tech.
+### 5.1 Scope of Corresponding Source
+As defined in AGPLv3 Section 1, "Corresponding Source" includes all the source code needed to generate, install, run, and modify the covered work, including any shared libraries or subprograms dynamically combined with the covered work by intimate data communication or control flow.
+
+### 5.2 Independent External Systems Are Not Captured
+Section 13 applies strictly to the covered Program and its direct derivative works. Independent, separate programs communicating with NaaB Tools across standard network interfaces or decoupled protocols (such as separate external databases, independent authentication proxies, or unrelated microservices) do **NOT** become part of the Corresponding Source merely because they communicate over a network boundary.
+
+Deploying a modified version of the NaaB Tools codebase as a network service without providing its Corresponding Source violates AGPLv3 Section 13 unless you have secured a separate commercial license from NaaB Tech.

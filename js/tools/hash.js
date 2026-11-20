@@ -1,3 +1,14 @@
+/*
+ * NaaB Tools — Modern Offline-First Web Tools Suite
+ * Copyright (c) 2026 NaaB Tech <tools@naabtech.ir>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
 /**
  * NaaB Tools — Hash Generator & HMAC Tool Module
  * Supports MD5, SHA-1, SHA-256, SHA-512, HMAC, and NIST-compliant pure-JS SHA-3 (SHA3-256 / SHA3-512) fallback.

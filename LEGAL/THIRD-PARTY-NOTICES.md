@@ -49,3 +49,18 @@ The following open-source tool is utilized strictly within local development env
 - **Role**: Automated accessibility engine used exclusively within offline testing scripts (`scripts/e2e-smoke.mjs`) to verify WCAG 2.1 AA compliance.
 - **License**: Mozilla Public License 2.0 (MPL-2.0).
 - **Distribution Scope**: **Not bundled or shipped to production.** `axe-core` is never included in the production app shell, service worker precache (`sw.js`), or deployed website files. Its use is confined strictly to headless testing environments.
+
+---
+
+## 4. Intellectual Property Provenance Audit
+
+| Code Category | Provenance & Authorship | Licensing Status | Commercial Relicensing Eligibility |
+| :--- | :--- | :--- | :--- |
+| **Core & Tool Source (`js/`)** | 100% authored by NaaB Tech | AGPL-3.0-only | Fully eligible; owned by NaaB Tech |
+| **Styles & Markup (`css/`, `*.html`)** | 100% authored by NaaB Tech | AGPL-3.0-only | Fully eligible; owned by NaaB Tech |
+| **Brand Assets (`icons/`, SVG logos)** | 100% authored by NaaB Tech | Proprietary Trademark | Excluded from AGPLv3; owned by NaaB Tech |
+| **Standards Algorithms (UUID, JWT)** | Clean-room implementation of RFCs | AGPL-3.0-only | Fully eligible; standard open algorithms |
+| **Future External Contributions** | Community authors | AGPL-3.0-only + CLA | Fully eligible via CLA Section 2 grant |
+| **Offline Test Tooling (`axe-core`)** | Deque Systems (MPL-2.0) | Test Cache Only | Excluded; never bundled into production |
+
+Because there are zero third-party runtime dependencies, the entire production software estate is legally clean, unencumbered by copyleft contamination from external libraries, and fully eligible for NaaB Tech's commercial dual-licensing track.

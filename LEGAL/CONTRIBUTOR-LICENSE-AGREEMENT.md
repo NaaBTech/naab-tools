@@ -55,14 +55,27 @@ Except for the representations stated in Section 4, You provide Your Contributio
 
 ---
 
-## 6. How to Sign and Accept This Agreement
+## 6. Verifiable CLA Acceptance and Records
 
-By submitting a Pull Request to the NaaB Tools repository, You indicate your acceptance of this Agreement. You may record your acceptance by including a Developer Certificate of Origin (DCO) sign-off in your git commit message:
+### 6.1 CLA Acceptance vs. Developer Certificate of Origin (DCO)
+To protect both contributors and the project, NaaB Tech maintains two independent verification layers:
+1. **Developer Certificate of Origin (DCO)**: Every git commit must carry a `Signed-off-by: Full Name <email>` trailer to certify the author's technical provenance and chain of custody.
+2. **Contributor License Agreement (CLA)**: A `Signed-off-by` trailer certifies technical origin but does **NOT** alone constitute verifiable acceptance of this CLA or authorization for commercial dual-licensing. Full CLA acceptance must be formally recorded.
 
-```bash
-git commit -s -m "feat(module): add new parser feature
+### 6.2 Acceptance Process and Record Keeping
+Before any Pull Request can be merged into the Project, Your acceptance of this Agreement (Version 1.0) must be recorded in the official [CLA Registry (`LEGAL/cla-registry.json`)](./cla-registry.json):
 
-Signed-off-by: Full Name <contributor@example.com>"
-```
+1. **Self-Service PR Registration**:
+   - In your pull request (or a dedicated CLA onboarding PR), add an entry to the `individual_signatories` array in `LEGAL/cla-registry.json` containing:
+     - `name`: Your full legal name.
+     - `github`: Your GitHub handle.
+     - `email`: Your verified commit email address.
+     - `agreement_version`: `"1.0"`.
+     - `signed_at`: ISO 8601 UTC timestamp of your submission.
+     - `verification_method`: `"pr-signature-submission"`.
+2. **Corporate Contributions**:
+   - If your contribution is made as part of your employment or on behalf of a company, your employer must execute the [Corporate CLA](./CORPORATE-CLA.md) and designate your GitHub username in `LEGAL/cla-registry.json`. Individual CLA acceptance is not sufficient for work belonging to an employer.
+3. **Electronic Submission**:
+   - Alternatively, you may submit a cryptographically signed (GPG) statement or signed PDF copy of this CLA to **`cla@naabtech.ir`**. A maintainer will verify the submission and record your entry in the registry.
 
-Alternatively, you may submit a signed copy of this CLA to `legal@naabtech.ir`.
+Once verified and merged into `LEGAL/cla-registry.json`, your CLA acceptance remains on permanent, auditable record for all future contributions to NaaB Tools.

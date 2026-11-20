@@ -18,8 +18,9 @@
 
 ### Q3: What happens if I modify NaaB Tools and host it as a public website or cloud service (SaaS)?
 Under **Section 13 of the AGPLv3**, if you modify the software and provide access to remote users over a computer network:
-- You **MUST** provide all remote users a prominent, cost-free mechanism (such as an accessible web link or download archive) to obtain the complete Corresponding Source code of your modified version under the terms of the AGPLv3.
-- If you do not wish to release your modifications or proprietary integrations under AGPLv3, you must acquire a [NaaB Commercial License](./COMMERCIAL-LICENSING.md) prior to deploying the service.
+- You **MUST** provide all remote users a prominent, cost-free mechanism (such as an accessible web link or download archive) to obtain the complete **Corresponding Source** code of your modified version under the terms of the AGPLv3.
+- Corresponding Source covers all code needed to build and run the modified Program, including direct modifications and intimately combined subprograms. It does **not** include independent external backend databases, separate microservices, or unrelated enterprise systems communicating with NaaB Tools across standard network interfaces.
+- If you do not wish to release your modifications to the NaaB Tools codebase under AGPLv3, you must acquire a [NaaB Commercial License](./COMMERCIAL-LICENSING.md) prior to deploying the service.
 
 ---
 

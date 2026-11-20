@@ -25,6 +25,7 @@ NaaB Tech maintains a dual-licensing and strong trademark governance architectur
 | [COPYRIGHT-POLICY.md](./COPYRIGHT-POLICY.md) | Copyright notices, AGPLv3 Section 7 terms, author rights | Developers, downstream distributors |
 | [CONTRIBUTOR-LICENSE-AGREEMENT.md](./CONTRIBUTOR-LICENSE-AGREEMENT.md) | Individual CLA granting dual-licensing rights while retaining copyright | Individual contributors |
 | [CORPORATE-CLA.md](./CORPORATE-CLA.md) | Corporate CLA for contributions made by employees of organizations | Corporate & institutional contributors |
+| [cla-registry.json](./cla-registry.json) | Verifiable record of approved individual & corporate CLA signatories | Maintainers, CI, contributors |
 | [DUAL-LICENSING.md](./DUAL-LICENSING.md) | Architectural rationale and mechanisms for dual open/commercial licensing | Evaluators, commercial partners |
 | [COMMERCIAL-LICENSING.md](./COMMERCIAL-LICENSING.md) | Enterprise licensing terms, warranty exemptions, and contact process | Enterprise clients & SaaS vendors |
 | [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) | Declarations regarding standards (RFCs, NIST) and zero-dependency build | Compliance auditors |

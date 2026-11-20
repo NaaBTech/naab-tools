@@ -42,13 +42,14 @@ The Entity represents and warrants that:
 
 ---
 
-## 5. Submission and Execution
+## 5. Submission, Execution, and Registry Record
 
 To execute this Corporate CLA:
 
-1. Complete the entity information and signature block below.
-2. Attach the list of authorized GitHub usernames / email addresses (Schedule A).
-3. Send a signed PDF to **`legal@naabtech.ir`** with the subject `[Corporate CLA] <Entity Name>`.
+1. Complete the entity execution block and Schedule A below.
+2. An authorized corporate officer sends a signed PDF copy to **`cla@naabtech.ir`** (or `legal@naabtech.ir`) with the subject `[Corporate CLA] <Entity Name>`.
+3. Upon review and acceptance by NaaB Tech, the Entity and its designated contributors will be entered into the `corporate_signatories` section of [`LEGAL/cla-registry.json`](./cla-registry.json).
+4. Only contributions from GitHub handles verified in the active registry will be accepted under this Corporate Agreement. Individual CLAs cannot be used by employees contributing employer-owned code.
 
 ---
 

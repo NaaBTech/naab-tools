@@ -16,11 +16,16 @@ In accordance with **AGPLv3 Section 7(e)**, this software license expressly decl
 
 ---
 
-## 2. Scope of Protected Marks
+## 2. Scope of Protected Marks and Ownership Basis
 
-The trademarks and trade dress covered by this policy (collectively, the **"NaaB Marks"**) include, without limitation:
+The marks covered by this policy (collectively, the **"NaaB Marks"**) are common-law trademarks, commercial trade names, and brand assets established through continuous commercial use, development, and publication by **NaaB Tech**. 
 
-1. **Word Marks**:
+> [!NOTE]
+> This policy relies on established principles of unfair competition, trade name protection, and trademark law to prevent source confusion, false affiliation, and deceptive marketing. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where pending or future applications have not yet matured into registered trademarks.
+
+The protected marks include, without limitation:
+
+1. **Word Marks & Trade Names**:
    - `NaaB`
    - `NaaB Tech`
    - `NaaB Tools`
