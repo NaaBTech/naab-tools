@@ -33,9 +33,18 @@ jobs:
       - name: Run Legal & Compliance Audit
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python scripts/compliance-check.py --check-pr-base "${{ github.event.pull_request.base.sha }}"
+            FORK_FLAG=""
+            if [ "${{ github.event.pull_request.head.repo.fork }}" = "true" ]; then
+              FORK_FLAG="--is-fork"
+            fi
+            python scripts/compliance-check.py \
+              --self-test \
+              --check-pr-base "${{ github.event.pull_request.base.sha }}" \
+              --pr-author "${{ github.event.pull_request.user.login }}" \
+              --pr-association "${{ github.event.pull_request.author_association }}" \
+              $FORK_FLAG
           else
-            python scripts/compliance-check.py
+            python scripts/compliance-check.py --self-test
           fi
 
       - name: Check Contributor DCO Sign-off on Pull Requests

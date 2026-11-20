@@ -8,7 +8,13 @@
 
 ## 1. Copyright Ownership and Authorship
 
-All original source code, markup, styles, scripts, test suites, architecture, documentation, and graphical assets comprising the **NaaB Tools** repository are the intellectual property of and copyrighted by **NaaB Tech** (&copy; 2026 NaaB Tech. All rights reserved under applicable copyright conventions).
+All original source code, markup, styles, scripts, test suites, architecture, documentation, and graphical assets comprising the **NaaB Tools** repository were originally authored by founder **Mohammad Hadadpour** on behalf of **NaaB Tech** (&copy; 2026 NaaB Tech. All rights reserved under applicable copyright conventions).
+
+### 1.1 Ownership Provenance and Founder IP Legal Instrument
+Under copyright law (including the Berne Convention and statutory copyright acts), copyright initially vests in the natural person who authored the code. 
+- The fact that git commit history records author metadata under NaaB Tech is an indication of intent, but does not substitute for a formal legal instrument.
+- To legally vest corporate intellectual property ownership in NaaB Tech as an organization or corporate entity, a written **Founder Intellectual Property Assignment Agreement** or corporate employment agreement signed by Mohammad Hadadpour is required.
+- Prior to formal corporate incorporation and execution of such an instrument, Mohammad Hadadpour licenses the work through NaaB Tech and authorizes the licensing and contributor governance frameworks set forth herein.
 
 By licensing the software under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**, NaaB Tech grants the public freedom to use, study, modify, distribute, and interact with the software, subject to the conditions of the AGPLv3 and the lawful additional terms authorized under **AGPLv3 Section 7**.
 
@@ -53,7 +59,7 @@ Any attempt by a downstream redistributor to strip lawful Section 7(b)–(e) not
 
 ## 4. Standard Source Header Format
 
-All source files within the NaaB Tools repository should carry the standard SPDX header:
+Pursuant to AGPLv3 Section 7, all relevant source files within the NaaB Tools repository carry a statement of the additional terms and a notice indicating where to find them:
 
 ```javascript
 /*
@@ -63,6 +69,8 @@ All source files within the NaaB Tools repository should carry the standard SPDX
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published by
  * the Free Software Foundation, version 3 of the License.
+ *
+ * Additional terms under AGPLv3 Section 7 apply; see LEGAL/COPYRIGHT-POLICY.md
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */

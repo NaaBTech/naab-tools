@@ -6,6 +6,8 @@
  * it under the terms of the GNU Affero General Public License as published by
  * the Free Software Foundation, version 3 of the License.
  *
+ * Additional terms under AGPLv3 Section 7 apply; see LEGAL/COPYRIGHT-POLICY.md
+ *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
