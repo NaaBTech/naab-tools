@@ -1,0 +1,75 @@
+# NaaB Tech — Corporate Contributor License Agreement (CCLA)
+
+**Version**: 1.0  
+**Effective Date**: 2026-11-20  
+**Maintained by**: NaaB Tech Legal Affairs (`legal@naabtech.ir`)  
+
+---
+
+## 1. Purpose
+
+This Corporate Contributor License Agreement ("Agreement") applies when contributions to **NaaB Tools** ("the Project") are submitted by employees, contractors, or agents of an organization, corporation, university, or other legal entity ("Entity").
+
+The purpose of this Agreement is to ensure that contributions made within the scope of employment or commercial agency carry the necessary legal authorizations, patent licenses, and dual-licensing rights.
+
+---
+
+## 2. Grant of Copyright License
+
+The Entity hereby grants to **NaaB Tech** a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
+
+1. Reproduce, prepare derivative works of, publicly display, publicly perform, adapt, translate, and distribute Contributions and derivative works thereof.
+2. Sublicense these rights through multiple tiers of sublicenses.
+3. Distribute Contributions under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**, or any compatible successor license adopted by NaaB Tech.
+4. Distribute Contributions under commercial or enterprise terms as part of NaaB Tech's dual-licensing offerings.
+
+---
+
+## 3. Grant of Patent License
+
+The Entity hereby grants to **NaaB Tech** and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by the Entity that are necessarily infringed by the Contribution(s) submitted by its designated contributors.
+
+---
+
+## 4. Entity Representations and Authority
+
+The Entity represents and warrants that:
+
+1. **Corporate Authority**: The individual executing this Agreement has full corporate power, authority, and legal capacity to enter into this Agreement on behalf of the Entity.
+2. **Employment Scope**: The Entity legally owns or possesses sufficient rights in the Contributions made by its designated employees or contractors.
+3. **Designated Contributors**: Only individuals designated in Schedule A (or updated in writing to `legal@naabtech.ir`) are authorized to submit Contributions on behalf of the Entity.
+4. **Notification**: The Entity agrees to notify NaaB Tech promptly if an authorized contributor ceases employment or is no longer authorized to make Contributions.
+
+---
+
+## 5. Submission and Execution
+
+To execute this Corporate CLA:
+
+1. Complete the entity information and signature block below.
+2. Attach the list of authorized GitHub usernames / email addresses (Schedule A).
+3. Send a signed PDF to **`legal@naabtech.ir`** with the subject `[Corporate CLA] <Entity Name>`.
+
+---
+
+### Entity Execution Block
+
+**Entity Full Legal Name**: ________________________________________________  
+**Jurisdiction of Incorporation**: _________________________________________  
+**Entity Registration Number**: ____________________________________________  
+**Principal Business Address**: ____________________________________________  
+
+**Authorized Signatory Name**: _____________________________________________  
+**Title / Role**: _________________________________________________________  
+**Corporate Email**: ______________________________________________________  
+
+**Signature**: ____________________________________________________________  
+**Date**: _________________________________________________________________  
+
+---
+
+### Schedule A — Authorized Contributors
+
+| Contributor Full Name | Corporate Email Address | GitHub Username |
+| :--- | :--- | :--- |
+| Example Developer | dev@example.com | @example-dev |

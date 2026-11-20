@@ -20,6 +20,22 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 (canonical URLs, Open Graph cards, JSON-LD, sitemap).
 
 ### Added
+- Complete open-source licensing, trademark protection, and contributor governance
+  architecture under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**:
+  - Replaced legacy proprietary license with official unmodified GNU AGPLv3.0.
+  - Implemented comprehensive `LEGAL/` documentation suite:
+    - `LEGAL/TRADEMARK-POLICY.md`: Independent brand protection and fork rebranding rules.
+    - `LEGAL/COPYRIGHT-POLICY.md`: AGPLv3 Section 7 additional terms (7(b)–7(e)).
+    - `LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md`: Individual CLA with dual-licensing rights.
+    - `LEGAL/CORPORATE-CLA.md`: Corporate entity contributor agreement.
+    - `LEGAL/DUAL-LICENSING.md` & `LEGAL/COMMERCIAL-LICENSING.md`: Enterprise dual-licensing track.
+    - `LEGAL/THIRD-PARTY-NOTICES.md`: Supply chain audit declaring zero runtime dependencies.
+    - `LEGAL/ATTRIBUTION-POLICY.md`: UI and source notice preservation standards.
+    - `LEGAL/ENFORCEMENT-POLICY.md`: Community-first 30-day graceful cure commitment.
+    - `LEGAL/LICENSE-FAQ.md`: Guidance for hosting, forking, and commercial use.
+    - `LEGAL/VERSION-HISTORY.md`: Legal governance and policy revision tracking.
+  - Created root and `.github/` `CONTRIBUTING.md` guidelines with DCO commit sign-off.
+  - Deployed GitHub Actions compliance audit workflow (`.github/workflows/compliance.yml`).
 - Universal `Ctrl+Enter` / `Cmd+Enter` keyboard execution shortcut across all
   text-input tools (Encoder, Hash, AES, JWT, JSON, Regex, Diff, Codeshot,
   Google Dork) and `Enter` key trigger for parameter inputs (UUID quantity,

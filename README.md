@@ -71,10 +71,24 @@ NaaBTools/
 ├── robots.txt # Robots exclusion standard file
 ├── CNAME # Custom domain (naabtools.ir)
 ├── README.md # Repository documentation
-├── LICENSE # Proprietary license (All rights reserved)
+├── LICENSE # GNU Affero General Public License v3.0 (AGPL-3.0-only)
+├── CONTRIBUTING.md # Contribution guidelines & Contributor License Agreement (CLA)
 ├── SECURITY.md # Security reporting policy
 ├── CHANGELOG.md # Release notes (Unreleased section + dated versions)
 ├── VERSION # Released product version (semver, validated against CHANGELOG.md)
+├── LEGAL/ # Comprehensive legal, trademark & dual-licensing policy suite
+│   ├── README.md # Legal architecture overview & document map
+│   ├── TRADEMARK-POLICY.md # Brand protection & mandatory fork rebranding rules
+│   ├── COPYRIGHT-POLICY.md # AGPLv3 Section 7 additional terms & notice preservation
+│   ├── CONTRIBUTOR-LICENSE-AGREEMENT.md # Individual CLA (dual-licensing rights)
+│   ├── CORPORATE-CLA.md # Corporate entity CLA
+│   ├── DUAL-LICENSING.md # Dual-licensing model (AGPL-3.0-only OR Commercial)
+│   ├── COMMERCIAL-LICENSING.md # Enterprise permissions & proprietary SaaS exemptions
+│   ├── THIRD-PARTY-NOTICES.md # Zero-dependency audit & open standards declarations
+│   ├── ATTRIBUTION-POLICY.md # UI & source notice retention guidelines
+│   ├── ENFORCEMENT-POLICY.md # 30-day graceful cure & compliance principles
+│   ├── LICENSE-FAQ.md # Frequently asked questions (hosting, forking, SaaS)
+│   └── VERSION-HISTORY.md # Policy revision history & governance log
 ├── .nojekyll # GitHub Pages: disable Jekyll processing
 ├── .well-known/
 │ └── security.txt # Contact point for security reports (RFC 9116)
@@ -339,9 +353,27 @@ The topbar Share button shares the clean canonical page URL (no tool state or in
 
 ---
 
-## License & Attribution
+## License & Governance
 
-&copy; 2026 **NaaB Tools**. All rights reserved. See [LICENSE](./LICENSE). 
-Developed and owned by [NaaB Tech](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/naabtech)
+NaaB Tools is genuine free and open-source software, licensed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**.
+
+- **Open Source Copyleft**: You are free to run, study, fork, modify, and redistribute this software under the terms of the GNU AGPLv3. In accordance with **Section 13**, if you modify NaaB Tools and host it over a network (SaaS), you must make your modified Corresponding Source available to all network users.
+- **Trademark Protection**: The names `NaaB`, `NaaB Tech`, `NaaB Tools`, individual product names, logos, and visual assets are protected trademarks owned by NaaB Tech. Forks and derivative works must be rebranded and remove official logos as specified in our [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md).
+- **Dual-Licensing for Commercial SaaS & OEM**: Organizations wishing to embed NaaB Tools into proprietary closed-source applications or run hosted services without releasing their proprietary modifications under AGPLv3 Section 13 may obtain a [NaaB Commercial License](./LEGAL/COMMERCIAL-LICENSING.md).
+- **Contributor Governance**: All contributions are accepted under the [NaaB Contributor License Agreement (CLA)](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md). Contributors retain their copyright while granting NaaB Tech non-exclusive dual-licensing rights.
+
+For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
+- [Software License (GNU AGPLv3)](./LICENSE)
+- [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md)
+- [Copyright & Section 7 Terms](./LEGAL/COPYRIGHT-POLICY.md)
+- [Individual CLA](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md) & [Corporate CLA](./LEGAL/CORPORATE-CLA.md)
+- [Dual-Licensing Model](./LEGAL/DUAL-LICENSING.md) & [Commercial Licensing](./LEGAL/COMMERCIAL-LICENSING.md)
+- [Third-Party Notices](./LEGAL/THIRD-PARTY-NOTICES.md)
+- [Attribution Policy](./LEGAL/ATTRIBUTION-POLICY.md)
+- [Enforcement & Cure Policy](./LEGAL/ENFORCEMENT-POLICY.md)
+- [License FAQ](./LEGAL/LICENSE-FAQ.md)
+
+&copy; 2026 **NaaB Tech** <tools@naabtech.ir>. All rights reserved.  
+Official Website: [https://naabtech.ir](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/naabtech)
 
 Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).

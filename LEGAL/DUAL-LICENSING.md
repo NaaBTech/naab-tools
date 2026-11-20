@@ -1,0 +1,65 @@
+# NaaB Tech — Dual-Licensing Architecture
+
+**Version**: 1.0  
+**Effective Date**: 2026-11-20  
+**Licensing Framework**: `AGPL-3.0-only OR NaaB Commercial License`  
+
+---
+
+## 1. Overview and Rationale
+
+**NaaB Tech** operates a dual-licensing business and distribution model for the **NaaB Tools** ecosystem.
+
+The dual-licensing framework balances two core values:
+1. **Uncompromising Commitment to Open Source**: The software is fully available under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**, ensuring that the global community, students, researchers, security professionals, and independent developers have complete freedom to inspect, run, modify, fork, and self-host the software without cost.
+2. **Sustainable Enterprise Model**: Organizations that wish to integrate NaaB Tools into proprietary products, operate closed-source commercial cloud services without open-sourcing their modifications, or obtain commercial warranties and support can purchase a **NaaB Commercial License**.
+
+```
+                           +--------------------------------------+
+                           |             NaaB Tools               |
+                           |       (NaaB Tech IP & Engine)        |
+                           +--------------------------------------+
+                                             |
+                  +--------------------------+--------------------------+
+                  |                                                     |
+                  v                                                     v
+      +------------------------+                           +------------------------+
+      |      Open Source       |                           |       Commercial       |
+      |     GNU AGPLv3.0       |                           |       Enterprise       |
+      +------------------------+                           +------------------------+
+      | * 100% Free of charge  |                           | * Paid subscription/fee|
+      | * Full source access   |                           | * Proprietary exemption|
+      | * Copyleft required    |                           | * No source disclosure |
+      | * Section 13 applies   |                           | * Enterprise SLA       |
+      |   (network disclosure) |                           | * Indemnification      |
+      | * Rebrand forks        |                           | * Commercial warranty  |
+      +------------------------+                           +------------------------+
+```
+
+---
+
+## 2. Comparing the Two Licensing Tracks
+
+| Consideration | GNU AGPLv3 Track | NaaB Commercial License Track |
+| :--- | :--- | :--- |
+| **Cost** | Free ($0 USD) | Annual subscription or perpetual fee |
+| **Source Code Access** | Full public access | Full source access |
+| **Internal Enterprise Use** | Permitted without source release | Permitted |
+| **Public Network Deployment (SaaS)** | **Requires** public disclosure of all modified Corresponding Source (AGPLv3 §13) | **Exempt** from source disclosure; keep proprietary customizations private |
+| **Embedding into Closed Software** | **Prohibited** by AGPLv3 copyleft | **Permitted** under commercial grant |
+| **Fork Rebranding** | Mandatory ([Trademark Policy](./TRADEMARK-POLICY.md)) | Tailored co-branding or white-label options |
+| **Warranty & Indemnification** | None ("AS IS", AGPLv3 §15–16) | Commercial warranties and IP indemnification |
+| **Technical Support** | Community GitHub Issues | Guaranteed Enterprise SLA |
+
+---
+
+## 3. Legal Foundations of Dual Licensing
+
+### 3.1 Copyright Ownership and Authority
+Dual licensing is legally feasible because **NaaB Tech** holds the original copyright in the NaaB Tools codebase and receives contributor grants via the [Contributor License Agreement](./CONTRIBUTOR-LICENSE-AGREEMENT.md). As the licensor, NaaB Tech is entitled under intellectual property law to offer alternative licenses to different licensees.
+
+### 3.2 Permanent Open-Source Guarantee
+The open-source release of NaaB Tools under AGPLv3 is **permanent and irrevocable** for each published version. NaaB Tech cannot retroactively revoke the AGPLv3 rights granted to existing releases.
+
+### 3.3 No Coercion or Forced Conversion
+No community user or developer using NaaB Tools under AGPLv3 is ever compelled to buy a commercial license. As long as users respect the reciprocal terms of the AGPLv3 (including Section 13 network interaction source disclosure and Section 7 notice retention), their use of NaaB Tools is entirely free of charge.
