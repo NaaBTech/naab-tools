@@ -41,11 +41,12 @@ Signed-off-by: Your Full Name <you@example.com>"
 #### How to Record CLA Acceptance
 1. **Individual Contributors**:
    - Read the [Individual Contributor License Agreement](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md).
-   - In your pull request, add your signatory entry to `individual_signatories` in [`LEGAL/cla-registry.json`](./LEGAL/cla-registry.json) with your name, GitHub handle, email, and timestamp.
-   - Once merged, your CLA acceptance is recorded permanently for all future contributions.
+   - Submit your electronic acceptance to **`cla@naabtech.ir`** with your full name, GitHub username, and verified email.
+   - To protect contributor privacy, your personal contact information is archived securely and never exposed in public git logs. Maintainers record your GitHub username in [`LEGAL/cla-registry.json`](./LEGAL/cla-registry.json).
+   - *Security Note*: Pull requests cannot self-register by modifying the registry in their own branch; additions must be verified and merged by maintainers.
 2. **Corporate Contributors**:
-   - If you are contributing code owned by your employer or developed within the scope of your employment, your organization must execute the [Corporate CLA](./LEGAL/CORPORATE-CLA.md).
-   - An authorized officer submits the signed Corporate CLA to `cla@naabtech.ir`. Once approved, your GitHub handle will be added to `corporate_signatories` in `LEGAL/cla-registry.json`.
+   - If you are contributing code owned by your employer, your organization must execute the [Corporate CLA](./LEGAL/CORPORATE-CLA.md).
+   - An authorized corporate officer submits the executed agreement to `cla@naabtech.ir`. Once approved, designated employee GitHub usernames are added to the registry.
 
 ---
 

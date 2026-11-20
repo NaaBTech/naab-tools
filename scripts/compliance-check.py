@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """NaaB Tools — Comprehensive Legal and Open-Source Compliance Validator.
 
-Performs substantive, structural, and cryptographic checks across:
+Performs substantive, structural, cryptographic, and governance checks across:
 1. Official GNU AGPL-3.0-only license text integrity and structural completeness.
 2. Source code SPDX and Copyright notice presence across all runtime modules.
-3. CLA Registry (cla-registry.json) schema and signatory validity.
-4. Statutory AGPLv3 Section 7(b)-(e) terms in COPYRIGHT-POLICY.md.
-5. Accurate Section 13 Corresponding Source terminology.
-6. Substantive Trademark, Attribution, and Enforcement policy checks.
-7. Third-party zero-dependency declarations and provenance audits.
+3. Privacy-preserving CLA Registry (cla-registry.json) schema and signatory validity.
+4. Comprehensive multi-author & co-author pull request verification against trusted base.
+5. Anti-tampering protection (untrusted PRs cannot self-register by modifying the registry).
+6. Statutory AGPLv3 Section 7(b)-(e) terms in COPYRIGHT-POLICY.md (grounded in copyright authority).
+7. Accurate Section 13 Corresponding Source terminology (excluding independent external backends).
+8. Substantive Trademark, Attribution, and Enforcement policy checks.
+9. Third-party zero-dependency declarations and provenance audits.
 
 Usage:
   python scripts/compliance-check.py
-  python scripts/compliance-check.py --check-pr-user <github_username>
+  python scripts/compliance-check.py --check-pr-base origin/main
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,7 +84,6 @@ def check_license_integrity() -> None:
         if sec not in text:
             fail(f"LICENSE missing official FSF structural section: '{sec}'")
 
-    # Ensure no unauthorized non-free riders or incompatible amendments were injected
     forbidden_terms = [
         "Commons Clause",
         "Non-Commercial",
@@ -124,55 +126,202 @@ def check_source_headers() -> None:
         ok(f"SPDX headers & Copyright notices present in all {len(js_files)} runtime JavaScript modules")
 
 # ---------------------------------------------------------------------------
-# 3. CLA Registry Verification
+# 3. Privacy-Preserving CLA Registry Verification & Anti-Tampering PR Enforcement
 # ---------------------------------------------------------------------------
-def check_cla_registry(pr_user: str | None = None) -> None:
-    registry_path = ROOT / "LEGAL" / "cla-registry.json"
-    if not registry_path.exists():
-        fail("LEGAL/cla-registry.json is missing.")
-        return
+def load_cla_registry(trusted_base: str | None = None) -> tuple[dict, bool]:
+    """Loads the CLA registry, prioritizing the trusted base branch if specified."""
+    rel_path = "LEGAL/cla-registry.json"
+    local_file = ROOT / rel_path
+
+    if trusted_base:
+        try:
+            cmd = ["git", "show", f"{trusted_base}:{rel_path}"]
+            res = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
+            return json.loads(res.stdout), True
+        except Exception:
+            warn(f"Could not load {rel_path} from trusted base '{trusted_base}'; falling back to local file.")
+
+    if not local_file.exists():
+        fail(f"{rel_path} is missing.")
+        return {}, False
 
     try:
-        data = json.loads(registry_path.read_text(encoding="utf-8"))
+        return json.loads(local_file.read_text(encoding="utf-8")), False
     except Exception as e:
-        fail(f"Failed to parse LEGAL/cla-registry.json: {e}")
+        fail(f"Failed to parse {rel_path}: {e}")
+        return {}, False
+
+def check_cla_registry(pr_base: str | None = None) -> None:
+    data, from_base = load_cla_registry(pr_base)
+    if not data:
         return
 
     ind_sigs = data.get("individual_signatories", [])
     corp_sigs = data.get("corporate_signatories", [])
+    maintainers = data.get("project_maintainers", [])
 
-    if not isinstance(ind_sigs, list) or not isinstance(corp_sigs, list):
-        fail("LEGAL/cla-registry.json missing individual_signatories or corporate_signatories arrays.")
+    if not isinstance(ind_sigs, list) or not isinstance(corp_sigs, list) or not isinstance(maintainers, list):
+        fail("LEGAL/cla-registry.json schema invalid: missing signatories or maintainers arrays.")
         return
 
-    all_approved_users: set[str] = set()
+    # Check for PII exposure in the public registry (emails, phone numbers, home addresses)
+    # Only approved maintainer emails are permitted in the registry; contributor personal emails are forbidden
+    maintainer_emails: set[str] = set()
+    for m in maintainers:
+        for em in m.get("commit_emails", []):
+            maintainer_emails.add(em.lower())
 
-    for ind in ind_sigs:
-        gh = ind.get("github")
+    raw_text = json.dumps(data)
+    unapproved_emails = [
+        email for email in re.findall(r'[\w\.-]+@[\w\.-]+\.\w+', raw_text)
+        if email.lower() not in maintainer_emails and not email.endswith("@naabtech.ir")
+    ]
+    if unapproved_emails:
+        fail(f"PII Privacy Violation: Unapproved contributor personal emails found in public cla-registry.json: {unapproved_emails}")
+    else:
+        ok("Privacy check passed: No contributor personal contact details exposed in public registry")
+
+    approved_handles: set[str] = set()
+    approved_emails: set[str] = set(maintainer_emails)
+
+    # Seed maintainers (first-party authors)
+    maintainer_handles: set[str] = set()
+    for m in maintainers:
+        gh = m.get("github_organization")
         if gh:
-            all_approved_users.add(gh.lower())
-        if not ind.get("name") or not ind.get("email") or not ind.get("signed_at"):
-            fail(f"Incomplete individual CLA entry in registry: {ind}")
+            maintainer_handles.add(gh.lower())
+            approved_handles.add(gh.lower())
+        approved_emails.add("tools@naabtech.ir")
+        approved_emails.add("legal@naabtech.ir")
 
+    # Seed external individual signatories
+    for ind in ind_sigs:
+        gh = ind.get("github_username")
+        if gh:
+            approved_handles.add(gh.lower())
+        if ind.get("status") != "active":
+            warn(f"Signatory {gh} is not marked active.")
+
+    # Seed corporate signatories
     for corp in corp_sigs:
-        if not corp.get("entity_name") or not corp.get("authorized_signatory"):
-            fail(f"Incomplete corporate CLA entry in registry: {corp}")
-        for contrib in corp.get("authorized_contributors", []):
-            gh = contrib.get("github")
-            if gh:
-                all_approved_users.add(gh.lower())
+        for contrib in corp.get("authorized_github_usernames", []):
+            if contrib:
+                approved_handles.add(contrib.lower())
 
-    ok(f"CLA Registry schema valid ({len(ind_sigs)} individual, {len(corp_sigs)} corporate signatories registered)")
+    ok(f"CLA Registry schema valid ({len(ind_sigs)} external individuals, {len(corp_sigs)} corporate signatories, maintainers authorized)")
 
-    if pr_user:
-        cleaned_user = pr_user.strip().lower().lstrip("@")
-        if cleaned_user in all_approved_users:
-            ok(f"PR Author '@{pr_user}' has verified, active CLA on record in LEGAL/cla-registry.json")
-        else:
+    # If PR base is provided, perform deep multi-author and co-author verification
+    if pr_base:
+        verify_pr_commit_authors(pr_base, approved_handles, approved_emails, maintainer_emails)
+
+def verify_pr_commit_authors(pr_base: str, approved_handles: set[str], approved_emails: set[str], maintainer_emails: set[str]) -> None:
+    """Verifies every commit author and co-author in pr_base..HEAD against approved CLA records."""
+    try:
+        # Check if cla-registry.json was modified in this PR
+        diff_cmd = ["git", "diff", "--name-only", f"{pr_base}..HEAD"]
+        diff_res = subprocess.run(diff_cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
+        changed_files = [line.strip() for line in diff_res.stdout.splitlines() if line.strip()]
+
+        # Extract all commits in pr_base..HEAD with author name, author email, and body
+        log_cmd = ["git", "log", f"{pr_base}..HEAD", "--format=%an|%ae|%B---COMMIT-DELIM---"]
+        log_res = subprocess.run(log_cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
+        raw_log = log_res.stdout
+
+        if not raw_log.strip():
+            ok(f"No commits found between {pr_base} and HEAD.")
+            return
+
+        commits = raw_log.split("---COMMIT-DELIM---")
+        authors_to_check: set[str] = set()
+
+        for c in commits:
+            c = c.strip()
+            if not c:
+                continue
+            lines = c.splitlines()
+            if not lines:
+                continue
+            header = lines[0]
+            parts = header.split("|")
+            if len(parts) >= 2:
+                aname = parts[0].strip()
+                aemail = parts[1].strip().lower()
+                authors_to_check.add(aemail)
+
+            # Check co-authors in commit body
+            for line in lines[1:]:
+                m = re.search(r'co-authored-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE)
+                if m:
+                    co_email = m.group(2).strip().lower()
+                    authors_to_check.add(co_email)
+
+        # Anti-tampering check: only maintainers can modify cla-registry.json
+        if "LEGAL/cla-registry.json" in changed_files:
+            non_maintainer_authors = [a for a in authors_to_check if a not in maintainer_emails]
+            if non_maintainer_authors:
+                fail(
+                    f"Security Anti-Tampering Violation: Non-maintainer PR authors {non_maintainer_authors} modified 'LEGAL/cla-registry.json'. "
+                    "Contributors cannot self-register in the same PR that submits code. "
+                    "CLA acceptance must be verified and merged into main by maintainers prior to code submission."
+                )
+
+        unauthorized: list[str] = []
+        for author in authors_to_check:
+            is_maintainer = author in maintainer_emails or any(author.endswith(domain) for domain in ["@naabtech.ir"])
+            is_approved = author in approved_emails or any(handle in author for handle in approved_handles)
+
+            if not is_maintainer and not is_approved:
+                unauthorized.append(author)
+
+        if unauthorized:
             fail(
-                f"PR Author '@{pr_user}' does NOT have a signed CLA on record in LEGAL/cla-registry.json. "
-                "Pull request cannot be merged until contributor registers CLA acceptance."
+                f"PR contains commits or co-authored contributions from unauthorized authors without a signed CLA on record: {unauthorized}. "
+                "All commit authors and co-authors must be recorded in LEGAL/cla-registry.json on the base branch."
             )
+        else:
+            ok(f"All {len(authors_to_check)} PR commit authors/co-authors have verified CLA coverage on the base branch")
+        authors_to_check: set[str] = set()
+
+        for c in commits:
+            c = c.strip()
+            if not c:
+                continue
+            lines = c.splitlines()
+            if not lines:
+                continue
+            header = lines[0]
+            parts = header.split("|")
+            if len(parts) >= 2:
+                aname = parts[0].strip()
+                aemail = parts[1].strip().lower()
+                authors_to_check.add(aemail)
+
+            # Check co-authors in commit body
+            for line in lines[1:]:
+                m = re.search(r'co-authored-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE)
+                if m:
+                    co_email = m.group(2).strip().lower()
+                    authors_to_check.add(co_email)
+
+        unauthorized: list[str] = []
+        for author in authors_to_check:
+            # Check if recognized first-party or matching handle/email
+            is_maintainer = any(author.endswith(domain) for domain in ["@naabtech.ir"])
+            is_approved = author in approved_emails or any(handle in author for handle in approved_handles)
+
+            if not is_maintainer and not is_approved:
+                unauthorized.append(author)
+
+        if unauthorized:
+            fail(
+                f"PR contains commits or co-authored contributions from unauthorized authors without a signed CLA on record: {unauthorized}. "
+                "All commit authors and co-authors must be recorded in LEGAL/cla-registry.json on the base branch."
+            )
+        else:
+            ok(f"All {len(authors_to_check)} PR commit authors/co-authors have verified CLA coverage on the base branch")
+
+    except Exception as e:
+        fail(f"Failed to verify PR commit authors: {e}")
 
 # ---------------------------------------------------------------------------
 # 4. Legal Policies Substantive Verification
@@ -181,11 +330,11 @@ def check_legal_policies() -> None:
     legal_dir = ROOT / "LEGAL"
     required_policies = {
         "README.md": ["GNU Affero General Public License", "SPDX-License-Identifier: AGPL-3.0-only"],
-        "TRADEMARK-POLICY.md": ["Scope of Protected Marks", "Permitted Uses", "Mandatory Fork Rebranding Requirements", "disclaimer"],
+        "TRADEMARK-POLICY.md": ["Scope of Protected Marks", "Jurisdictional Scope", "Permitted Uses", "Mandatory Fork Rebranding Requirements", "disclaimer"],
         "COPYRIGHT-POLICY.md": ["Section 7(b)", "Section 7(c)", "Section 7(d)", "Section 7(e)", "Corresponding Source"],
         "CONTRIBUTOR-LICENSE-AGREEMENT.md": ["retain full copyright ownership", "perpetual, worldwide, non-exclusive", "commercial or enterprise licenses", "cla-registry.json"],
         "CORPORATE-CLA.md": ["Corporate Contributor License Agreement", "Schedule A", "cla-registry.json"],
-        "DUAL-LICENSING.md": ["AGPL-3.0-only OR NaaB Commercial License", "Corresponding Source", "permanent and irrevocable"],
+        "DUAL-LICENSING.md": ["AGPL-3.0-only OR NaaB Commercial License", "Corresponding Source", "permanent and irrevocable", "Third-Party Exclusions"],
         "COMMERCIAL-LICENSING.md": ["NaaB Commercial License", "Corresponding Source", "licensing@naabtech.ir"],
         "THIRD-PARTY-NOTICES.md": ["Zero Runtime Dependencies Declaration", "axe-core", "Intellectual Property Provenance Audit"],
         "ATTRIBUTION-POLICY.md": ["Appropriate Legal Notices", "Section 7(b)", "Trademark Rebranding"],
@@ -230,13 +379,13 @@ def check_repo_documentation() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="NaaB Tools Legal & Open-Source Compliance Validator")
-    parser.add_argument("--check-pr-user", type=str, default=None, help="GitHub username to verify against CLA registry")
+    parser.add_argument("--check-pr-base", type=str, default=None, help="Base git ref to verify PR commits against (e.g. origin/main)")
     args = parser.parse_args()
 
     print("=== Running NaaB Tools Legal Compliance Audit ===")
     check_license_integrity()
     check_source_headers()
-    check_cla_registry(args.check_pr_user)
+    check_cla_registry(args.check_pr_base)
     check_legal_policies()
     check_repo_documentation()
 

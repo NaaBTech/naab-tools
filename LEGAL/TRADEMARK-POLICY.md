@@ -23,6 +23,10 @@ The marks covered by this policy (collectively, the **"NaaB Marks"**) are common
 > [!NOTE]
 > This policy relies on established principles of unfair competition, trade name protection, and trademark law to prevent source confusion, false affiliation, and deceptive marketing. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where pending or future applications have not yet matured into registered trademarks.
 
+### 2.1 Jurisdictional Scope
+Trademark rights are inherently territorial. Rights in the NaaB Marks are asserted based on continuous commercial use, development, and distribution in primary jurisdictions where NaaB Tech operates. NaaB Tech does not claim worldwide statutory trademark registration. Protection in any specific jurisdiction is determined by applicable national and local laws governing trademarks, trade names, and unfair competition.
+
+### 2.2 Enumeration of Protected Marks
 The protected marks include, without limitation:
 
 1. **Word Marks & Trade Names**:

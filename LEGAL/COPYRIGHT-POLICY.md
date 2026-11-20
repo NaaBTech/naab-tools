@@ -16,10 +16,10 @@ By licensing the software under the **GNU Affero General Public License v3.0 (`A
 
 ## 2. Additional Terms Under AGPLv3 Section 7
 
-Section 7 of the GNU AGPLv3 explicitly permits a copyright holder to supplement the standard license terms with specific categories of additional requirements. Pursuant to AGPLv3 Section 7, the code of NaaB Tools is subject to the following non-permissive additional terms:
+Pursuant to AGPLv3 Section 7 (which authorizes copyright holders to supplement license terms for material they add to a covered work), the original material authored by NaaB Tech (and material for which NaaB Tech holds explicit copyright holder authorization) is subject to the following non-permissive additional terms:
 
 ### 2.1 Preservation of Legal Notices and Author Attributions (Section 7(b))
-- Any copy, modified version, or derivative work containing material from NaaB Tools must preserve all existing copyright notices, license notices, and author attributions present in that material.
+- Any copy, modified version, or derivative work containing material authored by NaaB Tech must preserve all existing copyright notices, license notices, and author attributions present in that material.
 - Where NaaB Tools displays Appropriate Legal Notices (as defined in AGPLv3 Section 0) in its interactive user interface, downstream works containing this material must preserve these Appropriate Legal Notices (or equivalent prominent legal notices) informing users of the copyright, license, lack of warranty, and access to Corresponding Source:  
   `Contains material from NaaB Tools (c) 2026 NaaB Tech — AGPL-3.0-only`.
 

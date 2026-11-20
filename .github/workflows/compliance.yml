@@ -33,7 +33,7 @@ jobs:
       - name: Run Legal & Compliance Audit
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python scripts/compliance-check.py --check-pr-user "${{ github.event.pull_request.user.login }}"
+            python scripts/compliance-check.py --check-pr-base "${{ github.event.pull_request.base.sha }}"
           else
             python scripts/compliance-check.py
           fi

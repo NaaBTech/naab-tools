@@ -1,39 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "version": "1.0",
-  "description": "Official registry of verified NaaB Contributor License Agreement (CLA) signatories.",
-  "individual_signatories": [
+  "description": "Public verification registry of approved NaaB Contributor License Agreement (CLA) signatories.",
+  "privacy_notice": "To protect contributor privacy, personal email addresses, physical addresses, and full legal agreements are maintained privately and securely by NaaB Tech Legal Affairs (cla-records@naabtech.ir). This public registry contains only minimal verification identifiers necessary for Continuous Integration and compliance audits.",
+  "project_maintainers": [
     {
-      "id": "naabtech-core",
-      "name": "NaaB Tech Core Maintainers",
-      "github": "NaaBTech",
-      "email": "tools@naabtech.ir",
-      "agreement_type": "individual",
-      "agreement_version": "1.0",
-      "signed_at": "2026-11-20T00:00:00Z",
-      "verification_method": "founder-core-maintainer",
-      "status": "active"
+      "name": "Mohammad Hadadpour",
+      "entity": "NaaB Tech",
+      "role": "Founder & Lead Developer",
+      "github_organization": "NaaBTech",
+      "commit_emails": [
+        "mamad.mh11@gmail.com",
+        "tools@naabtech.ir",
+        "legal@naabtech.ir"
+      ],
+      "cla_exempt": true,
+      "notes": "Original project founder and author; copyright holder. Exempt from third-party CLA requirement as original licensor."
     }
   ],
-  "corporate_signatories": [
-    {
-      "id": "naabtech-org",
-      "entity_name": "NaaB Tech",
-      "entity_jurisdiction": "IR",
-      "authorized_signatory": "NaaB Tech Directorate",
-      "corporate_email": "legal@naabtech.ir",
-      "agreement_type": "corporate",
-      "agreement_version": "1.0",
-      "signed_at": "2026-11-20T00:00:00Z",
-      "verification_method": "entity-founder",
-      "status": "active",
-      "authorized_contributors": [
-        {
-          "name": "NaaB Tech Maintainer",
-          "github": "NaaBTech",
-          "email": "tools@naabtech.ir"
-        }
-      ]
-    }
-  ]
+  "individual_signatories": [],
+  "corporate_signatories": []
 }
