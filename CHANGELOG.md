@@ -20,6 +20,13 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 (canonical URLs, Open Graph cards, JSON-LD, sitemap).
 
 ### Added
+- Universal `Ctrl+Enter` / `Cmd+Enter` keyboard execution shortcut across all
+  text-input tools (Encoder, Hash, AES, JWT, JSON, Regex, Diff, Codeshot,
+  Google Dork) and `Enter` key trigger for parameter inputs (UUID quantity,
+  Reverse Shell target/port).
+- Enriched `Ctrl+K` quick search keywords in `toolMeta` for direct keyword
+  discoverability (batch, aspect ratio, checksum, rfc1918, cgnat, osint, hs256,
+  doh, redos, etc.).
 - Drag-and-drop file loading (`attachFileDrop`) across text inputs in Encoder,
   Hash, AES, JWT, JSON, Regex, Text Diff (both A and B inputs) and Code Screenshot
   (with automatic filename populating the snippet title), featuring client-side

@@ -137,6 +137,18 @@ export function initRevshellTool() {
     });
   }
 
+  ['rsIp', 'rsPort'].forEach((id) => {
+    const el = $(id);
+    if (el) {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          rsGenBtn.click();
+        }
+      });
+    }
+  });
+
   // NOTE: intentionally no auto-generate on load — output appears only
   // after the user picks a language/target and clicks Generate.
   syncRsCopy();

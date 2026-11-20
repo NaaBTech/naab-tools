@@ -7,7 +7,7 @@
  * DOM wiring stays inside init.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, attachFileDrop } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 export const SHOT_MAX_CHARS = 20000;
 export const SHOT_MAX_LINES = 200;
@@ -759,6 +759,8 @@ export function initCodeshotTool() {
     el.addEventListener('change', rerender);
   }
   syncShotActions();
+
+  if (shotCode) onCtrlEnter(shotCode, () => render());
 
   attachFileDrop(shotCode, (text, file) => {
     shotCode.value = text;

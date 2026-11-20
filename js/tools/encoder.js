@@ -3,7 +3,7 @@
  * Pure codecs live at module scope (exported for reuse); DOM wiring stays inside init.
  */
 
-import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom, attachFileDrop } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 // HTML entity decode (internal codec; not imported anywhere else)
 function encHtmlUnescape(s) {
@@ -405,5 +405,6 @@ export function initEncoderTool() {
     });
   }
 
+  onCtrlEnter(encInput, () => runExplicit(encLastDir || 'enc'));
   attachFileDrop(encInput);
 }

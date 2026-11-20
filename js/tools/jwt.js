@@ -517,6 +517,7 @@ export function initJwtTool() {
     });
   }
   onCtrlEnter($('jwtInput'), () => jwtDecodeBtn.click());
+  if (jwtSecretKey && jwtVerifyBtn) onCtrlEnter(jwtSecretKey, () => { if (!jwtVerifyBtn.disabled) jwtVerifyBtn.click(); });
   if (jwtVerifyCancelBtn) {
     jwtVerifyCancelBtn.addEventListener('click', () => {
       jwtVerifySeq++;

@@ -636,7 +636,7 @@ export function initJsonTool() {
     if (!raw.trim()) {
       jsonLastSnapshot = null;
       setJsonStale(false);
-      jsonFormatted.innerHTML = '';
+      clearChildren(jsonFormatted);
       {
         const hint = document.createElement('div');
         hint.className = 'field-hint padded-hint';
@@ -925,7 +925,7 @@ export function initJsonTool() {
       jsonFileReadSeq++;
       jsonInput.value = '';
       jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
-      jsonFormatted.innerHTML = '';
+      clearChildren(jsonFormatted);
       jsonFormatted.style.whiteSpace = '';
       clearChildren(jsonTree);
       clearChildren(jsonStatus);

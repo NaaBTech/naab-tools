@@ -6,21 +6,21 @@
 import { $, escapeHtml, getRootPath, storageGet, storageSet } from './utils.js';
 
 export const toolMeta = [
-  { tab: 'encoder', name: 'Encoder / Decoder', cat: 'Crypto & Encoding', keywords: 'base64 url hex html rot13 binary octal decimal encode decode' },
-  { tab: 'hash', name: 'Hash Generator', cat: 'Crypto & Encoding', keywords: 'md5 sha1 sha256 sha512 sha3 hmac hash digest' },
-  { tab: 'aes', name: 'AES Encrypt / Decrypt', cat: 'Crypto & Encoding', keywords: 'aes encrypt decrypt symmetric passphrase gcm' },
-  { tab: 'revshell', name: 'Reverse Shell', cat: 'Security & Pentest', keywords: 'reverse shell bash python php powershell netcat ruby perl' },
-  { tab: 'dork', name: 'Google Dork Builder', cat: 'Security & Pentest', keywords: 'google dork search recon intitle inurl filetype' },
-  { tab: 'jwt', name: 'JWT Debugger', cat: 'Security & Pentest', keywords: 'jwt json web token decode debug signature' },
-  { tab: 'ipdns', name: 'IP / DNS Lookup', cat: 'Network', keywords: 'ip dns lookup geolocation resolve whois' },
-  { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard' },
-  { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree' },
-  { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert' },
-  { tab: 'regex', name: 'Regex Tester', cat: 'Code & Data', keywords: 'regex regexp pattern match groups test highlight unicode flags' },
-  { tab: 'diff', name: 'Text Diff Checker', cat: 'Code & Data', keywords: 'diff compare text lines side contrast delta' },
-  { tab: 'codeshot', name: 'Code Screenshot', cat: 'Code & Data', keywords: 'code screenshot snippet image png share highlight theme' },
-  { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong' },
-  { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier' },
+  { tab: 'encoder', name: 'Encoder / Decoder', cat: 'Crypto & Encoding', keywords: 'base64 url hex html rot13 binary octal decimal encode decode batch' },
+  { tab: 'hash', name: 'Hash Generator', cat: 'Crypto & Encoding', keywords: 'md5 sha1 sha256 sha512 sha3 hmac hash digest checksum' },
+  { tab: 'aes', name: 'AES Encrypt / Decrypt', cat: 'Crypto & Encoding', keywords: 'aes encrypt decrypt symmetric passphrase gcm cipher' },
+  { tab: 'revshell', name: 'Reverse Shell', cat: 'Security & Pentest', keywords: 'reverse shell bash python php powershell netcat ruby perl socat payload' },
+  { tab: 'dork', name: 'Google Dork Builder', cat: 'Security & Pentest', keywords: 'google dork search recon intitle inurl filetype osint' },
+  { tab: 'jwt', name: 'JWT Debugger', cat: 'Security & Pentest', keywords: 'jwt json web token decode debug signature verify hs256' },
+  { tab: 'ipdns', name: 'IP / DNS Lookup', cat: 'Network', keywords: 'ip dns lookup geolocation resolve whois records doh ports' },
+  { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard rfc1918 cgnat ipv4 ipv6' },
+  { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree format syntax lint' },
+  { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert calendar' },
+  { tab: 'regex', name: 'Regex Tester', cat: 'Code & Data', keywords: 'regex regexp pattern match groups test highlight unicode flags redos' },
+  { tab: 'diff', name: 'Text Diff Checker', cat: 'Code & Data', keywords: 'diff compare text lines side contrast delta unified split' },
+  { tab: 'codeshot', name: 'Code Screenshot', cat: 'Code & Data', keywords: 'code screenshot snippet image png share highlight theme aspect ratio' },
+  { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong passphrase' },
+  { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier hyphens uppercase' },
 ];
 
 export function initSearch() {

@@ -2,7 +2,7 @@
  * NaaB Tools — Google Dork Builder Tool Module
  */
 
-import { $, escapeHtml, toast, copyText } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, clearChildren, onCtrlEnter } from '../core/utils.js';
 
 export const DORK_OPS = ['site', 'intitle', 'inurl', 'intext', 'filetype'];
 
@@ -354,7 +354,7 @@ export function initDorkTool() {
     filtered.forEach(i => { (grouped[i.category] = grouped[i.category] || []).push(i); });
     const c = $('dorkLibrary');
     if (!c) return;
-    c.innerHTML = '';
+    clearChildren(c);
     Object.keys(grouped).forEach(cat => {
       const h = document.createElement('div');
       h.className = 'dork-cat';
@@ -400,4 +400,12 @@ export function initDorkTool() {
     $('dorkSearch').addEventListener('input', (e) => renderDorkLibrary(e.target.value));
   }
   renderDorkLibrary();
+
+  const dorkCopy = $('dorkCopyBtn');
+  if (dorkCopy) {
+    onCtrlEnter($('dorkFreeform'), () => { if (!dorkCopy.disabled) dorkCopy.click(); });
+    dorkFields.forEach((id) => {
+      onCtrlEnter($(id), () => { if (!dorkCopy.disabled) dorkCopy.click(); });
+    });
+  }
 }

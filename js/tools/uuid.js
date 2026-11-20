@@ -168,6 +168,14 @@ export function initUuidTool() {
   uuidGenBtn.addEventListener('click', () => generateUUIDs());
   if ($('uuidHyphens')) $('uuidHyphens').addEventListener('change', reformatCurrentOutput);
   if ($('uuidUpper')) $('uuidUpper').addEventListener('change', reformatCurrentOutput);
+  if ($('uuidCount')) {
+    $('uuidCount').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        generateUUIDs();
+      }
+    });
+  }
 
   // NOTE: intentionally no change-listener on version/count and no initial
   // generateUUIDs() call — output appears only after clicking Generate.
