@@ -63,7 +63,7 @@ Pursuant to AGPLv3 Section 7, all relevant source files within the NaaB Tools re
 
 ```javascript
 /*
- * NaaB Tools — Modern Offline-First Web Tools Suite
+ * NaaB Tools — Modern Privacy-First Web Tools Suite
  * Copyright (c) 2026 NaaB Tech <tools@naabtech.ir>
  *
  * This program is free software: you can redistribute it and/or modify

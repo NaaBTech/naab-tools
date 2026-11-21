@@ -59,6 +59,11 @@ You may use the word marks "NaaB" or "NaaB Tools" without prior written permissi
 ### 3.3 Unmodified Distribution
 - If you redistribute **verbatim, bit-for-bit identical copies** of the official NaaB Tools repository or package without modifying any code, functionality, or presentation, you may retain the original copyright notices and existing brand references, provided you do not suggest NaaB Tech endorses your hosting platform or redistribution channel.
 
+### 3.4 Development Forks for Upstream Contribution (Pull Requests)
+- If you create a personal fork of the NaaB Tools repository on GitHub (or another code-hosting platform) for the purpose of developing, testing, and submitting contributions or Pull Requests back to the upstream NaaB Tools project, **you are EXEMPT from rebranding requirements**.
+- You are actively encouraged to keep all original names, logos, assets, and branding intact within your development fork while preparing contributions for upstream submission.
+- Rebranding is **only** required when you distribute an independent, competing, or altered downstream product, or deploy a modified public network service (SaaS) outside the upstream contribution workflow.
+
 ---
 
 ## 4. Prohibited Uses (Written Authorization Strictly Required)
@@ -80,9 +85,12 @@ Unless you have obtained prior written authorization signed by an authorized rep
 
 ---
 
-## 5. Mandatory Fork Rebranding Requirements
+## 5. Mandatory Fork Rebranding Requirements (Independent Downstream Forks)
 
-If you fork, modify, or create a derivative work of NaaB Tools, you **MUST** complete the following rebranding steps before distributing your work or offering it as a public network service:
+If you fork, modify, or create an **independent downstream derivative work, distribution, or public network service (SaaS)** that is not intended for upstream merging into NaaB Tools, you **MUST** complete the following rebranding steps before distributing your work or offering it as a public network service:
+
+> [!NOTE]
+> As established in Section 3.4, this requirement does **NOT** apply to personal development forks created for submitting pull requests back to the official NaaB Tools repository.
 
 1. **Replace Names and Titles**:
    - Remove "NaaB Tools" and "NaaB Tech" from the page `<title>` elements, top header navigation bar, footer, and web application manifest (`manifest.webmanifest`).

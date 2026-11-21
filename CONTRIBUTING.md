@@ -1,8 +1,10 @@
 # Contributing to NaaB Tools
 
-Thank you for your interest in contributing to **NaaB Tools**! We welcome contributions from the developer, security, and open-source communities.
+Thank you for your interest in contributing to **NaaB Tools**! We warmly welcome contributions from developers, security researchers, designers, and open-source enthusiasts of all skill levels.
 
-Please take a moment to review this document before submitting contributions.
+> [!TIP]
+> **Contributing via a GitHub Fork? No Rebranding Needed!**  
+> If you fork NaaB Tools on GitHub to work on a bugfix, improvement, or new feature to submit back upstream via a Pull Request, you do **NOT** need to rebrand or remove any logos. You are actively encouraged to keep all original NaaB branding intact in your development fork while contributing.
 
 ---
 
@@ -35,6 +37,7 @@ Signed-off-by: Your Full Name <you@example.com>"
 > While DCO certifies commit provenance, you must also be an active signatory in the [NaaB CLA Registry (`LEGAL/cla-registry.json`)](./LEGAL/cla-registry.json) to grant dual-licensing rights.
 
 - **You retain full copyright ownership of your contribution.** You are not assigning your copyright to NaaB Tech.
+- **Permanent Open Source Guarantee**: Your code will always be distributed to the world as free and open-source software under the GNU AGPLv3.
 - You grant NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, sublicensable license to distribute your contribution under the **GNU AGPLv3** and under commercial enterprise licenses.
 - You provide a standard patent license grant to protect users of the software.
 
