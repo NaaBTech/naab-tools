@@ -16,30 +16,30 @@ In accordance with **AGPLv3 Section 7(e)**, this software license expressly decl
 
 ---
 
-## 2. Scope of Protected Marks and Ownership Basis
+## 2. Scope of Protected Marks and Brand Asset Inventory
 
-The marks covered by this policy (collectively, the **"NaaB Marks"**) are common-law trademarks, commercial trade names, and brand assets established through continuous commercial use, development, and publication by **NaaB Tech**. 
+The marks and assets covered by this policy (collectively, the **"NaaB Marks"**) encompass the entire brand identity of **NaaB**, **NaaB Tech**, and **NaaB Tools**, established through continuous commercial use, software development, and online publication by **NaaB Tech**.
+
+The standalone designation **NaaB** is an essential, protected core brand. Protection extends to **NaaB**, **NaaB Tech**, **NaaB Tools**, and all associated brand variations.
 
 > [!NOTE]
-> This policy relies on established principles of unfair competition, trade name protection, and trademark law to prevent source confusion, false affiliation, and deceptive marketing. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where pending or future applications have not yet matured into registered trademarks.
+> **Statutory Disclaimer**: This policy relies on established principles of unfair competition, commercial trade name protection, and common-law trademark rights to prevent consumer confusion, deceptive marketing, and false affiliation. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where pending or future applications have not yet matured into registered trademarks. No claim of worldwide statutory trademark registration is made without formal registration certificates.
 
 ### 2.1 Jurisdictional Scope
-Trademark rights are inherently territorial. Rights in the NaaB Marks are asserted based on continuous commercial use, development, and distribution in primary jurisdictions where NaaB Tech operates. NaaB Tech does not claim worldwide statutory trademark registration. Protection in any specific jurisdiction is determined by applicable national and local laws governing trademarks, trade names, and unfair competition.
+Trademark rights are inherently territorial. Rights in the NaaB Marks are asserted based on continuous commercial use, development, and distribution in primary jurisdictions where NaaB Tech operates. Protection in any specific jurisdiction is determined by applicable national and local laws governing trademarks, trade names, and unfair competition.
 
-### 2.2 Enumeration of Protected Marks
-The protected marks include, without limitation:
+### 2.2 Brand Asset Inventory & Classification
 
-1. **Word Marks & Trade Names**:
-   - `NaaB`
-   - `NaaB Tech`
-   - `NaaB Tools`
-   - Individual product and tool designations when prefixed with "NaaB" (e.g., *NaaB Codeshot*, *NaaB Dork Studio*, *NaaB Net Tools*, *NaaB Regex Suite*).
-2. **Logos and Visual Marks**:
-   - The official NaaB Tech logo, monogram, and geometric brand icon.
-   - The NaaB Tools application header logo and SVG brand badges.
-   - Official favicons, PWA app icons (`/icons/icon-*.png`), and Open Graph preview cards (`/og-image.png`).
-3. **Trade Dress & Visual Identity**:
-   - The distinctive styling, header presentation, official color scheme pairings, and visual arrangement that uniquely identify official NaaB Tech online properties.
+The following inventory categorizes all brand assets owned, used, or governed by NaaB Tech:
+
+| Asset Category | Specific Brand Assets | Legal Classification | Governing Basis & Protection Scope |
+| :--- | :--- | :--- | :--- |
+| **Core Brand & Word Marks** | `NaaB`, `NaaB Tech`, `NaaB Tools` | Unregistered Common-Law Word Marks | Continuous commercial use, software releases, and industry recognition. Prohibits confusingly similar product or service names. |
+| **Product & Tool Designations** | *NaaB Codeshot*, *NaaB Dork Studio*, *NaaB Net Tools*, *NaaB Regex Suite*, *NaaB Hash Studio* | Unregistered Product Marks | Identifies specialized utilities within the NaaB Tools ecosystem. Prohibits unauthorized derivative product naming. |
+| **Commercial Trade Name** | `NaaB Tech` | Commercial Trade Name & Organizational Identity | Official governing and publishing entity identity. Prohibits unauthorized commercial impersonation or entity spoofing. |
+| **Copyrighted Brand Artwork** | Official SVG logo (`assets/logo.svg`), Favicon (`assets/favicon.svg`), PWA icons (`/icons/icon-*.png`), Social Card (`/og-image.png`) | Copyrighted Brand Artwork & Visual Marks | First-party artistic creations owned by NaaB Tech. Excluded from AGPLv3; reproduction in independent forks is strictly prohibited. |
+| **Digital Identities & Domains** | `naabtech.ir`, `naabtools.ir`, `naab.org`, `@naabtech` (Telegram, GitHub organization `NaaBTech`) | Official Digital & Network Identities | Officially controlled and registered digital presence. Prohibits deceptive typosquatting, cybersquatting, and handle impersonation. |
+| **Trade Dress & Visual Identity** | Signature midnight/cyan visual design, typography hierarchy, and UI arrangement | Protectable Trade Dress | Unique visual presentation identifying official NaaB Tech software interfaces. Prevents clone interfaces confusing end users. |
 
 ---
 
@@ -71,7 +71,7 @@ You may use the word marks "NaaB" or "NaaB Tools" without prior written permissi
 Unless you have obtained prior written authorization signed by an authorized representative of NaaB Tech, the following uses are strictly prohibited:
 
 1. **Naming Forks or Derivatives**:
-   - You may **NOT** use "NaaB", "NaaB Tech", or confusingly similar variations in the primary name of any fork, modified version, or derivative software.
+   - You may **NOT** use "NaaB", "NaaB Tech", "NaaB Tools", or confusingly similar variations in the primary name of any fork, modified version, or derivative software.
    - *Prohibited*: `NaaB Tools Extended`, `NaaB-Pro`, `OpenNaaB`, `NaaB Ultimate`.
    - *Permitted*: `SecTools Suite (forked from NaaB Tools)`.
 2. **Domain Names and Social Handles**:

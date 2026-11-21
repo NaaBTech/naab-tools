@@ -11,7 +11,7 @@ NaaB Tools is licensed to the public as free and open-source software under the 
 NaaB Tech maintains a dual-licensing and strong trademark governance architecture:
 - **Software Freedom**: Anyone may inspect, run, modify, fork, redistribute, or build upon the source code under the terms of the GNU AGPLv3.
 - **Copyleft & Network Disclosure**: Under AGPLv3 Section 13, anyone offering a modified version of NaaB Tools as a network service (SaaS) must provide access to the Corresponding Source to all users interacting with that service remotely over a computer network.
-- **Brand & Trademark Protection**: The NaaB Tech and NaaB Tools trademarks, logos, visual identities, and product trade names remain the exclusive property of NaaB Tech and are **NOT** licensed under the open-source software license. Third-party forks and redistributions must rebrand and remove official logos.
+- **Brand & Trademark Protection**: The NaaB, NaaB Tech, and NaaB Tools trademarks, brand identities, logos, and visual assets remain the exclusive property of NaaB Tech and are **NOT** licensed under the open-source software license. Third-party independent forks and redistributions must rebrand and remove official logos (development forks for upstream PR contributions are exempt).
 - **Commercial Licensing Exemption**: Commercial enterprises requiring proprietary embedding, closed-source deployment, or exemption from the copyleft/source-disclosure obligations of AGPLv3 may purchase a commercial license directly from NaaB Tech.
 
 ---

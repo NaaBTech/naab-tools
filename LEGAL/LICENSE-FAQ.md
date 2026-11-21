@@ -27,7 +27,8 @@ Under **Section 13 of the AGPLv3**, if you modify the software and provide acces
 ### Q4: Can I fork the repository and launch a competing product?
 **Yes.** Under AGPLv3, commercial competition is fully permitted. You may fork the project, develop new features, distribute your modified version, and even sell it. However, you must strictly comply with two governing requirements:
 1. **Copyleft & Network Disclosure**: Your fork must remain licensed under AGPL-3.0-only, and if hosted as a network service, you must provide its source code to users under AGPLv3 Section 13.
-2. **Trademark Rebranding**: In accordance with the [NaaB Trademark Policy](./TRADEMARK-POLICY.md), you **MUST** rebrand your fork: choose a distinct name (not containing "NaaB"), replace all official logos and favicons, and include a clear disclaimer stating that your fork is not affiliated with or endorsed by NaaB Tech.
+2. **Trademark Rebranding**: In accordance with the [NaaB Trademark Policy](./TRADEMARK-POLICY.md), you **MUST** rebrand your independent downstream fork: choose a distinct name (not containing "NaaB"), replace all official logos and favicons, and include a clear disclaimer stating that your fork is not affiliated with or endorsed by NaaB Tech.  
+   *(Note: If you fork on GitHub solely to contribute Pull Requests back upstream, you are EXEMPT from rebranding under Section 3.4 of the Trademark Policy).*
 
 ---
 
@@ -51,4 +52,4 @@ The [NaaB CLA](./CONTRIBUTOR-LICENSE-AGREEMENT.md) serves three essential purpos
 ---
 
 ### Q8: What if I inadvertently violate the license terms?
-NaaB Tech adheres to a **community-first 30-day graceful cure policy** (see [Enforcement Policy](./ENFORCEMENT-POLICY.md)). If you receive a notice of inadvertent non-compliance, you have 30 calendar days to correct the issue (e.g. publish corresponding source or rebrand your fork). Once corrected, your license rights are fully and permanently restored without penalties.
+NaaB Tech adheres to a voluntary **community-first 30-day graceful cure policy** (see [Enforcement Policy](./ENFORCEMENT-POLICY.md)). If you receive a notice of inadvertent non-compliance, NaaB Tech commits to providing 30 calendar days to correct the issue (e.g. publish corresponding source or rebrand your fork) before initiating legal enforcement proceedings. Once corrected within this window, license permissions are voluntarily reinstated.

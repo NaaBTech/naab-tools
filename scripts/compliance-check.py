@@ -120,6 +120,8 @@ def check_source_headers() -> None:
             missing_cpr.append(f.relative_to(ROOT).as_posix())
         if "Additional terms under AGPLv3 Section 7 apply; see LEGAL/COPYRIGHT-POLICY.md" not in content:
             missing_sec7.append(f.relative_to(ROOT).as_posix())
+        if "or any later version" in content.lower() or "agpl-3.0-or-later" in content.lower():
+            fail(f"Contradictory license versioning in {f.relative_to(ROOT).as_posix()}: contains 'or any later version'")
 
     if missing_spdx:
         fail(f"Files missing SPDX-License-Identifier: {missing_spdx}")
@@ -312,7 +314,7 @@ def check_legal_policies() -> None:
     legal_dir = ROOT / "LEGAL"
     required_policies = {
         "README.md": ["GNU Affero General Public License", "SPDX-License-Identifier: AGPL-3.0-only"],
-        "TRADEMARK-POLICY.md": ["Scope of Protected Marks", "Jurisdictional Scope", "Permitted Uses", "Mandatory Fork Rebranding Requirements", "disclaimer"],
+        "TRADEMARK-POLICY.md": ["Scope of Protected Marks", "Jurisdictional Scope", "Permitted Uses", "Mandatory Fork Rebranding Requirements", "Brand Asset Inventory", "disclaimer"],
         "COPYRIGHT-POLICY.md": ["Section 7(b)", "Section 7(c)", "Section 7(d)", "Section 7(e)", "Corresponding Source"],
         "CONTRIBUTOR-LICENSE-AGREEMENT.md": ["retain full copyright ownership", "perpetual, worldwide, non-exclusive", "commercial or enterprise licenses", "cla-registry.json"],
         "CORPORATE-CLA.md": ["Corporate Contributor License Agreement", "Schedule A", "cla-registry.json"],

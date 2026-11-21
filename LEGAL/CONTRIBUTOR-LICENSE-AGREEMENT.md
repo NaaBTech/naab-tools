@@ -28,7 +28,7 @@ You hereby grant to **NaaB Tech** a perpetual, worldwide, non-exclusive, royalty
 
 1. Reproduce, prepare derivative works of, publicly display, publicly perform, adapt, translate, and distribute Your Contributions and derivative works thereof.
 2. Sublicense these rights through multiple tiers of sublicenses.
-3. License and distribute Your Contributions under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**, or any compatible future version officially adopted by NaaB Tech.
+3. License and distribute Your Contributions under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**.
 4. License and distribute Your Contributions under separate **commercial or enterprise licenses** as part of NaaB Tech's dual-licensing business model.
 
 ---

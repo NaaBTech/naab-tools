@@ -19,19 +19,21 @@ NaaB Tech conducts all compliance matters according to four foundational princip
 
 ---
 
-## 2. The 30-Day Cure Period (Commitment to Graceful Remedy)
+## 2. Voluntary 30-Day Remedy Window (Community-First Enforcement Commitment)
 
-Under **AGPLv3 Section 8**, any violation of the license terms terminates the infringer's rights automatically. However, to provide certainty and peace of mind to developers and organizations using NaaB Tools, NaaB Tech commits to the following cure policy:
+Under **AGPLv3 Section 8**, termination of license permissions occurs pursuant to the statutory terms of the license. This Enforcement Policy is a **voluntary copyright holder commitment and enforcement guideline** adopted by NaaB Tech, modeled after established open-source community best practices (such as the GPL Cooperation Commitment). It does not amend, rewrite, or supersede the statutory text of the GNU AGPLv3.
+
+Instead, as an expression of good faith and constructive community stewardship, NaaB Tech adopts the following enforcement practice:
 
 ### 2.1 First-Time Inadvertent Non-Compliance
-If an individual or organization violates the terms of the AGPLv3 or NaaB Legal Policies (for example, by failing to provide a source-code download link on a hosted network service, omitting copyright notices, or failing to rebrand a fork):
+If an individual or organization inadvertently violates the terms of the AGPLv3 or NaaB Legal Policies (for example, by failing to provide a source-code download link on a hosted network service, omitting copyright notices, or failing to rebrand an independent downstream fork):
 
-1. **Written Notice**: NaaB Tech will issue a formal written notice describing the specific non-compliance.
-2. **30-Day Remedy Window**: The user will have **thirty (30) calendar days** from the receipt of notice to correct the non-compliance.
-3. **Permanent Reinstatement**: If the user cures the non-compliance within the 30-day window, their license under AGPLv3 is **fully and permanently reinstated** by NaaB Tech without penalty or retroactive claims.
+1. **Written Notice**: NaaB Tech will provide written notice specifying the exact nature of the non-compliance.
+2. **30-Day Remedy Window**: NaaB Tech commits to extending a voluntary **thirty (30) calendar day cure period** from the receipt of notice, during which NaaB Tech will refrain from initiating copyright enforcement proceedings.
+3. **Voluntary Reinstatement**: If the user fully cures the non-compliance within the 30-day window, NaaB Tech agrees to voluntarily reinstate their license permissions and waive retroactive claims for the cured violation.
 
 ### 2.2 Repeat or Willful Violations
-The guaranteed 30-day cure period does not apply to entities that have received prior violation notices or have engaged in willful, deceptive trademark infringement or intentional misappropriation.
+This voluntary cure commitment applies strictly to first-time, good-faith compliance oversights. It does not apply to repeat offenders, willful misappropriation, deceptive trademark counterfeiting, or bad-faith commercial infringement.
 
 ---
 

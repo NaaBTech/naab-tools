@@ -49,7 +49,7 @@ There is a vital legal distinction between **Trademark Rebranding** and **Copyri
 | Requirement | Governed By | Action Required |
 | :--- | :--- | :--- |
 | **Trademark Rebranding** | [Trademark Policy](./TRADEMARK-POLICY.md) | **Must change** product name, top header, page titles, logos, and favicons to avoid brand confusion. |
-| **Copyright Attribution** | [Attribution Policy](./ATTRIBUTION-POLICY.md) | **Must retain** credit to NaaB Tech as the original author in the footer, about screen, and source headers. |
+| **Copyright Attribution** | [Attribution Policy](./ATTRIBUTION-POLICY.md) | **Must retain** copyright and attribution notices identifying NaaB Tech in the footer, about screen, and source headers. |
 
 > [!IMPORTANT]
 > Rebranding your fork does **not** permit you to erase or omit the required attribution to NaaB Tech. A compliant fork changes its own identity (e.g. *"SecUtility"*) while acknowledging its heritage:  

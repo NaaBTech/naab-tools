@@ -56,14 +56,14 @@ The following open-source tool is utilized strictly within local development env
 
 | Code Category | Provenance & Authorship | Licensing Status | Commercial Relicensing Eligibility |
 | :--- | :--- | :--- | :--- |
-| **Core & Tool Source (`js/`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Fully eligible; founder authorship & assignment to NaaB Tech |
-| **Styles & Markup (`css/`, `*.html`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Fully eligible; founder authorship & assignment to NaaB Tech |
-| **Brand Assets (`icons/`, SVG logos)** | 100% authored by Mohammad Hadadpour for NaaB Tech | Proprietary Trademark | Excluded from AGPLv3; owned by NaaB Tech |
+| **Core & Tool Source (`js/`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Fully eligible; owned and licensed by NaaB Tech |
+| **Styles & Markup (`css/`, `*.html`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Fully eligible; owned and licensed by NaaB Tech |
+| **Brand Assets (`icons/`, SVG logos)** | First-party brand assets created for NaaB Tech | Proprietary Trademark / Brand Assets | Excluded from AGPLv3; owned and controlled by NaaB Tech |
 | **Standards Algorithms (UUID, JWT)** | Clean-room implementation of open RFCs | AGPL-3.0-only | Fully eligible; standard open algorithms |
 | **Future External Contributions** | Verified community authors | AGPL-3.0-only + CLA | Fully eligible via CLA Section 2 commercial sublicensing grant |
 | **Offline Test Tooling (`axe-core`)** | Deque Systems (MPL-2.0) | Test Cache Only | Excluded; never bundled into production |
 
 > [!NOTE]
-> Legal ownership in NaaB Tech as an organization is derived from original author and founder Mohammad Hadadpour. To perfect legal title in a formal corporate entity, a written Founder IP Assignment Agreement is recommended as part of corporate formation.
+> Copyright ownership and licensing authority are held by NaaB Tech as confirmed by the founder and governing entity, with Mohammad Hadadpour recognized as original author and developer, founder, and CEO. Any formalization or jurisdictional registration under applicable corporate law is reserved for corporate legal counsel review, without diminishing NaaB Tech's established copyright stewardship.
 
 Because there are zero third-party runtime dependencies, the entire production software estate is legally clean, unencumbered by copyleft contamination from external libraries, and fully eligible for NaaB Tech's commercial dual-licensing track.

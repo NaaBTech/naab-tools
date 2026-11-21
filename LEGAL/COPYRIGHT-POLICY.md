@@ -6,17 +6,16 @@
 
 ---
 
-## 1. Copyright Ownership and Authorship
+## 1. Copyright Ownership and Authorship Structure
 
-All original source code, markup, styles, scripts, test suites, architecture, documentation, and graphical assets comprising the **NaaB Tools** repository were originally authored by founder **Mohammad Hadadpour** on behalf of **NaaB Tech** (&copy; 2026 NaaB Tech. All rights reserved under applicable copyright conventions).
+All original source code, markup, styles, scripts, test suites, architecture, documentation, and graphical assets comprising the **NaaB Tools** repository are the intellectual property of and copyrighted by **NaaB Tech** (&copy; 2026 NaaB Tech. All rights reserved under applicable copyright conventions).
 
-### 1.1 Ownership Provenance and Founder IP Legal Instrument
-Under copyright law (including the Berne Convention and statutory copyright acts), copyright initially vests in the natural person who authored the code. 
-- The fact that git commit history records author metadata under NaaB Tech is an indication of intent, but does not substitute for a formal legal instrument.
-- To legally vest corporate intellectual property ownership in NaaB Tech as an organization or corporate entity, a written **Founder Intellectual Property Assignment Agreement** or corporate employment agreement signed by Mohammad Hadadpour is required.
-- Prior to formal corporate incorporation and execution of such an instrument, Mohammad Hadadpour licenses the work through NaaB Tech and authorizes the licensing and contributor governance frameworks set forth herein.
+### 1.1 Authorship and Governance Attribution
+- **Copyright Holder & Intellectual Property Owner**: **NaaB Tech** is the exclusive copyright owner, primary licensor, and governing entity responsible for licensing, trademark enforcement, and commercial dual-licensing governance.
+- **Original Author & Primary Developer**: **Mohammad Hadadpour**, as founder, company owner, and CEO of NaaB Tech, originally authored, created, and engineered the project's source code and documentation for and on behalf of NaaB Tech, and serves as the authorized licensing representative for the organization.
+- **Corporate Governance & Title Confirmation**: Copyright ownership and licensing authority are vested in NaaB Tech as established by the founder and governing entity. If specific formalization instruments or jurisdictional registrations are recommended under applicable local corporate law, such matters are reserved for review by corporate legal counsel, without diminishing or delaying NaaB Tech's established copyright stewardship and licensing authority.
 
-By licensing the software under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**, NaaB Tech grants the public freedom to use, study, modify, distribute, and interact with the software, subject to the conditions of the AGPLv3 and the lawful additional terms authorized under **AGPLv3 Section 7**.
+By licensing the software under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**, NaaB Tech grants the public freedom to use, study, modify, distribute, and interact with the software, subject to the conditions of the AGPLv3 and the lawful additional terms authorized under **AGPLv3 Section 7**.
 
 ---
 
