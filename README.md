@@ -1,5 +1,15 @@
 # NaaB Tools — Free Developer & Security Tools
 
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](./LICENSE)
+[![CI Status](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml)
+[![Compliance Audit](https://github.com/NaaBTech/naab-tools/actions/workflows/compliance.yml/badge.svg)](https://github.com/NaaBTech/naab-tools/actions/workflows/compliance.yml)
+[![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](./VERSION)
+[![Privacy First](https://img.shields.io/badge/Privacy-100%25%20Client--Side-brightgreen.svg)](./privacy/)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-success.svg)](#key-highlights)
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-blueviolet.svg)](#key-highlights)
+[![CLA Required](https://img.shields.io/badge/CLA-Required-purple.svg)](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md)
+[![Telegram](https://img.shields.io/badge/Telegram-@naabtech-2CA5E0.svg?logo=telegram&logoColor=white)](https://t.me/naabtech)
+
 > **Fast. Private. Browser-native.** 
 > A high-performance collection of 15 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
@@ -95,12 +105,14 @@ NaaBTools/
 │ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
 │ ├── workflows/ci.yml # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
+│ ├── workflows/compliance.yml # Legal compliance audit, SPDX verification & CLA enforcement
 │ └── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
 ├── docs/
 │ ├── ADDING_A_TOOL.md # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
 │ └── BROWSER_CHECKLIST.md # Manual Firefox/Safari coverage for css/ and js/core/ changes
 ├── scripts/
 │ ├── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
+│ ├── compliance-check.py # Legal, licensing, SPDX, privacy & CLA automated verification
 │ ├── behavioral-tests.mjs # Pure-logic regression suite (vectors, roundtrips, fuzz)
 │ ├── init-smoke.mjs # Boots every tool + core init under a DOM stub
 │ ├── e2e-smoke.mjs # Real system Chrome over CDP, zero dependencies
