@@ -27,9 +27,9 @@ The dual-licensing framework balances two core values:
       |      Open Source       |                           |       Commercial       |
       |     GNU AGPLv3.0       |                           |       Enterprise       |
       +------------------------+                           +------------------------+
-      | * 100% Free of charge  |                           | * Paid subscription/fee|
+      | * Software Freedom     |                           | * Paid subscription/fee|
       | * Full source access   |                           | * Proprietary exemption|
-      | * Copyleft required    |                           | * No source disclosure |
+      | * Copyleft reciprocity |                           | * No source disclosure |
       | * Section 13 applies   |                           | * Enterprise SLA       |
       |   (network disclosure) |                           | * Indemnification      |
       | * Rebrand forks        |                           | * Commercial warranty  |
@@ -42,14 +42,18 @@ The dual-licensing framework balances two core values:
 
 | Consideration | GNU AGPLv3 Track | NaaB Commercial License Track |
 | :--- | :--- | :--- |
-| **Cost** | Free ($0 USD) | Annual subscription or perpetual fee |
+| **Licensing Fee** | $0 (Free as in Freedom) | Negotiated commercial fee |
+| **Commercial Use & Services** | Permitted (may charge for hosting/support) | Permitted (proprietary commercial terms) |
 | **Source Code Access** | Full public access | Full source access |
 | **Internal Enterprise Use** | Permitted without source release | Permitted |
 | **Public Network Deployment (SaaS)** | **Requires** public disclosure of all modified Corresponding Source (AGPLv3 §13) | **Exempt** from source disclosure; keep proprietary customizations private |
 | **Embedding into Closed Software** | **Prohibited** by AGPLv3 copyleft | **Permitted** under commercial grant |
-| **Fork Rebranding** | Mandatory ([Trademark Policy](./TRADEMARK-POLICY.md)) | Tailored co-branding or white-label options |
+| **Fork Rebranding** | Mandatory for downstream forks ([Trademark Policy](./TRADEMARK-POLICY.md)) | Tailored co-branding or white-label options |
 | **Warranty & Indemnification** | None ("AS IS", AGPLv3 §15–16) | Commercial warranties and IP indemnification |
 | **Technical Support** | Community GitHub Issues | Guaranteed Enterprise SLA |
+
+> [!NOTE]
+> **Commercial Use Under AGPLv3**: The GNU AGPLv3 explicitly permits commercial use. You are legally free to charge for copies, hosting, support, integration, and managed services under the AGPLv3. Purchasing a NaaB Commercial License is **never required** for exercising valid AGPLv3 permissions; it is strictly an optional mechanism for entities that require proprietary exemptions from AGPLv3 copyleft (such as closed-source embedding or withholding modified source code from network users).
 
 ---
 
@@ -62,7 +66,7 @@ Dual licensing is legally feasible because **NaaB Tech** holds the original copy
 The open-source release of NaaB Tools under AGPLv3 is **permanent and irrevocable** for each published version. NaaB Tech cannot retroactively revoke the AGPLv3 rights granted to existing releases.
 
 ### 3.3 No Coercion or Forced Conversion
-No community user or developer using NaaB Tools under AGPLv3 is ever compelled to buy a commercial license. As long as users respect the reciprocal terms of the AGPLv3 (including Section 13 network interaction Corresponding Source disclosure for modified versions and Section 7 notice retention), their use of NaaB Tools is entirely free of charge.
+No community user, developer, or enterprise using NaaB Tools under AGPLv3 is ever compelled to purchase a commercial license. As long as users respect the reciprocal terms of the AGPLv3 (including Section 13 network interaction Corresponding Source disclosure for modified versions and Section 7 notice retention), their use of NaaB Tools is entirely authorized under the open-source license without fee obligations to NaaB Tech.
 
 ### 3.4 Distinctness of Corresponding Source vs. External Systems
 AGPLv3 Section 13 copyleft obligations attach strictly to the covered Program and its direct derivative works. Independent backend services, separate databases, or unrelated external microservices communicating with NaaB Tools across network APIs are not captured by Section 13 and do not become part of the Corresponding Source. Commercial licensing is designed specifically for organizations that modify the NaaB Tools codebase itself and wish to keep those modifications proprietary.
