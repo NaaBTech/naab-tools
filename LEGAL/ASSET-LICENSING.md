@@ -62,7 +62,20 @@ NaaB Tech grants a limited copyright license to reproduce and display the exclud
 
 ---
 
-## 4. Inquiries and Permission Requests
+## 4. Preservation of Downstream Open-Source Freedoms
+
+To ensure that the exclusion of official graphic artwork in no way weakens or conditions the open-source freedoms guaranteed by the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**:
+
+1. **Unimpaired Software Freedom**:
+   - The proprietary copyright on official graphic assets applies solely to the visual design files themselves (`assets/logo.svg`, `assets/favicon.svg`, `favicon.ico`, `/icons/icon-*.png`, `/og-image.png`). It does **NOT** condition, restrict, or encumber the source code of the application.
+2. **Replacement Artwork Instructions**:
+   - Downstream developers, fork maintainers, and independent redistributors remain 100% free to fork, modify, compile, package, and distribute the software source code under AGPLv3 simply by replacing the official graphic files with their own original artwork, open-source icons, or generic placeholders.
+3. **No Technical or Cryptographic Locks**:
+   - NaaB Tools contains zero digital rights management (DRM), anti-circumvention mechanisms, or programmatic checksum verification tied to official brand graphics. The application compiles, runs, and passes all test suites identically with replacement graphic assets.
+
+---
+
+## 5. Inquiries and Permission Requests
 
 To request permission to use official NaaB brand artwork outside the scope of this policy:
 

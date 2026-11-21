@@ -315,6 +315,7 @@ def check_legal_policies() -> None:
     required_policies = {
         "README.md": ["GNU Affero General Public License", "SPDX-License-Identifier: AGPL-3.0-only"],
         "TRADEMARK-POLICY.md": ["Scope of Protected Marks", "Jurisdictional Scope", "Permitted Uses", "Mandatory Fork Rebranding Requirements", "Brand Asset Inventory", "disclaimer"],
+        "BRAND-REGISTER.md": ["Brand Evidence Register", "First Commercial Use Date", "naabtech.ir", "naabtools.ir"],
         "ASSET-LICENSING.md": ["Separation of Software and Graphic Asset Licensing", "Proprietary Brand Asset License", "assets/logo.svg", "assets/favicon.svg"],
         "COPYRIGHT-POLICY.md": ["Section 7(b)", "Section 7(c)", "Section 7(d)", "Section 7(e)", "Corresponding Source"],
         "CONTRIBUTOR-LICENSE-AGREEMENT.md": ["retain full copyright ownership", "perpetual, worldwide, non-exclusive", "commercial or enterprise licenses", "cla-registry.json"],
