@@ -101,6 +101,7 @@ NaaBTools/
 ├── .github/
 │ ├── workflows/ci.yml # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
 │ ├── workflows/compliance.yml # Legal compliance audit, SPDX verification & CLA enforcement
+│ ├── workflows/security.yml # Security scanning: reusable Gitleaks & Trivy workflows
 │ └── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
 ├── docs/
 │ ├── ADDING_A_TOOL.md # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
