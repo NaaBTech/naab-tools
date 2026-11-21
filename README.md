@@ -1,14 +1,9 @@
 # NaaB Tools — Free Developer & Security Tools
 
-[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![CI Status](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml)
-[![Compliance Audit](https://github.com/NaaBTech/naab-tools/actions/workflows/compliance.yml/badge.svg)](https://github.com/NaaBTech/naab-tools/actions/workflows/compliance.yml)
-[![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](./VERSION)
-[![Privacy First](https://img.shields.io/badge/Privacy-100%25%20Client--Side-brightgreen.svg)](./privacy/)
-[![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-success.svg)](#key-highlights)
-[![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-blueviolet.svg)](#key-highlights)
-[![CLA Required](https://img.shields.io/badge/CLA-Required-purple.svg)](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md)
-[![Telegram](https://img.shields.io/badge/Telegram-@naabtech-2CA5E0.svg?logo=telegram&logoColor=white)](https://t.me/naabtech)
+[![Version](https://img.shields.io/badge/version-1.0.0-informational.svg)](./VERSION)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
+[![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
 > **Fast. Private. Browser-native.** 
 > A high-performance collection of 15 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
