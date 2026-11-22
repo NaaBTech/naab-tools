@@ -4,13 +4,16 @@
 **Effective Date**: 2026-11-20  
 **Maintained by**: NaaB Tech Legal Affairs (`legal@naabtech.ir`)  
 
-This Contributor License Agreement ("Agreement") is entered into between You ("Contributor") and **Mohammad Hadadpour**, operating under the commercial trade name and venture identity **NaaB Tech** ("Licensor" or "NaaB Tech"), governing contributions to the **NaaB Tools** project ("the Project").
+This Contributor License Agreement ("Agreement") is entered into between You ("Contributor") and **[Full Registered Legal Name]**, a company duly incorporated under the laws of **[Jurisdiction]**, trading as **NaaB Tech** (the "Licensor" or "NaaB Tech"), governing contributions to the **NaaB Tools** project ("the Project").
 
-In order to clarify intellectual property rights, protect the community, and ensure the long-term sustainability of the Project, we require all individual contributors to agree to this Contributor License Agreement.
+> [!NOTE]
+> **Confidentiality & Execution Notice**: The Licensor's official registered legal name and jurisdiction are confidential corporate records not published in public repository files. In accordance with corporate governance, this placeholder is completed with verified confidential corporate entity information prior to formal execution of the agreement.
+
+In order to clarify intellectual property rights, protect the community, and ensure the long-term sustainability of the Project, the Licensor requires all individual contributors to agree to this Contributor License Agreement.
 
 > [!NOTE]
 > **You retain full copyright ownership of your contributions.**  
-> This Agreement does not transfer your copyright to NaaB Tech. Instead, it grants Mohammad Hadadpour d/b/a NaaB Tech the perpetual, worldwide, non-exclusive permissions necessary to distribute, maintain, and offer alternative commercial or enterprise licenses for the Project.
+> This Agreement does not transfer your copyright to NaaB Tech. Instead, it grants the Licensor (the registered company trading as NaaB Tech) the perpetual, worldwide, non-exclusive permissions necessary to distribute, maintain, and offer alternative commercial or enterprise licenses for the Project.
 
 ---
 
@@ -24,7 +27,7 @@ In order to clarify intellectual property rights, protect the community, and ens
 
 ## 2. Grant of Copyright License
 
-You hereby grant to **Mohammad Hadadpour, doing business as NaaB Tech** (and his successors and permitted assigns), a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
+You hereby grant to the **Licensor** (the registered company trading as **NaaB Tech**, its successors and permitted assigns) a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
 
 1. Reproduce, prepare derivative works of, publicly display, publicly perform, adapt, translate, and distribute Your Contributions and derivative works thereof.
 2. Sublicense these rights through multiple tiers of sublicenses.
@@ -35,7 +38,7 @@ You hereby grant to **Mohammad Hadadpour, doing business as NaaB Tech** (and his
 
 ## 3. Grant of Patent License
 
-You hereby grant to **Mohammad Hadadpour, doing business as NaaB Tech**, and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by You that are necessarily infringed by Your Contribution(s) alone or by combination of Your Contribution(s) with the Project.
+You hereby grant to the **Licensor** (the registered company trading as **NaaB Tech**), and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by You that are necessarily infringed by Your Contribution(s) alone or by combination of Your Contribution(s) with the Project.
 
 ---
 

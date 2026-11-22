@@ -8,7 +8,10 @@
 
 ## 1. Purpose & Parties
 
-This Corporate Contributor License Agreement ("Agreement") is entered into between the contributing entity identified below ("Entity") and **Mohammad Hadadpour**, operating under the commercial trade name and venture identity **NaaB Tech** ("NaaB Tech" or "Licensor"), governing contributions submitted to **NaaB Tools** ("the Project") by employees, contractors, or agents of the Entity.
+This Corporate Contributor License Agreement ("Agreement") is entered into between the contributing entity identified in the execution block below ("Entity") and **[Full Registered Legal Name]**, a company duly incorporated under the laws of **[Jurisdiction]**, trading as **NaaB Tech** (the "Licensor" or "NaaB Tech"), governing contributions submitted to **NaaB Tools** ("the Project") by employees, contractors, or agents of the Entity.
+
+> [!NOTE]
+> **Confidentiality & Execution Notice**: The Licensor's official registered legal name and jurisdiction are confidential corporate records not published in public repository files. In accordance with corporate governance, this placeholder is completed with verified confidential corporate entity information prior to formal execution of the agreement.
 
 The purpose of this Agreement is to ensure that contributions made within the scope of employment or commercial agency carry the necessary legal authorizations, patent licenses, and dual-licensing rights.
 
@@ -16,7 +19,7 @@ The purpose of this Agreement is to ensure that contributions made within the sc
 
 ## 2. Grant of Copyright License
 
-The Entity hereby grants to **Mohammad Hadadpour, doing business as NaaB Tech** (and his successors and permitted assigns), a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
+The Entity hereby grants to the **Licensor** (the registered company trading as **NaaB Tech**, its successors and permitted assigns) a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
 
 1. Reproduce, prepare derivative works of, publicly display, publicly perform, adapt, translate, and distribute Contributions and derivative works thereof.
 2. Sublicense these rights through multiple tiers of sublicenses.
@@ -27,7 +30,7 @@ The Entity hereby grants to **Mohammad Hadadpour, doing business as NaaB Tech** 
 
 ## 3. Grant of Patent License
 
-The Entity hereby grants to **Mohammad Hadadpour, doing business as NaaB Tech**, and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by the Entity that are necessarily infringed by the Contribution(s) submitted by its designated contributors.
+The Entity hereby grants to the **Licensor** (the registered company trading as **NaaB Tech**), and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by the Entity that are necessarily infringed by the Contribution(s) submitted by its designated contributors.
 
 ---
 
@@ -66,6 +69,18 @@ To execute this Corporate CLA:
 **Authorized Signatory Name**: _____________________________________________  
 **Title / Role**: _________________________________________________________  
 **Corporate Email**: ______________________________________________________  
+
+**Signature**: ____________________________________________________________  
+**Date**: _________________________________________________________________  
+
+---
+
+### Licensor Execution Block (Completed Upon Formal Execution)
+
+**Licensor**: [Full Registered Legal Name], trading as NaaB Tech  
+**Jurisdiction of Incorporation**: [Jurisdiction]  
+**Authorized Corporate Signatory**: Mohammad Hadadpour, Founder & CEO (or authorized corporate representative)  
+**Corporate Email**: `legal@naabtech.ir`  
 
 **Signature**: ____________________________________________________________  
 **Date**: _________________________________________________________________  
