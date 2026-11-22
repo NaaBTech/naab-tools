@@ -12,7 +12,7 @@
 
 The dual-licensing framework balances two core values:
 1. **Uncompromising Commitment to Open Source**: The software is fully available under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**, ensuring that the global community, students, researchers, security professionals, and independent developers have complete freedom to inspect, run, modify, fork, and self-host the software without cost.
-2. **Sustainable Enterprise Model**: Organizations that wish to integrate NaaB Tools into proprietary products, operate closed-source commercial cloud services without open-sourcing their modifications, or obtain commercial warranties and support can purchase a **NaaB Commercial License**.
+2. **Sustainable Enterprise Model**: Organizations that wish to integrate NaaB Tools into proprietary products, operate closed-source commercial cloud services without open-sourcing their modifications, or obtain commercial warranties and support can purchase an alternative proprietary **NaaB Commercial License**.
 
 ```
                            +--------------------------------------+
@@ -72,4 +72,4 @@ No community user, developer, or enterprise using NaaB Tools under AGPLv3 is eve
 AGPLv3 Section 13 copyleft obligations attach strictly to the covered Program and its direct derivative works. Independent backend services, separate databases, or unrelated external microservices communicating with NaaB Tools across network APIs are not captured by Section 13 and do not become part of the Corresponding Source. Commercial licensing is designed specifically for organizations that modify the NaaB Tools codebase itself and wish to keep those modifications proprietary.
 
 ### 3.5 Scope of Authority and Third-Party Exclusions
-NaaB Tech's legal authority to issue commercial licenses applies exclusively to first-party code owned by NaaB Tech and contributions licensed to NaaB Tech under the NaaB CLA. If third-party code is ever introduced without a CLA, NaaB Tech cannot commercially relicense that material. Under no circumstances does the issuance of a commercial license revoke, diminish, or impair the open-source rights previously granted to the public under AGPLv3 for any published release.
+NaaB Tech's legal authority to issue commercial licenses applies exclusively to first-party code owned by NaaB Tech and contributions licensed to NaaB Tech under the NaaB CLA. If third-party code is ever introduced without a CLA, NaaB Tech cannot commercially relicense that material. Under no circumstances does the issuance of an alternative commercial license revoke, diminish, or impair the open-source rights previously granted to the public under AGPLv3 for any published release.
