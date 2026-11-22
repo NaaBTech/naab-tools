@@ -44,7 +44,7 @@ To evaluate or purchase a NaaB Commercial License:
 
 1. **Initial Inquiry**: Contact our enterprise licensing team at **`licensing@naabtech.ir`** with an overview of your deployment architecture, estimated user volume, and specific commercial requirements.
 2. **Architecture Review**: Our engineering and compliance team will review your integration to determine whether your intended architecture requires a commercial license or can be accommodated under standard AGPLv3 compliance.
-3. **Agreement Execution**: Mutual execution of the NaaB Commercial License Master Services Agreement (MSA).
+3. **Agreement Execution**: Mutual execution of the NaaB Commercial License Master Services Agreement (MSA) with Mohammad Hadadpour d/b/a NaaB Tech.
 4. **Onboarding & Delivery**: Issuance of commercial license certificates and enterprise repository access.
 
 ---

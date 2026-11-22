@@ -38,7 +38,7 @@ Signed-off-by: Your Full Name <you@example.com>"
 
 - **You retain full copyright ownership of your contribution.** You are not assigning your copyright to NaaB Tech.
 - **Permanent Open Source Guarantee**: Your code will always be distributed to the world as free and open-source software under the GNU AGPLv3.
-- You grant NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, sublicensable license to distribute your contribution under the **GNU AGPLv3** and under commercial enterprise licenses.
+- You grant Mohammad Hadadpour d/b/a NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, sublicensable license to distribute your contribution under the **GNU AGPLv3** and under alternative commercial enterprise licenses.
 - You provide a standard patent license grant to protect users of the software.
 
 #### How to Record CLA Acceptance
