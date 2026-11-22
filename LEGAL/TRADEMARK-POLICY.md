@@ -18,15 +18,20 @@ In accordance with **AGPLv3 Section 7(e)**, this software license expressly decl
 
 ## 2. Scope of Protected Marks and Brand Asset Inventory
 
-The marks and assets covered by this policy (collectively, the **"NaaB Marks"**) encompass the entire brand identity of **NaaB**, **NaaB Tech**, and **NaaB Tools**, established through continuous commercial use, software development, and online publication by **NaaB Tech**.
+The marks and assets covered by this policy (collectively, the **"NaaB Marks"**) encompass the brand identifiers associated with **NaaB**, **NaaB Tech**, and **NaaB Tools**, established through continuous commercial use, software development, and online distribution by **NaaB Tech** in connection with developer tools and security utility software.
 
-The standalone designation **NaaB** is an essential, protected core brand. Protection extends to **NaaB**, **NaaB Tech**, **NaaB Tools**, and all associated brand variations.
+The standalone designation **NaaB** is an essential core brand. Protection extends to **NaaB**, **NaaB Tech**, and **NaaB Tools** in relation to computer software and related digital services.
 
 > [!NOTE]
-> **Statutory Disclaimer**: This policy relies on established principles of unfair competition, commercial trade name protection, and common-law trademark rights to prevent consumer confusion, deceptive marketing, and false affiliation. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where pending or future applications have not yet matured into registered trademarks. No claim of worldwide statutory trademark registration is made without formal registration certificates.
+> **Statutory Disclaimer**: This policy relies on established principles of unfair competition, commercial trade name protection, and unregistered trademark rights to prevent consumer confusion, deceptive marketing, and false affiliation. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where applications have not yet matured into issued certificates. No claim of worldwide or automatic statutory trademark registration is made without formal registration certificates.
 
-### 2.1 Jurisdictional Scope
-Trademark rights are inherently territorial. Rights in the NaaB Marks are asserted based on continuous commercial use, development, and distribution in primary jurisdictions where NaaB Tech operates. Protection in any specific jurisdiction is determined by applicable national and local laws governing trademarks, trade names, and unfair competition.
+### 2.1 Jurisdictional Scope & Nature of Brand Assets
+Trademark rights, trade names, and domain registrations are governed by distinct legal frameworks and are inherently territorial:
+- **Commercial Trade Name**: `NaaB Tech` is the commercial trade name under which software engineering, publishing, and project administration are conducted. Protection is governed by applicable commercial laws in operating jurisdictions.
+- **Unregistered Trademarks**: `NaaB`, `NaaB Tech`, and `NaaB Tools` are used as unregistered marks identifying the software suite and related utilities. Protection is based on actual, continuous commercial use, software release history, and reputation within relevant developer and security utility software markets.
+- **Registered Trademarks**: NaaB Tech does not claim registered trademark rights in any jurisdiction where a formal certificate of registration has not been granted. No worldwide or automatic statutory rights are asserted.
+- **Product & Feature Designations**: Specific tool monikers (*NaaB Codeshot*, *NaaB Dork Studio*, etc.) are descriptive tool feature names within the suite, protected against confusing derivative naming through the governing `NaaB` mark rather than as standalone registered trademarks.
+- **Digital Infrastructure & Domains**: Internet domain names (`naabtech.ir`, `naabtools.ir`, `naab.org`) and social handles are technical routing delegations and service accounts administered by the project, separate from trademark grants.
 
 ### 2.2 Brand Asset Inventory & Classification
 
@@ -62,7 +67,7 @@ You may use the word marks "NaaB" or "NaaB Tools" without prior written permissi
 - If you redistribute **verbatim, bit-for-bit identical copies** of the official NaaB Tools repository or package without modifying any code, functionality, or presentation, you may retain the original copyright notices and existing brand references, provided you do not suggest NaaB Tech endorses your hosting platform or redistribution channel.
 
 ### 3.4 Development Forks for Upstream Contribution (Pull Requests)
-- If you create a personal fork of the NaaB Tools repository on GitHub (or another code-hosting platform) for the purpose of developing, testing, and submitting contributions or Pull Requests back to the upstream NaaB Tools project, **you are EXEMPT from rebranding requirements**.
+- If you create a personal development fork of the NaaB Tools repository on GitHub (or another code-hosting platform) for the purpose of developing, testing, and submitting contributions or Pull Requests back to the upstream NaaB Tools project, **the fork rebranding requirements under Section 5 do not apply** to your personal repository while maintaining those upstream contributions.
 - You are actively encouraged to keep all original names, logos, assets, and branding intact within your development fork while preparing contributions for upstream submission.
 - Rebranding is **only** required when you distribute an independent, competing, or altered downstream product, or deploy a modified public network service (SaaS) outside the upstream contribution workflow.
 

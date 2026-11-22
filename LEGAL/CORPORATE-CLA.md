@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Purpose
+## 1. Purpose & Parties
 
-This Corporate Contributor License Agreement ("Agreement") applies when contributions to **NaaB Tools** ("the Project") are submitted to **NaaB Tech** (the technology venture founded and operated by Mohammad Hadadpour, "NaaB Tech") by employees, contractors, or agents of an organization, corporation, university, or other legal entity ("Entity").
+This Corporate Contributor License Agreement ("Agreement") is entered into between the contributing entity identified below ("Entity") and **Mohammad Hadadpour**, operating under the commercial trade name and venture identity **NaaB Tech** ("NaaB Tech" or "Licensor"), governing contributions submitted to **NaaB Tools** ("the Project") by employees, contractors, or agents of the Entity.
 
 The purpose of this Agreement is to ensure that contributions made within the scope of employment or commercial agency carry the necessary legal authorizations, patent licenses, and dual-licensing rights.
 
@@ -16,7 +16,7 @@ The purpose of this Agreement is to ensure that contributions made within the sc
 
 ## 2. Grant of Copyright License
 
-The Entity hereby grants to **NaaB Tech** a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
+The Entity hereby grants to **Mohammad Hadadpour, doing business as NaaB Tech** (and his successors and permitted assigns), a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable license to:
 
 1. Reproduce, prepare derivative works of, publicly display, publicly perform, adapt, translate, and distribute Contributions and derivative works thereof.
 2. Sublicense these rights through multiple tiers of sublicenses.
@@ -27,7 +27,7 @@ The Entity hereby grants to **NaaB Tech** a perpetual, worldwide, non-exclusive,
 
 ## 3. Grant of Patent License
 
-The Entity hereby grants to **NaaB Tech** and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by the Entity that are necessarily infringed by the Contribution(s) submitted by its designated contributors.
+The Entity hereby grants to **Mohammad Hadadpour, doing business as NaaB Tech**, and to recipients of software distributed by NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, fully paid-up, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by the Entity that are necessarily infringed by the Contribution(s) submitted by its designated contributors.
 
 ---
 
@@ -39,6 +39,9 @@ The Entity represents and warrants that:
 2. **Employment Scope**: The Entity legally owns or possesses sufficient rights in the Contributions made by its designated employees or contractors.
 3. **Designated Contributors**: Only individuals designated in Schedule A (or updated in writing to `legal@naabtech.ir`) are authorized to submit Contributions on behalf of the Entity.
 4. **Notification**: The Entity agrees to notify NaaB Tech promptly if an authorized contributor ceases employment or is no longer authorized to make Contributions.
+
+> [!NOTE]
+> **Signatory Authority & Jurisdictional Formalities**: Entity corporate authority, officer signatory representation, board approval requirements, and local execution formalities are subject to qualified legal review under the applicable laws of the Entity's jurisdiction of incorporation.
 
 ---
 

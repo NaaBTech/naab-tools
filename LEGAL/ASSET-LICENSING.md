@@ -69,9 +69,9 @@ To ensure that the exclusion of official graphic artwork in no way weakens or co
 1. **Unimpaired Software Freedom**:
    - The proprietary copyright on official graphic assets applies solely to the visual design files themselves (`assets/logo.svg`, `assets/favicon.svg`, `favicon.ico`, `/icons/icon-*.png`, `/og-image.png`). It does **NOT** condition, restrict, or encumber the source code of the application.
 2. **Replacement Artwork Instructions**:
-   - Downstream developers, fork maintainers, and independent redistributors remain 100% free to fork, modify, compile, package, and distribute the software source code under AGPLv3 simply by replacing the official graphic files with their own original artwork, open-source icons, or generic placeholders.
-3. **No Technical or Cryptographic Locks**:
-   - NaaB Tools contains zero digital rights management (DRM), anti-circumvention mechanisms, or programmatic checksum verification tied to official brand graphics. The application compiles, runs, and passes all test suites identically with replacement graphic assets.
+   - Downstream developers, fork maintainers, and independent redistributors are free to fork, modify, compile, package, and distribute the software source code under AGPLv3 by replacing the official graphic files with their own original artwork, open-source icons, or generic placeholders.
+3. **No Brand Asset Integrity Verification**:
+   - The application build, linting, and static validation checks do not enforce cryptographic hash or checksum verification tied to official brand graphics. Independent forks may replace the eight official visual assets with generic or custom files matching standard file formats and dimensions (e.g. 1200x630 px for `og-image.png`), and all automated test and validation scripts will pass without impediment.
 
 ---
 

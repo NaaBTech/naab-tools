@@ -60,7 +60,7 @@ The dual-licensing framework balances two core values:
 ## 3. Legal Foundations of Dual Licensing
 
 ### 3.1 Copyright Ownership and Authority
-Dual licensing is legally feasible because **NaaB Tech** holds the original copyright in the NaaB Tools codebase and receives contributor grants via the [Contributor License Agreement](./CONTRIBUTOR-LICENSE-AGREEMENT.md). As the licensor, NaaB Tech is entitled under intellectual property law to offer alternative licenses to different licensees.
+Dual licensing is legally feasible because **Mohammad Hadadpour** (author and proprietor operating under the trade name **NaaB Tech**) holds the original copyright in the NaaB Tools codebase and receives contributor grants via the [Contributor License Agreement](./CONTRIBUTOR-LICENSE-AGREEMENT.md). As the copyright holder and licensor operating under the NaaB Tech trade name, Mohammad Hadadpour is entitled under intellectual property law to offer alternative proprietary licenses to commercial licensees.
 
 ### 3.2 Permanent Open-Source Guarantee
 The open-source release of NaaB Tools under AGPLv3 is **permanent and irrevocable** for each published version. NaaB Tech cannot retroactively revoke the AGPLv3 rights granted to existing releases.

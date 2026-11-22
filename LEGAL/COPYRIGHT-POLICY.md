@@ -8,13 +8,13 @@
 
 ## 1. Copyright Ownership and Authorship Structure
 
-All original source code, markup, styles, scripts, test suites, architecture, documentation, and graphical assets comprising the **NaaB Tools** repository are the intellectual property of and copyrighted by **NaaB Tech** (&copy; 2026 NaaB Tech. All rights reserved under applicable copyright conventions).
+All original source code, markup, styles, scripts, test suites, architecture, documentation, and graphical assets comprising the **NaaB Tools** repository are published under the public identity and copyright notice of **NaaB Tech** (&copy; 2026 NaaB Tech. All rights reserved under applicable copyright conventions).
 
 ### 1.1 Authorship, Legal Form, and Title Governance
-- **Designated Copyright Holder & Licensor**: **NaaB Tech** is the designated copyright holder, primary licensor, and governing entity responsible for software licensing, trademark enforcement, and commercial dual-licensing governance.
-- **Original Human Author & Primary Developer**: **Mohammad Hadadpour** is the original author and primary developer who conceived, created, designed, and wrote the software code, documentation, and architecture for and on behalf of NaaB Tech.
-- **Legal Form & Operational Status**: **NaaB Tech** is the commercial trade name and technology venture through which Mohammad Hadadpour (founder, owner, and CEO) conducts software engineering, digital publishing, and licensing operations.
-- **Licensing Authority Basis**: Under international copyright principles (including the Berne Convention), copyright in works created by Mohammad Hadadpour is held, administered, and licensed under the trade name **NaaB Tech**. As the sole creator, proprietor, and executive of NaaB Tech, Mohammad Hadadpour exercises full legal authority to license the software under the GNU AGPLv3 and offer alternative commercial licenses. There are no competing co-authors or adverse title claims.
+- **Actual Rights-Holder & Author**: **Mohammad Hadadpour** is the original human author and primary developer who conceived, designed, and wrote the software. Under foundational international copyright principles (such as the Berne Convention), copyright originally vests in the natural person author upon creation.
+- **Trade Name & Public Identity**: **NaaB Tech** is the commercial trade name and venture identity under which Mohammad Hadadpour conducts software engineering, project administration, and public distribution. An unincorporated trade name does not possess separate legal personality and is not an independent corporate entity.
+- **Licensing Authority**: As the author and proprietor operating under the trade name NaaB Tech, Mohammad Hadadpour exercises the legal authority to publish and license the software to the public under the GNU Affero General Public License v3.0 (`AGPL-3.0-only`) and to enter into alternative commercial licensing agreements. Under applicable laws governing sole proprietorships and trade names, there are no competing co-authors, employee claims, or adverse title assertions.
+- **Public-Facing Attribution**: Public notices, source headers, commit attributions, and repository metadata use **NaaB Tech** as the organization-first public identity to maintain consistent brand recognition while the underlying legal title remains held by the human author trading under that name.
 
 By licensing the software under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**, NaaB Tech grants the public freedom to use, study, modify, distribute, and interact with the software, subject to the conditions of the AGPLv3 and the lawful additional terms authorized under **AGPLv3 Section 7**.
 

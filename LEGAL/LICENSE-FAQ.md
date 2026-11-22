@@ -28,7 +28,7 @@ Under **Section 13 of the AGPLv3**, if you modify the software and provide acces
 **Yes.** Under AGPLv3, commercial competition is fully permitted. You may fork the project, develop new features, distribute your modified version, and even sell it. However, you must strictly comply with two governing requirements:
 1. **Copyleft & Network Disclosure**: Your fork must remain licensed under AGPL-3.0-only, and if hosted as a network service, you must provide its source code to users under AGPLv3 Section 13.
 2. **Trademark Rebranding**: In accordance with the [NaaB Trademark Policy](./TRADEMARK-POLICY.md), you **MUST** rebrand your independent downstream fork: choose a distinct name (not containing "NaaB"), replace all official logos and favicons, and include a clear disclaimer stating that your fork is not affiliated with or endorsed by NaaB Tech.  
-   *(Note: If you fork on GitHub solely to contribute Pull Requests back upstream, you are EXEMPT from rebranding under Section 3.4 of the Trademark Policy).*
+   *(Note: If you fork on GitHub to contribute Pull Requests back upstream, the fork rebranding requirements in Section 5 of the Trademark Policy do not apply to your personal repository).*
 
 ---
 

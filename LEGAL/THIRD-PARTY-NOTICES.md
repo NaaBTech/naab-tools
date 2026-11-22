@@ -64,6 +64,6 @@ The following open-source tool is utilized strictly within local development env
 | **Offline Test Tooling (`axe-core`)** | Deque Systems (MPL-2.0) | Test Cache Only | Excluded; never bundled into production |
 
 > [!NOTE]
-> Copyright ownership and licensing authority are held and exercised by NaaB Tech as the technology venture and publishing identity of founder, CEO, and original author Mohammad Hadadpour. There are no third-party claims or unassigned author rights.
+> Legal copyright title in original project materials is held by the original author, Mohammad Hadadpour, and exercised under the commercial trade name and venture identity **NaaB Tech**. Public-facing distribution and licensing administration are conducted under the NaaB Tech identity. There are no third-party claims or unassigned author rights.
 
 Because there are zero third-party runtime dependencies, the entire production software estate is legally clean, unencumbered by copyleft contamination from external libraries, and fully eligible for NaaB Tech's commercial dual-licensing track.
