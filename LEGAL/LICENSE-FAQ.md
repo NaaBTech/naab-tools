@@ -20,7 +20,6 @@
 Under **Section 13 of the AGPLv3**, if you modify the software and provide access to remote users over a computer network:
 - You **MUST** provide all remote users a prominent, cost-free mechanism (such as an accessible web link or download archive) to obtain the complete **Corresponding Source** code of your modified version under the terms of the AGPLv3.
 - Corresponding Source covers all code needed to build and run the modified Program, including direct modifications and intimately combined subprograms. It does **not** include independent external backend databases, separate microservices, or unrelated enterprise systems communicating with NaaB Tools across standard network interfaces.
-- If you do not wish to release your modifications to the NaaB Tools codebase under AGPLv3, you must acquire a [NaaB Commercial License](./COMMERCIAL-LICENSING.md) prior to deploying the service.
 
 ---
 
@@ -33,16 +32,12 @@ Under **Section 13 of the AGPLv3**, if you modify the software and provide acces
 ---
 
 ### Q5: Can I embed NaaB Tools into my closed-source commercial software?
-**Not under the open-source AGPLv3 license.** The copyleft provisions of AGPLv3 require any combined or derivative work distributed to third parties to be licensed in its entirety under AGPLv3.  
-If you need to embed NaaB Tools components into a proprietary, closed-source product without open-sourcing your proprietary code, you must obtain a [NaaB Commercial License](./COMMERCIAL-LICENSING.md).
+**No.** Under the open-source AGPL-3.0-only license, any work that incorporates, combines, or derives from NaaB Tools and is conveyed to third parties or offered as a remote network service must be licensed in its entirety under AGPLv3, with complete Corresponding Source made available. Closed-source proprietary bundling is not permitted.
 
 ---
 
-### Q6: What is the purpose of the Contributor License Agreement (CLA)?
-The [NaaB CLA](./CONTRIBUTOR-LICENSE-AGREEMENT.md) serves three essential purposes:
-1. **Protects Contributors**: You retain full copyright ownership of your work.
-2. **Protects the Community**: Ensures all contributions carry a clear patent license and confirms that contributors have the legal authority to contribute their code.
-3. **Enables Dual-Licensing**: Grants NaaB Tech the non-exclusive legal authorization to distribute the project under AGPLv3 and offer commercial licenses to enterprises.
+### Q6: Do I need to sign a Contributor License Agreement (CLA) to contribute?
+**No.** NaaB Tools does not require any Contributor License Agreement (CLA), Corporate CLA, or bilateral contract. All contributions are submitted under standard open-source inbound=outbound terms (GNU AGPL-3.0-only). Contributors retain copyright ownership in their own original work and certify provenance via the standard Developer Certificate of Origin (DCO) commit sign-off (`git commit -s`).
 
 ---
 

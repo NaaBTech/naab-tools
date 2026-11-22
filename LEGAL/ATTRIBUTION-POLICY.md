@@ -54,9 +54,3 @@ There is a vital legal distinction between **Trademark Rebranding** and **Copyri
 > [!IMPORTANT]
 > Rebranding your fork does **not** permit you to erase or omit the required attribution to NaaB Tech. A compliant fork changes its own identity (e.g. *"SecUtility"*) while acknowledging its heritage:  
 > *"SecUtility is an independent fork based on NaaB Tools (c) 2026 NaaB Tech under AGPL-3.0-only."*
-
----
-
-## 5. Alternative Terms for Commercial License Holders
-
-Holders of a valid **NaaB Commercial License** are governed by the commercial terms negotiated in their agreement, which may authorize white-label deployment or alternative brand presentation.

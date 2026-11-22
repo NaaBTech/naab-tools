@@ -77,31 +77,25 @@ NaaBTools/
 ├── CNAME # Custom domain (naabtools.ir)
 ├── README.md # Repository documentation
 ├── LICENSE # GNU Affero General Public License v3.0 (AGPL-3.0-only)
-├── CONTRIBUTING.md # Contribution guidelines & Contributor License Agreement (CLA)
+├── CONTRIBUTING.md # Contribution guidelines & DCO provenance
 ├── SECURITY.md # Security reporting policy
 ├── CHANGELOG.md # Release notes (Unreleased section + dated versions)
 ├── VERSION # Released product version (semver, validated against CHANGELOG.md)
-├── LEGAL/ # Comprehensive legal, trademark & dual-licensing policy suite
+├── LEGAL/ # Legal, trademark & open-source policy suite
 │   ├── README.md # Legal architecture overview & document map
 │   ├── TRADEMARK-POLICY.md # Brand protection, asset inventory & fork rebranding rules
 │   ├── ASSET-LICENSING.md # Proprietary brand artwork & logo copyright policy
 │   ├── COPYRIGHT-POLICY.md # AGPLv3 Section 7 additional terms & notice preservation
-│   ├── CONTRIBUTOR-LICENSE-AGREEMENT.md # Individual CLA (dual-licensing rights)
-│   ├── CORPORATE-CLA.md # Corporate entity CLA
-│   ├── cla-registry.json # Verifiable registry of approved CLA signatories
-│   ├── DUAL-LICENSING.md # Dual-licensing model (AGPL-3.0-only OR Commercial)
-│   ├── COMMERCIAL-LICENSING.md # Alternative enterprise terms & proprietary licensing options
 │   ├── THIRD-PARTY-NOTICES.md # Zero-dependency audit & open standards declarations
 │   ├── ATTRIBUTION-POLICY.md # UI & source notice retention guidelines
 │   ├── ENFORCEMENT-POLICY.md # 30-day graceful cure & compliance principles
-│   ├── LICENSE-FAQ.md # Frequently asked questions (hosting, forking, SaaS)
-│   └── VERSION-HISTORY.md # Policy revision history & governance log
+│   └── LICENSE-FAQ.md # Frequently asked questions (hosting, forking, SaaS)
 ├── .nojekyll # GitHub Pages: disable Jekyll processing
 ├── .well-known/
 │ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
 │ ├── workflows/ci.yml # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
-│ ├── workflows/compliance.yml # Legal compliance audit, SPDX verification & CLA enforcement
+│ ├── workflows/compliance.yml # Legal compliance audit, SPDX verification & DCO check
 │ ├── workflows/security.yml # Security scanning: reusable Gitleaks & Trivy workflows
 │ └── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
 ├── docs/
@@ -109,7 +103,7 @@ NaaBTools/
 │ └── BROWSER_CHECKLIST.md # Manual Firefox/Safari coverage for css/ and js/core/ changes
 ├── scripts/
 │ ├── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
-│ ├── compliance-check.py # Legal, licensing, SPDX, privacy & CLA automated verification
+│ ├── compliance-check.py # Legal, licensing, SPDX & policy automated verification
 │ ├── behavioral-tests.mjs # Pure-logic regression suite (vectors, roundtrips, fuzz)
 │ ├── init-smoke.mjs # Boots every tool + core init under a DOM stub
 │ ├── e2e-smoke.mjs # Real system Chrome over CDP, zero dependencies
@@ -370,17 +364,14 @@ NaaB Tools is genuine free and open-source software. Software source code is lic
 - **Open Source Copyleft (Source Code)**: You are free to run, study, fork, modify, and redistribute the software source code under the terms of the GNU AGPLv3. In accordance with **Section 13**, if you modify NaaB Tools and host it over a network (SaaS), you must make your modified Corresponding Source available to all network users.
 - **Brand Asset Licensing**: Official logos, favicons, PWA icons, and social graphics in `assets/` and `favicon.ico` are excluded from AGPLv3 and governed by the [Brand Asset License](./LEGAL/ASSET-LICENSING.md). Downstream forks may freely replace them with generic or custom artwork.
 - **Trademark Protection**: The names `NaaB`, `NaaB Tech`, `NaaB Tools`, individual product names, logos, and visual assets are protected brand identities owned by NaaB Tech. Independent downstream forks and derivative services must be rebranded and remove official logos as specified in our [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md) (rebranding rules do not apply to personal development forks maintained for upstream pull request contributions).
-- **Dual-Licensing for Commercial SaaS & OEM**: Organizations wishing to embed NaaB Tools into proprietary closed-source applications or run hosted services without releasing their proprietary modifications under AGPLv3 Section 13 may obtain an alternative proprietary [NaaB Commercial License](./LEGAL/COMMERCIAL-LICENSING.md).
-- **Contributor Governance**: All contributions are accepted under the [NaaB Contributor License Agreement (CLA)](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md). Contributors retain their copyright while granting NaaB Tech non-exclusive dual-licensing rights.
+- **Contributor Governance**: Contributions are welcomed under standard open-source inbound=outbound licensing (GNU AGPL-3.0-only). Contributors retain copyright in their own contributions and certify provenance via the Developer Certificate of Origin (DCO sign-off). No CLA or bilateral contract is required.
 
 For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
 - [Software License (GNU AGPLv3)](./LICENSE)
+- [Contribution Guidelines & DCO](./CONTRIBUTING.md)
 - [Trademark Policy & Brand Inventory](./LEGAL/TRADEMARK-POLICY.md)
 - [Brand Asset & Artwork Licensing](./LEGAL/ASSET-LICENSING.md)
 - [Copyright & Section 7 Terms](./LEGAL/COPYRIGHT-POLICY.md)
-- [Individual CLA](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md) & [Corporate CLA](./LEGAL/CORPORATE-CLA.md)
-- [CLA Signatory Registry](./LEGAL/cla-registry.json)
-- [Dual-Licensing Model](./LEGAL/DUAL-LICENSING.md) & [Commercial Licensing](./LEGAL/COMMERCIAL-LICENSING.md)
 - [Third-Party Notices](./LEGAL/THIRD-PARTY-NOTICES.md)
 - [Attribution Policy](./LEGAL/ATTRIBUTION-POLICY.md)
 - [Enforcement & Cure Policy](./LEGAL/ENFORCEMENT-POLICY.md)

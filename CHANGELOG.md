@@ -25,18 +25,14 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   - Replaced legacy proprietary license with official unmodified GNU AGPLv3.0.
   - Implemented comprehensive `LEGAL/` documentation suite:
     - `LEGAL/TRADEMARK-POLICY.md`: Independent brand protection and fork rebranding rules.
+    - `LEGAL/ASSET-LICENSING.md`: Proprietary brand artwork & logo copyright policy.
     - `LEGAL/COPYRIGHT-POLICY.md`: AGPLv3 Section 7 additional terms (7(b)–7(e)).
-    - `LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md`: Individual CLA with dual-licensing rights.
-    - `LEGAL/CORPORATE-CLA.md`: Corporate entity contributor agreement.
-    - `LEGAL/cla-registry.json`: Verifiable registry of approved individual and corporate CLA signatories.
-    - `LEGAL/DUAL-LICENSING.md` & `LEGAL/COMMERCIAL-LICENSING.md`: Enterprise dual-licensing track.
     - `LEGAL/THIRD-PARTY-NOTICES.md`: Supply chain audit declaring zero runtime dependencies and IP provenance.
     - `LEGAL/ATTRIBUTION-POLICY.md`: UI and source notice preservation standards.
     - `LEGAL/ENFORCEMENT-POLICY.md`: Community-first 30-day graceful cure commitment.
-    - `LEGAL/LICENSE-FAQ.md`: Guidance for hosting, forking, and commercial use.
-    - `LEGAL/VERSION-HISTORY.md`: Legal governance and policy revision tracking.
+    - `LEGAL/LICENSE-FAQ.md`: Guidance for hosting, forking, and permissions.
   - Added SPDX license headers (`SPDX-License-Identifier: AGPL-3.0-only`) and Copyright notices across all 30 runtime JavaScript modules.
-  - Created root and `.github/` `CONTRIBUTING.md` guidelines detailing two-layer governance: DCO commit sign-offs and verifiable CLA registration.
+  - Created root and `.github/` `CONTRIBUTING.md` guidelines detailing standard open-source inbound=outbound AGPL-3.0-only licensing and Developer Certificate of Origin (DCO) commit sign-offs with no bilateral contracts or CLAs.
   - Implemented automated compliance validation suite (`scripts/compliance-check.py`) and GitHub Actions workflow (`.github/workflows/compliance.yml`).
 - Universal `Ctrl+Enter` / `Cmd+Enter` keyboard execution shortcut across all
   text-input tools (Encoder, Hash, AES, JWT, JSON, Regex, Diff, Codeshot,

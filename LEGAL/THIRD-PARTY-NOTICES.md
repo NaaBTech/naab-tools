@@ -54,16 +54,16 @@ The following open-source tool is utilized strictly within local development env
 
 ## 4. Intellectual Property Provenance Audit
 
-| Code Category | Provenance & Authorship | Licensing Status | Commercial Relicensing Eligibility |
+| Code Category | Provenance & Authorship | Licensing Status | Licensing & Rights Scope |
 | :--- | :--- | :--- | :--- |
-| **Core & Tool Source (`js/`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Fully eligible; owned and licensed by NaaB Tech |
-| **Styles & Markup (`css/`, `*.html`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Fully eligible; owned and licensed by NaaB Tech |
+| **Core & Tool Source (`js/`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Owned by registered company trading as NaaB Tech |
+| **Styles & Markup (`css/`, `*.html`)** | 100% authored by Mohammad Hadadpour for NaaB Tech | AGPL-3.0-only | Owned by registered company trading as NaaB Tech |
 | **Brand Assets (`icons/`, SVG logos)** | First-party brand assets created for NaaB Tech | Proprietary Trademark / Brand Assets | Excluded from AGPLv3; owned and controlled by NaaB Tech |
-| **Standards Algorithms (UUID, JWT)** | Clean-room implementation of open RFCs | AGPL-3.0-only | Fully eligible; standard open algorithms |
-| **Future External Contributions** | Verified community authors | AGPL-3.0-only + CLA | Fully eligible via CLA Section 2 commercial sublicensing grant |
+| **Standards Algorithms (UUID, JWT)** | Clean-room implementation of open RFCs | AGPL-3.0-only | Standard open algorithms |
+| **Community Contributions** | Verified open-source contributors | AGPL-3.0-only (DCO) | Licensed under AGPL-3.0-only; authors retain copyright |
 | **Offline Test Tooling (`axe-core`)** | Deque Systems (MPL-2.0) | Test Cache Only | Excluded; never bundled into production |
 
 > [!NOTE]
 > Copyright ownership and licensing authority in original project materials are held by the registered company operating under the commercial trade name and public brand **NaaB Tech**, with Mohammad Hadadpour recognized as original human author and developer, founder, and CEO. Public-facing distribution and licensing administration are conducted under the NaaB Tech identity. There are no third-party claims or unassigned author rights.
 
-Because there are zero third-party runtime dependencies, the entire production software estate is legally clean, unencumbered by copyleft contamination from external libraries, and fully eligible for NaaB Tech's commercial dual-licensing track.
+Because there are zero third-party runtime dependencies, the entire production software estate is legally clean, unencumbered by third-party copyleft contamination from external libraries, and distributed uniformly under the GNU AGPLv3.

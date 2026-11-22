@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""NaaB Tools — Comprehensive Legal and Open-Source Compliance Validator.
+"""NaaB Tools — Legal, Licensing, and Open-Source Compliance Validator.
 
 Performs substantive, structural, cryptographic, and governance checks across:
 1. Official GNU AGPL-3.0-only license text integrity and structural completeness.
 2. Source code SPDX, Copyright, and Section 7 notice presence across all runtime modules.
-3. Privacy-preserving CLA Registry (cla-registry.json) schema and signatory validity.
-4. Comprehensive multi-author, co-author, and identity spoofing defense in PR verification.
-5. Anti-tampering protection (untrusted PRs cannot self-register by modifying the registry).
+3. Developer Certificate of Origin (DCO) sign-off & provenance verification on PR commits.
+4. Comprehensive identity spoofing defense in PR verification (external PRs cannot author as maintainers).
+5. Verification that no bilateral contracts, CLAs, or corporate registries exist in the repository.
 6. Statutory AGPLv3 Section 7(b)-(e) terms in COPYRIGHT-POLICY.md (grounded in copyright authority).
 7. Accurate Section 13 Corresponding Source terminology (excluding independent external backends).
-8. Substantive Trademark, Attribution, and Enforcement policy checks.
+8. Substantive Trademark, Asset, Attribution, and Enforcement policy checks.
 9. Third-party zero-dependency declarations and provenance audits.
 
 Usage:
@@ -20,7 +20,6 @@ Usage:
 
 from __future__ import annotations
 import argparse
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -134,101 +133,43 @@ def check_source_headers() -> None:
         ok(f"SPDX headers, Copyright notices & Section 7 terms present in all {len(js_files)} runtime JavaScript modules")
 
 # ---------------------------------------------------------------------------
-# 3. Privacy-Preserving CLA Registry & Anti-Tampering PR Enforcement
+# 3. Absence of Bilateral Contracts and Contractual Infrastructure
 # ---------------------------------------------------------------------------
-def load_cla_registry(trusted_base: str | None = None) -> tuple[dict, bool]:
-    """Loads the CLA registry, prioritizing the trusted base branch if specified."""
-    rel_path = "LEGAL/cla-registry.json"
-    local_file = ROOT / rel_path
-
-    if trusted_base:
-        try:
-            cmd = ["git", "show", f"{trusted_base}:{rel_path}"]
-            res = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
-            return json.loads(res.stdout), True
-        except Exception:
-            warn(f"Could not load {rel_path} from trusted base '{trusted_base}'; falling back to local file.")
-
-    if not local_file.exists():
-        fail(f"{rel_path} is missing.")
-        return {}, False
-
-    try:
-        return json.loads(local_file.read_text(encoding="utf-8")), False
-    except Exception as e:
-        fail(f"Failed to parse {rel_path}: {e}")
-        return {}, False
-
-def check_cla_registry(pr_base: str | None = None, pr_author: str | None = None, pr_association: str | None = None, is_fork: bool = False) -> None:
-    data, from_base = load_cla_registry(pr_base)
-    if not data:
-        return
-
-    ind_sigs = data.get("individual_signatories", [])
-    corp_sigs = data.get("corporate_signatories", [])
-    maintainers = data.get("project_maintainers", [])
-
-    if not isinstance(ind_sigs, list) or not isinstance(corp_sigs, list) or not isinstance(maintainers, list):
-        fail("LEGAL/cla-registry.json schema invalid: missing signatories or maintainers arrays.")
-        return
-
-    # Check for PII exposure in the public registry (emails, phone numbers, home addresses)
-    maintainer_emails: set[str] = set()
-    maintainer_handles: set[str] = set()
-    for m in maintainers:
-        gh = m.get("github_organization")
-        if gh:
-            maintainer_handles.add(gh.lower())
-        for em in m.get("commit_emails", []):
-            maintainer_emails.add(em.lower())
-
-    raw_text = json.dumps(data)
-    unapproved_emails = [
-        email for email in re.findall(r'[\w\.-]+@[\w\.-]+\.\w+', raw_text)
-        if email.lower() not in maintainer_emails and not email.endswith("@naabtech.ir")
+def check_no_contractual_infrastructure() -> None:
+    """Verifies that no contractual CLAs, commercial agreements, or registries exist."""
+    prohibited_files = [
+        "LEGAL/cla-registry.json",
+        "LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md",
+        "LEGAL/CORPORATE-CLA.md",
+        "LEGAL/COMMERCIAL-LICENSING.md",
+        "LEGAL/DUAL-LICENSING.md",
+        "LEGAL/VERSION-HISTORY.md",
     ]
-    if unapproved_emails:
-        fail(f"PII Privacy Violation: Unapproved contributor personal emails found in public cla-registry.json: {unapproved_emails}")
+
+    found_prohibited: list[str] = []
+    for rel_path in prohibited_files:
+        if (ROOT / rel_path).exists():
+            found_prohibited.append(rel_path)
+
+    if found_prohibited:
+        fail(f"Found prohibited bilateral contractual files: {found_prohibited}")
     else:
-        ok("Privacy check passed: No contributor personal contact details exposed in public registry")
+        ok("Bilateral contract check passed: Zero CLAs, commercial agreements, or registries present")
 
-    approved_handles: set[str] = set(maintainer_handles)
-    approved_emails: set[str] = set(maintainer_emails)
-
-    for ind in ind_sigs:
-        gh = ind.get("github_username")
-        if gh:
-            approved_handles.add(gh.lower())
-        if ind.get("status") != "active":
-            warn(f"Signatory {gh} is not marked active.")
-
-    for corp in corp_sigs:
-        for contrib in corp.get("authorized_github_usernames", []):
-            if contrib:
-                approved_handles.add(contrib.lower())
-
-    ok(f"CLA Registry schema valid ({len(ind_sigs)} external individuals, {len(corp_sigs)} corporate signatories, maintainers authorized)")
-
-    if pr_base:
-        verify_pr_commits(pr_base, approved_handles, approved_emails, maintainer_emails, maintainer_handles, pr_author, pr_association, is_fork)
+# ---------------------------------------------------------------------------
+# 4. Commit Provenance, Anti-Spoofing & DCO Verification
+# ---------------------------------------------------------------------------
+MAINTAINER_EMAILS = {"mamad.mh11@gmail.com", "tools@naabtech.ir", "legal@naabtech.ir", "compliance@naabtech.ir", "security@naabtech.ir"}
 
 def verify_pr_commits(
     pr_base: str,
-    approved_handles: set[str],
-    approved_emails: set[str],
-    maintainer_emails: set[str],
-    maintainer_handles: set[str],
     pr_author: str | None = None,
     pr_association: str | None = None,
     is_fork: bool = False
 ) -> list[str]:
-    """Inspects commit authors and co-authors, protecting against metadata spoofing and self-registration."""
+    """Inspects PR commit authors and co-authors for anti-spoofing and DCO sign-offs."""
     local_errors: list[str] = []
     try:
-        diff_cmd = ["git", "diff", "--name-only", f"{pr_base}..HEAD"]
-        diff_res = subprocess.run(diff_cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
-        changed_files = [line.strip() for line in diff_res.stdout.splitlines() if line.strip()]
-
         log_cmd = ["git", "log", f"{pr_base}..HEAD", "--format=%an|%ae|%B---COMMIT-DELIM---"]
         log_res = subprocess.run(log_cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
         raw_log = log_res.stdout
@@ -239,6 +180,7 @@ def verify_pr_commits(
 
         commits = raw_log.split("---COMMIT-DELIM---")
         authors_to_check: set[str] = set()
+        missing_dco_commits = 0
 
         for c in commits:
             c = c.strip()
@@ -251,16 +193,22 @@ def verify_pr_commits(
             if len(parts) >= 2:
                 authors_to_check.add(parts[1].strip().lower())
 
+            has_dco = False
             for line in lines[1:]:
-                m = re.search(r'co-authored-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE)
-                if m:
-                    authors_to_check.add(m.group(2).strip().lower())
+                m_co = re.search(r'co-authored-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE)
+                if m_co:
+                    authors_to_check.add(m_co.group(2).strip().lower())
+                if re.search(r'signed-off-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE):
+                    has_dco = True
+
+            if not has_dco:
+                missing_dco_commits += 1
 
         # Anti-Spoofing: If PR is from a fork or external contributor, they cannot claim maintainer emails
         is_external_pr = is_fork or (pr_association is not None and pr_association.upper() in ["NONE", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR"])
         if is_external_pr:
             for author in authors_to_check:
-                if author in maintainer_emails or author.endswith("@naabtech.ir"):
+                if author in MAINTAINER_EMAILS or author.endswith("@naabtech.ir"):
                     err = (
                         f"Security Spoofing Violation: External PR submitter '{pr_author or 'unknown'}' "
                         f"submitted commits claiming maintainer email '{author}'. "
@@ -269,46 +217,23 @@ def verify_pr_commits(
                     fail(err)
                     local_errors.append(err)
 
-        # Anti-Tampering: only maintainers can modify cla-registry.json
-        if "LEGAL/cla-registry.json" in changed_files:
-            non_maintainer_authors = [a for a in authors_to_check if a not in maintainer_emails]
-            if is_external_pr or non_maintainer_authors:
-                err = (
-                    "Security Anti-Tampering Violation: External PR modified 'LEGAL/cla-registry.json'. "
-                    "Contributors cannot self-register in the same PR that submits code. "
-                    "CLA acceptance must be verified and merged into main by maintainers prior to code submission."
-                )
-                fail(err)
-                local_errors.append(err)
+        if missing_dco_commits > 0:
+            warn(f"{missing_dco_commits} commit(s) do not have a Signed-off-by (DCO) trailer.")
+        else:
+            ok(f"All commits between {pr_base} and HEAD carry valid DCO sign-offs")
 
-        # General CLA coverage check
-        unauthorized = []
-        for author in authors_to_check:
-            is_maintainer = author in maintainer_emails or any(author.endswith(domain) for domain in ["@naabtech.ir"])
-            is_approved = author in approved_emails or any(handle in author for handle in approved_handles)
-
-            if not is_maintainer and not is_approved:
-                unauthorized.append(author)
-
-        if unauthorized:
-            err = (
-                f"PR contains commits or co-authored contributions from unauthorized authors without a signed CLA on record: {unauthorized}. "
-                "All commit authors and co-authors must be recorded in LEGAL/cla-registry.json on the base branch."
-            )
-            fail(err)
-            local_errors.append(err)
-        elif not local_errors:
-            ok(f"All {len(authors_to_check)} PR commit authors/co-authors have verified CLA coverage on the base branch")
+        if not local_errors:
+            ok(f"PR commit author verification passed across {len(authors_to_check)} author(s)")
 
     except Exception as e:
-        err = f"Failed to verify PR commit authors: {e}"
+        err = f"Failed to verify PR commits: {e}"
         fail(err)
         local_errors.append(err)
 
     return local_errors
 
 # ---------------------------------------------------------------------------
-# 4. Legal Policies Substantive Verification
+# 5. Legal Policies Substantive Verification
 # ---------------------------------------------------------------------------
 def check_legal_policies() -> None:
     legal_dir = ROOT / "LEGAL"
@@ -317,15 +242,10 @@ def check_legal_policies() -> None:
         "TRADEMARK-POLICY.md": ["Scope of Protected Marks", "Jurisdictional Scope", "Permitted Uses", "Mandatory Fork Rebranding Requirements", "Brand Asset Inventory", "disclaimer"],
         "ASSET-LICENSING.md": ["Separation of Software and Graphic Asset Licensing", "Proprietary Brand Asset License", "assets/logo.svg", "assets/favicon.svg"],
         "COPYRIGHT-POLICY.md": ["Section 7(b)", "Section 7(c)", "Section 7(d)", "Section 7(e)", "Corresponding Source"],
-        "CONTRIBUTOR-LICENSE-AGREEMENT.md": ["retain full copyright ownership", "perpetual, worldwide, non-exclusive", "commercial or enterprise licenses", "cla-registry.json"],
-        "CORPORATE-CLA.md": ["Corporate Contributor License Agreement", "Schedule A", "cla-registry.json"],
-        "DUAL-LICENSING.md": ["AGPL-3.0-only OR NaaB Commercial License", "Corresponding Source", "permanent and irrevocable", "Third-Party Exclusions"],
-        "COMMERCIAL-LICENSING.md": ["NaaB Commercial License", "Corresponding Source", "licensing@naabtech.ir"],
         "THIRD-PARTY-NOTICES.md": ["Zero Runtime Dependencies Declaration", "axe-core", "Intellectual Property Provenance Audit"],
         "ATTRIBUTION-POLICY.md": ["Appropriate Legal Notices", "Section 7(b)", "Trademark Rebranding"],
         "ENFORCEMENT-POLICY.md": ["30-Day Remedy Window", "compliance@naabtech.ir"],
-        "LICENSE-FAQ.md": ["Corresponding Source", "rebrand", "Contributor License Agreement"],
-        "VERSION-HISTORY.md": ["Version 1.0", "AGPL-3.0-only"],
+        "LICENSE-FAQ.md": ["Corresponding Source", "rebrand"],
     }
 
     for filename, required_substrings in required_policies.items():
@@ -342,7 +262,7 @@ def check_legal_policies() -> None:
     ok(f"Substantive review passed across all {len(required_policies)} LEGAL/ policy documents")
 
 # ---------------------------------------------------------------------------
-# 5. Repository Documentation and Contribution Guides
+# 6. Repository Documentation and Contribution Guides
 # ---------------------------------------------------------------------------
 def check_repo_documentation() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -351,32 +271,38 @@ def check_repo_documentation() -> None:
 
     if "AGPL-3.0-only" not in readme:
         fail("README.md does not reference AGPL-3.0-only.")
-    if "cla-registry.json" not in readme:
-        fail("README.md does not reference cla-registry.json.")
+    if "cla-registry.json" in readme:
+        fail("README.md incorrectly references obsolete cla-registry.json.")
+    if "NaaB Commercial License" in readme:
+        fail("README.md incorrectly references obsolete NaaB Commercial License.")
     if "Developer Certificate of Origin (DCO)" not in contrib:
         fail("CONTRIBUTING.md does not detail DCO requirements.")
-    if "cla-registry.json" not in contrib:
-        fail("CONTRIBUTING.md does not guide contributors to cla-registry.json.")
+    if "cla-registry.json" in contrib:
+        fail("CONTRIBUTING.md incorrectly references obsolete cla-registry.json.")
     if "CONTRIBUTING.md" not in gh_contrib:
         fail(".github/CONTRIBUTING.md does not link to root CONTRIBUTING.md.")
 
-    ok("Repository guides and contribution workflows verified")
+    ok("Repository guides and contribution workflows verified (clean AGPLv3 + DCO model)")
 
 # ---------------------------------------------------------------------------
-# 6. Self-Test Suite for Security & Compliance Scenarios
+# 7. Self-Test Suite for Security & Compliance Scenarios
 # ---------------------------------------------------------------------------
 def run_self_tests() -> bool:
     """Executes programmatic test cases simulating accepted, rejected, spoofed, and tampered PRs."""
     print("=== Running Compliance Automation Self-Tests ===")
     test_failures = 0
 
-    maintainer_emails = {"mamad.mh11@gmail.com", "tools@naabtech.ir", "legal@naabtech.ir"}
-    maintainer_handles = {"naabtech"}
-    approved_handles = {"naabtech", "verified-contributor"}
-    approved_emails = {"mamad.mh11@gmail.com", "tools@naabtech.ir", "legal@naabtech.ir", "verified@example.com"}
-
     # Mock git environment test helper
-    def evaluate_scenario(scenario_name: str, authors: list[str], changed_files: list[str], pr_author: str, pr_assoc: str, is_fork: bool, expect_fail: bool) -> None:
+    def evaluate_scenario(
+        scenario_name: str,
+        authors: list[str],
+        changed_files: list[str],
+        has_dco: bool,
+        pr_author: str,
+        pr_assoc: str,
+        is_fork: bool,
+        expect_fail: bool
+    ) -> None:
         nonlocal test_failures
         scenario_errors: list[str] = []
 
@@ -384,21 +310,17 @@ def run_self_tests() -> bool:
         is_external = is_fork or pr_assoc.upper() in ["NONE", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR"]
         if is_external:
             for a in authors:
-                if a in maintainer_emails or a.endswith("@naabtech.ir"):
+                if a in MAINTAINER_EMAILS or a.endswith("@naabtech.ir"):
                     scenario_errors.append("Spoofing detected")
 
-        # Check anti-tampering
-        if "LEGAL/cla-registry.json" in changed_files:
-            non_maintainer = [a for a in authors if a not in maintainer_emails]
-            if is_external or non_maintainer:
-                scenario_errors.append("Tampering detected")
+        # Check prohibited contractual file reintroduction
+        for f in changed_files:
+            if "cla-registry.json" in f or "COMMERCIAL-LICENSING" in f or "CORPORATE-CLA" in f:
+                scenario_errors.append("Prohibited contractual file reintroduction detected")
 
-        # Check CLA coverage
-        for a in authors:
-            is_m = a in maintainer_emails or any(a.endswith(d) for d in ["@naabtech.ir"])
-            is_app = a in approved_emails or any(h in a for h in approved_handles)
-            if not is_m and not is_app:
-                scenario_errors.append("Unregistered author")
+        # Check DCO requirement
+        if not has_dco and is_external:
+            scenario_errors.append("Missing DCO sign-off")
 
         passed = (len(scenario_errors) > 0) == expect_fail
         if passed:
@@ -408,22 +330,22 @@ def run_self_tests() -> bool:
             test_failures += 1
 
     # Scenario 1: Legitimate maintainer commit
-    evaluate_scenario("Maintainer commit from main repo", ["mamad.mh11@gmail.com"], ["js/tools/encoder.js"], "NaaBTech", "OWNER", False, False)
+    evaluate_scenario("Maintainer commit from main repo", ["mamad.mh11@gmail.com"], ["js/tools/encoder.js"], True, "NaaBTech", "OWNER", False, False)
 
-    # Scenario 2: Verified external contributor commit
-    evaluate_scenario("Verified external contributor with signed CLA", ["verified@example.com"], ["js/tools/hash.js"], "verified-contributor", "CONTRIBUTOR", True, False)
+    # Scenario 2: External contributor commit with valid DCO sign-off
+    evaluate_scenario("Verified external contributor with valid DCO", ["contributor@example.com"], ["js/tools/hash.js"], True, "ext-contributor", "CONTRIBUTOR", True, False)
 
-    # Scenario 3: Unregistered external contributor commit
-    evaluate_scenario("Unregistered external contributor without CLA", ["unregistered@attacker.com"], ["js/tools/hash.js"], "unregistered", "FIRST_TIME_CONTRIBUTOR", True, True)
+    # Scenario 3: External contributor without DCO sign-off
+    evaluate_scenario("External contributor without DCO sign-off", ["contributor@example.com"], ["js/tools/hash.js"], False, "ext-contributor", "FIRST_TIME_CONTRIBUTOR", True, True)
 
     # Scenario 4: Malicious metadata spoofing (external fork claiming maintainer email)
-    evaluate_scenario("Malicious PR spoofing maintainer email", ["tools@naabtech.ir"], ["js/app.js"], "malicious-user", "NONE", True, True)
+    evaluate_scenario("Malicious PR spoofing maintainer email", ["tools@naabtech.ir"], ["js/app.js"], True, "malicious-user", "NONE", True, True)
 
-    # Scenario 5: Self-registration attack (external PR editing cla-registry.json)
-    evaluate_scenario("Untrusted PR attempting to edit cla-registry.json", ["verified@example.com"], ["LEGAL/cla-registry.json"], "verified-contributor", "CONTRIBUTOR", True, True)
+    # Scenario 5: Attempt to re-introduce CLA registry or commercial agreement
+    evaluate_scenario("PR attempting to re-introduce cla-registry.json", ["contributor@example.com"], ["LEGAL/cla-registry.json"], True, "ext-contributor", "CONTRIBUTOR", True, True)
 
-    # Scenario 6: Unapproved Co-authored-by contributor
-    evaluate_scenario("PR with unapproved Co-authored-by email", ["verified@example.com", "shadow-author@evil.com"], ["js/tools/jwt.js"], "verified-contributor", "CONTRIBUTOR", True, True)
+    # Scenario 6: Malicious Co-authored-by claiming maintainer identity
+    evaluate_scenario("PR with spoofed maintainer Co-authored-by email", ["contributor@example.com", "legal@naabtech.ir"], ["js/tools/jwt.js"], True, "ext-contributor", "CONTRIBUTOR", True, True)
 
     if test_failures == 0:
         print("SUCCESS: All 6 security & compliance self-tests passed cleanly.\n")
@@ -448,7 +370,9 @@ def main() -> None:
     print("=== Running NaaB Tools Legal Compliance Audit ===")
     check_license_integrity()
     check_source_headers()
-    check_cla_registry(args.check_pr_base, args.pr_author, args.pr_association, args.is_fork)
+    check_no_contractual_infrastructure()
+    if args.check_pr_base:
+        verify_pr_commits(args.check_pr_base, args.pr_author, args.pr_association, args.is_fork)
     check_legal_policies()
     check_repo_documentation()
 

@@ -19,37 +19,29 @@ Before writing code, please understand the non-negotiable architectural principl
 
 ---
 
-## 2. Contributor Governance: CLA and DCO
+## 2. Contributor Governance: Developer Certificate of Origin (DCO) & AGPLv3 Licensing
 
-To protect contributors, users, and the project's long-term sustainability, **NaaB Tech** enforces a strict two-layer contribution governance framework:
+NaaB Tools follows the standard, proven open-source contribution model:
 
-### Layer 1: Developer Certificate of Origin (DCO)
-Every commit submitted to NaaB Tools must include a `Signed-off-by` trailer certifying code origin under the Developer Certificate of Origin:
+- **Inbound = Outbound Licensing**: All contributions submitted to NaaB Tools are licensed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**. When you submit code, documentation, or fixes, you grant downstream recipients the standard rights and freedoms guaranteed by AGPLv3.
+- **Copyright Retention**: You retain full copyright ownership of your original contributions. NaaB Tech does not require or demand copyright assignment.
+- **No Bilateral Contracts or CLAs**: You are **never required** to sign a Contributor License Agreement (CLA), Corporate CLA, or negotiated contract to contribute. No execution blocks, registry applications, or bilateral legal paperwork exist.
+- **Developer Certificate of Origin (DCO)**: To certify commit provenance and legal right to contribute under AGPLv3, each commit should include a standard `Signed-off-by` trailer (`git commit -s`):
+
 ```bash
 git commit -s -m "feat(tool): add new parser feature
 
 Signed-off-by: Your Full Name <you@example.com>"
 ```
 
-### Layer 2: Contributor License Agreement (CLA) Acceptance
-> [!IMPORTANT]
-> **A `Signed-off-by` commit trailer alone does NOT constitute CLA acceptance.**  
-> While DCO certifies commit provenance, you must also be an active signatory in the [NaaB CLA Registry (`LEGAL/cla-registry.json`)](./LEGAL/cla-registry.json) to grant dual-licensing rights.
+### The Developer Certificate of Origin (DCO)
+By adding a `Signed-off-by` trailer to your commit, you certify the standard [Developer Certificate of Origin 1.1](https://developercertificate.org/):
+1. The contribution was created in whole or in part by you, and you have the right to submit it under the project's open-source license (`AGPL-3.0-only`); or
+2. The contribution is based upon previous work covered under an appropriate open-source license that allows submission under the same license; or
+3. The contribution was provided directly to you by someone who certified (1) or (2) and you have not modified it.
 
-- **You retain full copyright ownership of your contribution.** You are not assigning your copyright to NaaB Tech.
-- **Permanent Open Source Guarantee**: Your code will always be distributed to the world as free and open-source software under the GNU AGPLv3.
-- You grant the registered company trading as NaaB Tech a perpetual, worldwide, non-exclusive, royalty-free, sublicensable license to distribute your contribution under the **GNU AGPLv3** and under alternative commercial enterprise licenses.
-- You provide a standard patent license grant to protect users of the software.
-
-#### How to Record CLA Acceptance
-1. **Individual Contributors**:
-   - Read the [Individual Contributor License Agreement](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md).
-   - Submit your electronic acceptance to **`cla@naabtech.ir`** with your full name, GitHub username, and verified email.
-   - To protect contributor privacy, your personal contact information is archived securely and never exposed in public git logs. Maintainers record your GitHub username in [`LEGAL/cla-registry.json`](./LEGAL/cla-registry.json).
-   - *Security Note*: Pull requests cannot self-register by modifying the registry in their own branch; additions must be verified and merged by maintainers.
-2. **Corporate Contributors**:
-   - If you are contributing code owned by your employer, your organization must execute the [Corporate CLA](./LEGAL/CORPORATE-CLA.md).
-   - An authorized corporate officer submits the executed agreement to `cla@naabtech.ir`. Once approved, designated employee GitHub usernames are added to the registry.
+> [!NOTE]
+> **DCO vs. CLA Distinction**: The DCO is an attestation of authorship provenance and licensing right. It is **NOT** a copyright assignment, a Contributor License Agreement, or an authorization for proprietary commercial relicensing.
 
 ---
 
@@ -98,7 +90,7 @@ node scripts/precache-budget.mjs
 ### Step 5: Submit Pull Request
 - Create a feature branch (`git checkout -b feat/my-improvement`).
 - Commit with clear, descriptive commit messages following Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`).
-- Remember to include `-s` to sign the DCO/CLA.
+- Remember to include `-s` to sign off under the Developer Certificate of Origin (DCO).
 - Push your branch and open a PR against `main`.
 
 ---

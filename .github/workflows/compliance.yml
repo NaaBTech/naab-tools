@@ -1,7 +1,7 @@
 name: Open Source & Legal Compliance
 
 # Verifies licensing integrity, legal documentation completeness,
-# SPDX identifier conformity, and Contributor License Agreement (CLA) enforcement.
+# SPDX identifier conformity, and Developer Certificate of Origin (DCO) verification.
 on:
   push:
     branches: [main]
