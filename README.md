@@ -83,8 +83,7 @@ NaaBTools/
 ├── VERSION # Released product version (semver, validated against CHANGELOG.md)
 ├── LEGAL/ # Comprehensive legal, trademark & dual-licensing policy suite
 │   ├── README.md # Legal architecture overview & document map
-│   ├── TRADEMARK-POLICY.md # Brand protection & mandatory fork rebranding rules
-│   ├── BRAND-REGISTER.md # Evidentiary record of brand marks, first-use dates, and specimens
+│   ├── TRADEMARK-POLICY.md # Brand protection, asset inventory & fork rebranding rules
 │   ├── ASSET-LICENSING.md # Proprietary brand artwork & logo copyright policy
 │   ├── COPYRIGHT-POLICY.md # AGPLv3 Section 7 additional terms & notice preservation
 │   ├── CONTRIBUTOR-LICENSE-AGREEMENT.md # Individual CLA (dual-licensing rights)
@@ -376,8 +375,7 @@ NaaB Tools is genuine free and open-source software. Software source code is lic
 
 For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
 - [Software License (GNU AGPLv3)](./LICENSE)
-- [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md)
-- [Brand Evidence Register](./LEGAL/BRAND-REGISTER.md)
+- [Trademark Policy & Brand Inventory](./LEGAL/TRADEMARK-POLICY.md)
 - [Brand Asset & Artwork Licensing](./LEGAL/ASSET-LICENSING.md)
 - [Copyright & Section 7 Terms](./LEGAL/COPYRIGHT-POLICY.md)
 - [Individual CLA](./LEGAL/CONTRIBUTOR-LICENSE-AGREEMENT.md) & [Corporate CLA](./LEGAL/CORPORATE-CLA.md)

@@ -8,7 +8,7 @@
 
 ## 1. Purpose
 
-This Corporate Contributor License Agreement ("Agreement") applies when contributions to **NaaB Tools** ("the Project") are submitted by employees, contractors, or agents of an organization, corporation, university, or other legal entity ("Entity").
+This Corporate Contributor License Agreement ("Agreement") applies when contributions to **NaaB Tools** ("the Project") are submitted to **NaaB Tech** (the technology venture founded and operated by Mohammad Hadadpour, "NaaB Tech") by employees, contractors, or agents of an organization, corporation, university, or other legal entity ("Entity").
 
 The purpose of this Agreement is to ensure that contributions made within the scope of employment or commercial agency carry the necessary legal authorizations, patent licenses, and dual-licensing rights.
 

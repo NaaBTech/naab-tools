@@ -4,7 +4,7 @@
 **Effective Date**: 2026-11-20  
 **Maintained by**: NaaB Tech Legal Affairs (`legal@naabtech.ir`)  
 
-Thank you for your interest in contributing to **NaaB Tools** ("the Project"), maintained by **NaaB Tech** ("the Organization").
+Thank you for your interest in contributing to **NaaB Tools** ("the Project"), maintained and published by **NaaB Tech** (the technology venture founded and operated by Mohammad Hadadpour, referred to herein as "the Organization" or "NaaB Tech").
 
 In order to clarify intellectual property rights, protect the community, and ensure the long-term legal sustainability of the Project, NaaB Tech requires all individual contributors to agree to this Contributor License Agreement ("Agreement").
 

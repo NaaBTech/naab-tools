@@ -21,8 +21,7 @@ NaaB Tech maintains a dual-licensing and strong trademark governance architectur
 | Document | Primary Focus | Key Audience |
 | :--- | :--- | :--- |
 | [LICENSE](../LICENSE) | Full text of GNU Affero General Public License v3.0 (`AGPL-3.0-only`) | All users, developers, operators |
-| [TRADEMARK-POLICY.md](./TRADEMARK-POLICY.md) | Guidelines on logos, names, product identity, and fork rebranding | Fork authors, marketers, hosts |
-| [BRAND-REGISTER.md](./BRAND-REGISTER.md) | Evidentiary record of brand marks, first-use dates, specimens, and territorial scope | Compliance auditors, trademark counsel |
+| [TRADEMARK-POLICY.md](./TRADEMARK-POLICY.md) | Trademark policy, brand asset inventory, and fork rebranding guidelines | Fork authors, marketers, hosts |
 | [ASSET-LICENSING.md](./ASSET-LICENSING.md) | Copyright licensing and usage terms for official logos and brand artwork | Distributors, fork authors, media |
 | [COPYRIGHT-POLICY.md](./COPYRIGHT-POLICY.md) | Copyright notices, AGPLv3 Section 7 terms, author rights | Developers, downstream distributors |
 | [CONTRIBUTOR-LICENSE-AGREEMENT.md](./CONTRIBUTOR-LICENSE-AGREEMENT.md) | Individual CLA granting dual-licensing rights while retaining copyright | Individual contributors |

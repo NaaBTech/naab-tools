@@ -13,7 +13,7 @@ This document records the formal revisions, updates, and governance milestones o
   - Affirmed acceptance of commercial competition and SaaS deployments under reciprocal AGPLv3 terms (including Section 13 remote network interaction source disclosure).
 - **Independent Trademark Policy (`LEGAL/TRADEMARK-POLICY.md`)**:
   - Established formal separation between copyright software permissions and trademark ownership pursuant to AGPLv3 Section 7(e).
-  - Defined protected marks (`NaaB`, `NaaB Tech`, `NaaB Tools`, tool monikers, logos, icons, trade dress).
+  - Defined protected marks (`NaaB`, `NaaB Tech`, `NaaB Tools`, tool designations, logos, and icons).
   - Codified mandatory fork rebranding rules and permitted nominative fair uses.
 - **Copyright & Section 7 Notice (`LEGAL/COPYRIGHT-POLICY.md`)**:
   - Articulated non-permissive additional terms authorized under AGPLv3 Section 7(b), 7(c), 7(d), and 7(e).

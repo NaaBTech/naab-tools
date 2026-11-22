@@ -35,11 +35,13 @@ The following inventory categorizes all brand assets owned, used, or governed by
 | Asset Category | Specific Brand Assets | Legal Classification | Governing Basis & Protection Scope |
 | :--- | :--- | :--- | :--- |
 | **Core Brand & Word Marks** | `NaaB`, `NaaB Tech`, `NaaB Tools` | Unregistered Common-Law Word Marks | Continuous commercial use, software releases, and industry recognition. Prohibits confusingly similar product or service names. |
-| **Product & Tool Designations** | *NaaB Codeshot*, *NaaB Dork Studio*, *NaaB Net Tools*, *NaaB Regex Suite*, *NaaB Hash Studio* | Product & Feature Designations | Internal tool feature names and component designations. Protection against confusing derivative product naming relies on the strength of the governing NaaB prefix mark rather than asserting independent common-law rights for each individual descriptive term. |
-| **Commercial Trade Name** | `NaaB Tech` | Commercial Trade Name & Venture Identity | Official governing and publishing entity identity. Prohibits unauthorized commercial impersonation or entity spoofing. |
+| **Product & Tool Designations** | *NaaB Codeshot*, *NaaB Dork Studio*, *NaaB Net Tools*, *NaaB Regex Suite*, *NaaB Hash Studio* | Product & Feature Designations | Tool feature names and component designations within the suite. Protection against confusing derivative product naming relies on the governing NaaB prefix mark. |
+| **Commercial Trade Name** | `NaaB Tech` | Commercial Trade Name & Venture Identity | Official governing and publishing venture identity. Prohibits unauthorized commercial impersonation or entity spoofing. |
 | **Copyrighted Brand Artwork** | Official SVG logo (`assets/logo.svg`), Favicon (`assets/favicon.svg`), PWA icons (`/icons/icon-*.png`), Social Card (`/og-image.png`) | Copyrighted Brand Artwork | First-party artistic creations owned by NaaB Tech. Governed by the Proprietary Brand Asset License (see [ASSET-LICENSING.md](./ASSET-LICENSING.md)); expressly excluded from the AGPLv3 software grant. |
 | **Digital Infrastructure & Domains** | `naabtech.ir`, `naabtools.ir`, `naab.org`, `@naabtech` (Telegram), `github.com/NaaBTech` | Project-Controlled Domains & Digital Accounts | Domains and online accounts administered and controlled by NaaB Tech / Mohammad Hadadpour as official project channels. |
-| **Trade Dress & Visual Identity** | Signature midnight/cyan visual design, typography hierarchy, and UI arrangement | Claimed Trade Dress | Unique visual presentation identifying official NaaB Tech software interfaces. Subject to legal requirements of distinctiveness, secondary meaning, and non-functionality under applicable jurisdictional unfair competition laws. |
+
+> [!NOTE]
+> **No Restriction on Generic UI Patterns or Design Conventions**: NaaB Tech does not claim exclusive ownership over standard dark/light color schemes, responsive navigation layouts, common typography hierarchies, or functional interface controls. Downstream developers and fork authors are completely free to employ standard web design conventions. Trademark protection is strictly focused on preventing consumer confusion, unauthorized use of official logos and names, and misleading claims of affiliation.
 
 ---
 
