@@ -8,7 +8,7 @@
 
 ## 1. Purpose & Parties
 
-This Corporate Contributor License Agreement ("Agreement") is entered into between the contributing entity identified in the execution block below ("Entity") and **[Full Registered Legal Entity Name], a company incorporated under the laws of [Jurisdiction], trading as NaaB Tech (the "Licensor")**, governing contributions submitted to **NaaB Tools** ("the Project") by employees, contractors, or agents of the Entity.
+This Corporate Contributor License Agreement ("Agreement") is entered into between the contributing entity identified in the execution block below ("Entity") and **[Full Registered Legal Entity Name], a company duly incorporated under the laws of [Jurisdiction], trading as NaaB Tech (the "Licensor")**, governing contributions submitted to **NaaB Tools** ("the Project") by employees, contractors, or agents of the Entity.
 
 > [!NOTE]
 > **Confidentiality & Execution Notice**: The Licensor's official registered legal name and jurisdiction are confidential corporate records not published in public repository files. In accordance with corporate governance, this placeholder is completed with verified confidential corporate entity information prior to formal execution of the agreement.
@@ -77,7 +77,7 @@ To execute this Corporate CLA:
 
 ### Licensor Execution Block (Completed Upon Formal Execution)
 
-**Licensor**: [Full Registered Legal Entity Name], a company incorporated under the laws of [Jurisdiction], trading as NaaB Tech  
+**Licensor**: [Full Registered Legal Entity Name], a company duly incorporated under the laws of [Jurisdiction], trading as NaaB Tech  
 **Authorized Corporate Signatory**: Mohammad Hadadpour, Founder & CEO (or authorized corporate representative)  
 **Corporate Email**: `legal@naabtech.ir`  
 

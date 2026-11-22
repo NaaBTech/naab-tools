@@ -23,7 +23,7 @@ This document records the formal revisions, updates, and governance milestones o
   - Published [Corporate Contributor License Agreement (`LEGAL/CORPORATE-CLA.md`)](./CORPORATE-CLA.md) for institutional and employee contributions.
 - **Commercial & Dual-Licensing Track (`LEGAL/DUAL-LICENSING.md` & `LEGAL/COMMERCIAL-LICENSING.md`)**:
   - Formalized the dual-track structure (`AGPL-3.0-only OR NaaB Commercial License`).
-  - Documented enterprise exemptions from Section 13 copyleft and commercial warranty/SLA options.
+  - Documented alternative enterprise commercial terms for Section 13 copyleft and commercial warranty/SLA options.
 - **Compliance & Supply Chain Auditing**:
   - Published [Third-Party Notices (`LEGAL/THIRD-PARTY-NOTICES.md`)](./THIRD-PARTY-NOTICES.md) verifying zero runtime external dependencies and open standards compliance (RFCs, NIST FIPS).
   - Published [Attribution Policy (`LEGAL/ATTRIBUTION-POLICY.md`)](./ATTRIBUTION-POLICY.md) detailing UI footer and source notice standards.

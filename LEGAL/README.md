@@ -12,7 +12,7 @@ NaaB Tech maintains a dual-licensing and strong trademark governance architectur
 - **Software Freedom**: Anyone may inspect, run, modify, fork, redistribute, or build upon the source code under the terms of the GNU AGPLv3.
 - **Copyleft & Network Disclosure**: Under AGPLv3 Section 13, anyone offering a modified version of NaaB Tools as a network service (SaaS) must provide access to the Corresponding Source to all users interacting with that service remotely over a computer network.
 - **Brand & Trademark Protection**: The NaaB, NaaB Tech, and NaaB Tools trademarks, brand identities, logos, and visual assets remain the exclusive property of NaaB Tech and are **NOT** licensed under the open-source software license. Third-party independent forks and redistributions must rebrand and remove official logos (rebranding rules do not apply to personal development forks maintained for upstream pull request contributions).
-- **Commercial Licensing Exemption**: Commercial enterprises requiring proprietary embedding, closed-source deployment, or exemption from the copyleft/source-disclosure obligations of AGPLv3 may purchase a commercial license directly from NaaB Tech.
+- **Alternative Commercial Licensing**: Commercial enterprises requiring proprietary embedding, closed-source deployment, or terms outside the copyleft/source-disclosure obligations of AGPLv3 may obtain an alternative proprietary commercial license directly from NaaB Tech.
 
 ---
 
@@ -28,7 +28,7 @@ NaaB Tech maintains a dual-licensing and strong trademark governance architectur
 | [CORPORATE-CLA.md](./CORPORATE-CLA.md) | Corporate CLA for contributions made by employees of organizations | Corporate & institutional contributors |
 | [cla-registry.json](./cla-registry.json) | Verifiable record of approved individual & corporate CLA signatories | Maintainers, CI, contributors |
 | [DUAL-LICENSING.md](./DUAL-LICENSING.md) | Architectural rationale and mechanisms for dual open/commercial licensing | Evaluators, commercial partners |
-| [COMMERCIAL-LICENSING.md](./COMMERCIAL-LICENSING.md) | Enterprise licensing terms, warranty exemptions, and contact process | Enterprise clients & SaaS vendors |
+| [COMMERCIAL-LICENSING.md](./COMMERCIAL-LICENSING.md) | Alternative enterprise licensing terms, commercial warranties, and procurement process | Enterprise clients & SaaS vendors |
 | [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) | Declarations regarding standards (RFCs, NIST) and zero-dependency build | Compliance auditors |
 | [ATTRIBUTION-POLICY.md](./ATTRIBUTION-POLICY.md) | Preserving attribution in source code and web interfaces (Section 7(b)) | Distributors, integrators |
 | [ENFORCEMENT-POLICY.md](./ENFORCEMENT-POLICY.md) | Compliance remediation, 30-day graceful cure, community-first enforcement | Licensees, compliance teams |

@@ -12,7 +12,7 @@ The software source code of **NaaB Tools** is licensed to the public under the *
 
 However, in accordance with standard open-source governance practices (similar to the Mozilla Foundation, Python Software Foundation, and Linux Foundation), **official logos, icons, favicons, and graphic brand assets are NOT licensed under the GNU AGPLv3**.
 
-All official graphic assets are original artistic works protected under international copyright law and remain the exclusive property of **NaaB Tech** (originally created and authored by Mohammad Hadadpour for NaaB Tech).
+All official graphic assets are original artistic works protected under international copyright law and remain the property of the registered company operating under the commercial trade name **NaaB Tech** (originally created and authored by Mohammad Hadadpour for the company).
 
 > [!IMPORTANT]
 > **Copyright vs. Trademark Distinction**:

@@ -28,7 +28,7 @@ The dual-licensing framework balances two core values:
       |     GNU AGPLv3.0       |                           |       Enterprise       |
       +------------------------+                           +------------------------+
       | * Software Freedom     |                           | * Paid subscription/fee|
-      | * Full source access   |                           | * Proprietary exemption|
+      | * Full source access   |                           | * Alternative license  |
       | * Copyleft reciprocity |                           | * No source disclosure |
       | * Section 13 applies   |                           | * Enterprise SLA       |
       |   (network disclosure) |                           | * Indemnification      |
@@ -46,14 +46,14 @@ The dual-licensing framework balances two core values:
 | **Commercial Use & Services** | Permitted (may charge for hosting/support) | Permitted (proprietary commercial terms) |
 | **Source Code Access** | Full public access | Full source access |
 | **Internal Enterprise Use** | Permitted without source release | Permitted |
-| **Public Network Deployment (SaaS)** | **Requires** public disclosure of all modified Corresponding Source (AGPLv3 §13) | **Exempt** from source disclosure; keep proprietary customizations private |
+| **Public Network Deployment (SaaS)** | **Requires** public disclosure of all modified Corresponding Source (AGPLv3 §13) | Authorized under proprietary terms to operate modified network services without source disclosure |
 | **Embedding into Closed Software** | **Prohibited** by AGPLv3 copyleft | **Permitted** under commercial grant |
 | **Fork Rebranding** | Mandatory for downstream forks ([Trademark Policy](./TRADEMARK-POLICY.md)) | Tailored co-branding or white-label options |
 | **Warranty & Indemnification** | None ("AS IS", AGPLv3 §15–16) | Commercial warranties and IP indemnification |
 | **Technical Support** | Community GitHub Issues | Guaranteed Enterprise SLA |
 
 > [!NOTE]
-> **Commercial Use Under AGPLv3**: The GNU AGPLv3 explicitly permits commercial use. You are legally free to charge for copies, hosting, support, integration, and managed services under the AGPLv3. Purchasing a NaaB Commercial License is **never required** for exercising valid AGPLv3 permissions; it is strictly an optional mechanism for entities that require proprietary exemptions from AGPLv3 copyleft (such as closed-source embedding or withholding modified source code from network users).
+> **Commercial Use Under AGPLv3**: The GNU AGPLv3 explicitly permits commercial use. You are legally free to charge for copies, hosting, support, integration, and managed services under the AGPLv3. Purchasing a NaaB Commercial License is **never required** for exercising valid AGPLv3 permissions; it is strictly an optional alternative proprietary license for entities seeking commercial terms outside the AGPLv3 copyleft framework (such as closed-source embedding or deploying modified network services without source disclosure obligations).
 
 ---
 

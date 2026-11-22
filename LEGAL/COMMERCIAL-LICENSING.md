@@ -12,7 +12,7 @@ While the open-source **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)
 
 You should consider acquiring a **NaaB Commercial License** if your organization:
 
-1. **Operates a Proprietary SaaS Platform**: You host or deploy a modified version of the NaaB Tools codebase to remote network users, but wish to keep your proprietary modifications, customized tool modules, and integrated enhancements closed-source without triggering **AGPLv3 Section 13** Corresponding Source disclosure obligations. (Note: Independent external backend systems or separate services communicating over decoupled network APIs are not captured by Section 13; this exemption covers modifications to the covered codebase itself).
+1. **Operates a Proprietary SaaS Platform**: You host or deploy a modified version of the NaaB Tools codebase to remote network users, but wish to keep your proprietary modifications, customized tool modules, and integrated enhancements closed-source without being subject to **AGPLv3 Section 13** Corresponding Source disclosure obligations. (Note: Independent external backend systems or separate services communicating over decoupled network APIs are not captured by Section 13; an alternative commercial license applies to modifications of the covered codebase itself).
 2. **Embeds into Closed-Source Commercial Products**: You wish to package NaaB Tools components into closed-source commercial desktop software, mobile applications, or hardware appliances.
 3. **Requires IP Indemnification & Warranties**: Enterprise governance or risk-management policies require contractual guarantees of non-infringement, title warranty, and defense against third-party claims (which AGPLv3 Sections 15–16 expressly disclaim).
 4. **Requires White-Label Rights**: You want to deploy the tools under your corporate brand without preserving the standard user-facing attribution notices required by AGPLv3 Section 7(b).
@@ -26,7 +26,7 @@ NaaB Tech offers tailored licensing arrangements:
 
 ### 2.1 Enterprise Cloud Edition
 - **Target**: Cloud service providers and SaaS platforms.
-- **Key Terms**: Full exemption from AGPLv3 Section 13 source-code disclosure for hosted network interactions; private internal branches permitted; standard technical support.
+- **Key Terms**: Alternative proprietary license terms authorizing modified network services without Section 13 source disclosure obligations; private internal branches permitted; standard technical support.
 
 ### 2.2 OEM & Embedded Edition
 - **Target**: Software vendors, ISVs, and hardware manufacturers.
@@ -44,7 +44,7 @@ To evaluate or purchase a NaaB Commercial License:
 
 1. **Initial Inquiry**: Contact our enterprise licensing team at **`licensing@naabtech.ir`** with an overview of your deployment architecture, estimated user volume, and specific commercial requirements.
 2. **Architecture Review**: Our engineering and compliance team will review your integration to determine whether your intended architecture requires a commercial license or can be accommodated under standard AGPLv3 compliance.
-3. **Agreement Execution**: Mutual execution of the NaaB Commercial License Master Services Agreement (MSA) with the registered company trading as NaaB Tech (identified as `[Full Registered Legal Entity Name], a company incorporated under the laws of [Jurisdiction], trading as NaaB Tech (the "Licensor")`), executed by its authorized CEO or corporate representative.
+3. **Agreement Execution**: Mutual execution of the NaaB Commercial License Master Services Agreement (MSA) with the registered company trading as NaaB Tech (identified as `[Full Registered Legal Entity Name], a company duly incorporated under the laws of [Jurisdiction], trading as NaaB Tech (the "Licensor")`), executed by its authorized CEO or corporate representative.
 4. **Onboarding & Delivery**: Issuance of commercial license certificates and enterprise repository access.
 
 ---

@@ -90,7 +90,7 @@ NaaBTools/
 │   ├── CORPORATE-CLA.md # Corporate entity CLA
 │   ├── cla-registry.json # Verifiable registry of approved CLA signatories
 │   ├── DUAL-LICENSING.md # Dual-licensing model (AGPL-3.0-only OR Commercial)
-│   ├── COMMERCIAL-LICENSING.md # Enterprise permissions & proprietary SaaS exemptions
+│   ├── COMMERCIAL-LICENSING.md # Alternative enterprise terms & proprietary licensing options
 │   ├── THIRD-PARTY-NOTICES.md # Zero-dependency audit & open standards declarations
 │   ├── ATTRIBUTION-POLICY.md # UI & source notice retention guidelines
 │   ├── ENFORCEMENT-POLICY.md # 30-day graceful cure & compliance principles

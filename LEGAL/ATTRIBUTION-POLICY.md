@@ -57,6 +57,6 @@ There is a vital legal distinction between **Trademark Rebranding** and **Copyri
 
 ---
 
-## 5. Exemption for Commercial License Holders
+## 5. Alternative Terms for Commercial License Holders
 
-Holders of a valid **NaaB Commercial License** are contractually exempt from UI attribution obligations and may white-label the software completely in accordance with the terms of their commercial agreement.
+Holders of a valid **NaaB Commercial License** are governed by the commercial terms negotiated in their agreement, which may authorize white-label deployment or alternative brand presentation.

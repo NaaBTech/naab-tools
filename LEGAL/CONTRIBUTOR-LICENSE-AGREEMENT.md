@@ -4,7 +4,7 @@
 **Effective Date**: 2026-11-20  
 **Maintained by**: NaaB Tech Legal Affairs (`legal@naabtech.ir`)  
 
-This Contributor License Agreement ("Agreement") is entered into between You ("Contributor") and **[Full Registered Legal Entity Name], a company incorporated under the laws of [Jurisdiction], trading as NaaB Tech (the "Licensor")**, governing contributions to the **NaaB Tools** project ("the Project").
+This Contributor License Agreement ("Agreement") is entered into between You ("Contributor") and **[Full Registered Legal Entity Name], a company duly incorporated under the laws of [Jurisdiction], trading as NaaB Tech (the "Licensor")**, governing contributions to the **NaaB Tools** project ("the Project").
 
 > [!NOTE]
 > **Confidentiality & Execution Notice**: The Licensor's official registered legal name and jurisdiction are confidential corporate records not published in public repository files. In accordance with corporate governance, this placeholder is completed with verified confidential corporate entity information prior to formal execution of the agreement.
