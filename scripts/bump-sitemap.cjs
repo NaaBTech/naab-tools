@@ -72,6 +72,8 @@ const PAGES = [
   { url: '/regex/', file: 'regex/index.html', tool: 'js/tools/regex.js' },
   { url: '/diff/', file: 'diff/index.html', tool: 'js/tools/diff.js' },
   { url: '/codeshot/', file: 'codeshot/index.html', tool: 'js/tools/codeshot.js' },
+  { url: '/crontab/', file: 'crontab/index.html', tool: 'js/tools/crontab.js' },
+  { url: '/chmod/', file: 'chmod/index.html', tool: 'js/tools/chmod.js' },
   { url: '/privacy/', file: 'privacy/index.html' },
   { url: '/terms/', file: 'terms/index.html' },
   { url: '/contact/', file: 'contact/index.html', tool: 'js/tools/contact.js' },

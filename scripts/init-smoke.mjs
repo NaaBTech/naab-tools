@@ -121,6 +121,8 @@ const suites = [
   ['tools/codeshot.js', 'initCodeshotTool'],
   ['tools/pwgen.js', 'initPwgenTool'],
   ['tools/uuid.js', 'initUuidTool'],
+  ['tools/crontab.js', 'initCrontabTool'],
+  ['tools/chmod.js', 'initChmodTool'],
   ['tools/contact.js', 'initContactTool'],
   ['core/theme.js', 'initTheme'],
   ['core/search.js', 'initSearch'],

@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/manifest.webmanifest">
+<title>Chmod Calculator — Linux Permissions Converter | NaaB Tools</title>
+<meta name="description" content="Calculate and convert Linux file permissions between visual checkboxes, octal numbers (755, 644), and symbolic format (rwxr-xr-x) with ready-to-run terminal commands.">
+<meta name="author" content="NaaB Tech">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#131922" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chmod Calculator — Linux Permissions Converter | NaaB Tools">
+<meta property="og:description" content="Calculate and convert Linux file permissions between visual checkboxes, octal numbers (755, 644), and symbolic format (rwxr-xr-x) with ready-to-run terminal commands.">
+<meta property="og:site_name" content="NaaB Tools">
+<meta property="og:url" content="https://naabtools.ir/chmod/">
+<meta property="og:locale" content="en_US">
+<link rel="canonical" href="https://naabtools.ir/chmod/">
+<meta property="og:image" content="https://naabtools.ir/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@naabtech">
+<meta name="twitter:creator" content="@naabtech">
+<meta name="twitter:title" content="Chmod Calculator — Linux Permissions Converter | NaaB Tools">
+<meta name="twitter:description" content="Calculate and convert Linux file permissions between visual checkboxes, octal numbers (755, 644), and symbolic format (rwxr-xr-x) with ready-to-run terminal commands.">
+<meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
+<meta name="twitter:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
+<link rel="stylesheet" href="../css/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Chmod Calculator — Linux Permissions Converter | NaaB Tools",
+  "url": "https://naabtools.ir/chmod/",
+  "image": "https://naabtools.ir/assets/og-image.png",
+  "description": "Calculate and convert Linux file permissions between visual checkboxes, octal numbers (755, 644), and symbolic format (rwxr-xr-x) with ready-to-run terminal commands.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript",
+  "@id": "https://naabtools.ir/chmod/#app",
+  "author": {
+    "@type": "Organization",
+    "name": "NaaB Tech",
+    "url": "https://naabtech.ir",
+    "logo": "https://naabtools.ir/assets/logo.svg",
+    "sameAs": [
+      "https://t.me/NaaBTech",
+      "https://instagram.com/naabtech.ir",
+      "https://x.com/naabtech",
+      "https://linkedin.com/company/naabtech",
+      "https://github.com/NaaBTech"
+    ]
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How do Linux file permissions work?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Linux defines permissions for three tiers: Owner (User), Group, and Others (Public). Each tier can have Read (4), Write (2), and Execute (1) permissions, summing to an octal digit between 0 and 7."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What is the difference between 755 and 644?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "chmod 755 grants the owner read, write, and execute permissions while group and others get read and execute (ideal for scripts and web directories). chmod 644 allows the owner to read and write while others can only read (ideal for standard files and documents)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What are special permissions (SUID, SGID, and Sticky bit)?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "SUID (4) runs an executable with the permissions of the file owner. SGID (2) runs with the file group permissions or inherits group ID in directories. The Sticky bit (1) prevents users from deleting files owned by others in a shared directory like /tmp."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What does the -R recursive flag do?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The -R flag applies the specified permissions recursively to all files and subdirectories located within the target directory."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does this tool transmit my file paths or permissions to a server?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. All permission conversions, command formatting, and matrix calculations execute 100% locally in your browser with zero network requests."
+      }
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://naabtools.ir/"},
+    {"@type": "ListItem", "position": 2, "name": "DevOps & SysAdmin", "item": "https://naabtools.ir/"},
+    {"@type": "ListItem", "position": 3, "name": "Chmod Calculator", "item": "https://naabtools.ir/chmod/"}
+  ]
+}
+</script>
+<script src="../js/core/init.js"></script>
+</head>
+<body data-root="../">
+<noscript>
+  <div class="noscript-box">
+    <p class="noscript-title">JavaScript Required</p>
+    <p>NaaB Tools requires JavaScript to function. All tools run entirely in your browser — no data is sent to any server.</p>
+  </div>
+</noscript>
+
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- ===================== TOP BAR ===================== -->
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="hamburger" id="hamburger" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+    </button>
+    <a href="../" class="brand" id="brandHome" aria-label="NaaB Tools — go to home">
+      <img class="logo" width="42" height="42" src="../assets/logo.svg" alt="NaaB Tools logo">
+      <div>
+        <span class="brand-name">NaaB Tools</span>
+        <span class="sub">Fast. Private. Browser-native.</span>
+      </div>
+    </a>
+  </div>
+  <div class="tool-search" id="toolSearchWrap" role="search">
+    <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>
+    <input type="search" id="toolSearch" aria-keyshortcuts="Control+K Meta+K" placeholder="Search tools..." autocomplete="off" spellcheck="false" aria-label="Search tools" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <span class="search-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd></span>
+    <div class="search-results" id="searchResults" role="listbox"></div>
+  </div>
+  <div class="topbar-right">
+    <a href="https://github.com/NaaBTech/naab-tools" target="_blank" rel="noopener" class="topbar-btn" title="GitHub Repository" aria-label="GitHub repository">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+      <span class="topbar-btn-label">GitHub</span>
+    </a>
+    <button class="topbar-btn" id="shareBtn" type="button" data-action="share" title="Share this page" aria-label="Share this page" aria-haspopup="menu" aria-expanded="false">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      <span class="topbar-btn-label">Share</span>
+    </button>
+    <button class="topbar-btn" id="installBtn" type="button" data-action="install" title="Install NaaB Tools app" aria-label="Install NaaB Tools app" hidden>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="topbar-btn-label">Install</span>
+    </button>
+    <button class="theme-toggle" id="themeToggle" type="button" title="Toggle dark and light theme" aria-pressed="false" aria-label="Toggle dark and light theme">
+      <span class="dot" id="themeDot"></span>
+      <span id="themeLabel">Dark</span>
+    </button>
+  </div>
+</header>
+
+<div class="page">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="catnav" id="catnav" aria-label="Tools">
+      <div class="cat" data-cat="overview">
+        <p class="cat-btn"><span class="cat-label">Overview</span></p>
+        <ul class="cat-menu">
+          <li><a href="../" id="sidebarHome" data-tab="home"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>Home</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="crypto">
+        <p class="cat-btn"><span class="cat-label">Crypto &amp; Encoding</span></p>
+        <ul class="cat-menu">
+          <li><a href="../encoder/" data-tab="encoder"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>Encoder / Decoder</a></li>
+          <li><a href="../hash/" data-tab="hash"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span>Hash Generator</a></li>
+          <li><a href="../aes/" data-tab="aes"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>AES Encrypt / Decrypt</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="sec">
+        <p class="cat-btn"><span class="cat-label">Security &amp; Pentest</span></p>
+        <ul class="cat-menu">
+          <li><a href="../revshell/" data-tab="revshell"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>Reverse Shell</a></li>
+          <li><a href="../dork/" data-tab="dork"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>Google Dork Builder</a></li>
+          <li><a href="../jwt/" data-tab="jwt"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg></span>JWT Debugger</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="net">
+        <p class="cat-btn"><span class="cat-label">Network</span></p>
+        <ul class="cat-menu">
+          <li><a href="../ipdns/" data-tab="ipdns"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>IP / DNS Lookup</a></li>
+          <li><a href="../cidr/" data-tab="cidr"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>Subnet / CIDR</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="code">
+        <p class="cat-btn"><span class="cat-label">Code &amp; Data</span></p>
+        <ul class="cat-menu">
+          <li><a href="../json/" data-tab="json"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7c0-1.7 1.3-3 3-3 1.3 0 2 .8 2 2.3V10c0 1 .7 2 2 2-1.3 0-2 1-2 2v3.7c0 1.5-.7 2.3-2 2.3-1.7 0-3-1.3-3-3"/><path d="M20 7c0-1.7-1.3-3-3-3-1.3 0-2 .8-2 2.3V10c0 1-.7 2-2 2 1.3 0 2 1 2 2v3.7c0 1.5.7 2.3 2 2.3 1.7 0 3-1.3 3-3"/></svg></span>JSON Parser</a></li>
+          <li><a href="../ts/" data-tab="ts"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>Unix Timestamp Converter</a></li>
+          <li><a href="../regex/" data-tab="regex"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 8 4 12 8 16"/><polyline points="16 8 20 12 16 16"/><line x1="14" y1="4" x2="10" y2="20"/></svg></span>Regex Tester</a></li>
+          <li><a href="../diff/" data-tab="diff"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></span>Text Diff Checker</a></li>
+          <li><a href="../codeshot/" data-tab="codeshot"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>Code Screenshot</a></li>
+        </ul>
+      </div>
+      <div class="cat" data-cat="gen">
+        <p class="cat-btn"><span class="cat-label">Generators</span></p>
+        <ul class="cat-menu">
+          <li><a href="../pwgen/" data-tab="pwgen"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4M6 8l-4 4 4 4"/><circle cx="12" cy="12" r="3"/></svg></span>Password Generator</a></li>
+          <li><a href="../uuid/" data-tab="uuid"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="M12 12v4"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg></span>UUID Generator</a></li>
+          <li><a href="../crontab/" data-tab="crontab"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>Crontab Generator</a></li>
+        </ul>
+      </div>
+      <div class="cat has-active" data-cat="devops">
+        <p class="cat-btn"><span class="cat-label">DevOps &amp; SysAdmin</span></p>
+        <ul class="cat-menu">
+          <li><a href="../chmod/" class="active" data-tab="chmod" aria-current="page"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>Chmod Calculator</a></li>
+        </ul>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="content" id="main-content" tabindex="-1">
+    <section class="panel with-faq" id="panel-chmod" role="region" aria-label="Chmod Calculator">
+      <div class="card">
+        <h1>Chmod Calculator</h1>
+        <p class="desc">Interactive Linux file permissions calculator. Convert between visual checkboxes, octal notation (<code>755</code>, <code>644</code>), and symbolic notation (<code>-rwxr-xr-x</code>) with live terminal command generation.</p>
+
+        <!-- Permissions Matrix Table -->
+        <div class="field">
+          <span>Permissions Matrix</span>
+          <div class="u-overflow-x u-mt6">
+            <table class="u-full-width u-text-center">
+              <thead>
+                <tr>
+                  <th class="u-text-left">Scope</th>
+                  <th>Read (4)</th>
+                  <th>Write (2)</th>
+                  <th>Execute (1)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="u-text-left"><strong>Owner (User)</strong></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_ur" checked><span class="track"></span><span class="sr-only">Owner Read</span></label></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_uw" checked><span class="track"></span><span class="sr-only">Owner Write</span></label></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_ux" checked><span class="track"></span><span class="sr-only">Owner Execute</span></label></td>
+                </tr>
+                <tr>
+                  <td class="u-text-left"><strong>Group</strong></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_gr" checked><span class="track"></span><span class="sr-only">Group Read</span></label></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_gw"><span class="track"></span><span class="sr-only">Group Write</span></label></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_gx" checked><span class="track"></span><span class="sr-only">Group Execute</span></label></td>
+                </tr>
+                <tr>
+                  <td class="u-text-left"><strong>Others (Public)</strong></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_or" checked><span class="track"></span><span class="sr-only">Others Read</span></label></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_ow"><span class="track"></span><span class="sr-only">Others Write</span></label></td>
+                  <td><label class="switch"><input type="checkbox" id="perm_ox" checked><span class="track"></span><span class="sr-only">Others Execute</span></label></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Special Permissions -->
+        <div class="field u-mt10">
+          <span>Special Permissions</span>
+          <div class="pw-opts u-mt6">
+            <label class="switch"><input type="checkbox" id="perm_suid"><span class="track"></span>SetUID (4)</label>
+            <label class="switch"><input type="checkbox" id="perm_sgid"><span class="track"></span>SetGID (2)</label>
+            <label class="switch"><input type="checkbox" id="perm_sticky"><span class="track"></span>Sticky Bit (1)</label>
+          </div>
+        </div>
+
+        <!-- Bidirectional Inputs -->
+        <div class="grid-2 u-mt14">
+          <label class="field" for="chmodOctal"><span>Octal Notation</span>
+            <input type="text" id="chmodOctal" value="755" maxlength="4" class="u-mono" autocomplete="off" spellcheck="false" placeholder="755">
+          </label>
+          <label class="field" for="chmodSymbolic"><span>Symbolic Notation</span>
+            <input type="text" id="chmodSymbolic" value="-rwxr-xr-x" maxlength="10" class="u-mono" autocomplete="off" spellcheck="false" placeholder="-rwxr-xr-x">
+          </label>
+        </div>
+
+        <!-- Common Presets -->
+        <div class="chip-row u-mt10">
+          <span class="chip-row-label">Common Presets:</span>
+          <button type="button" class="chip" data-chmod-preset="755">755 (Directory / Script)</button>
+          <button type="button" class="chip" data-chmod-preset="644">644 (Standard File)</button>
+          <button type="button" class="chip" data-chmod-preset="700">700 (Private Executable)</button>
+          <button type="button" class="chip" data-chmod-preset="600">600 (Private Key / File)</button>
+          <button type="button" class="chip" data-chmod-preset="777">777 (Full Access)</button>
+          <button type="button" class="chip" data-chmod-preset="400">400 (Read-Only Private)</button>
+        </div>
+
+        <div class="field u-mt14">
+          <span>Permission Breakdown</span>
+          <div class="code-output" id="chmodDesc" aria-live="polite">Owner: Read, Write, Execute · Group: Read, Execute · Others: Read, Execute</div>
+        </div>
+
+        <!-- Terminal Command Builder -->
+        <div class="grid-2 u-mt14">
+          <label class="field" for="chmodPath"><span>Target Path (File or Directory)</span>
+            <input type="text" id="chmodPath" value="/var/www/html" class="u-mono" autocomplete="off" spellcheck="false" placeholder="/path/to/target">
+          </label>
+          <div class="field"><span>Options</span>
+            <div class="pw-opts u-mt6">
+              <label class="switch"><input type="checkbox" id="chmodRecursive"><span class="track"></span>Recursive (-R)</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="field u-mt14">
+          <span>Terminal Command</span>
+          <div class="code-output u-mono" id="chmodCommandOutput" aria-live="polite">chmod 755 /var/www/html</div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="chmodCopy">Copy Command</button>
+        </div>
+      </div>
+
+      <div class="card faq-card">
+        <h2>Frequently Asked Questions</h2>
+        <details class="faq">
+          <summary>How do Linux file permissions work?</summary>
+          <p>Linux defines permissions for three tiers: Owner (User), Group, and Others (Public). Each tier can have Read (4), Write (2), and Execute (1) permissions, summing to an octal digit between 0 and 7.</p>
+        </details>
+        <details class="faq">
+          <summary>What is the difference between 755 and 644?</summary>
+          <p>chmod 755 grants the owner read, write, and execute permissions while group and others get read and execute (ideal for scripts and web directories). chmod 644 allows the owner to read and write while others can only read (ideal for standard files and documents).</p>
+        </details>
+        <details class="faq">
+          <summary>What are special permissions (SUID, SGID, and Sticky bit)?</summary>
+          <p>SUID (4) runs an executable with the permissions of the file owner. SGID (2) runs with the file group permissions or inherits group ID in directories. The Sticky bit (1) prevents users from deleting files owned by others in a shared directory like /tmp.</p>
+        </details>
+        <details class="faq">
+          <summary>What does the -R recursive flag do?</summary>
+          <p>The -R flag applies the specified permissions recursively to all files and subdirectories located within the target directory.</p>
+        </details>
+        <details class="faq">
+          <summary>Does this tool transmit my file paths or permissions to a server?</summary>
+          <p>No. All permission conversions, command formatting, and matrix calculations execute 100% locally in your browser with zero network requests.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-col">
+      <div class="footer-brand">
+        <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
+        <span>NaaB Tools</span>
+      </div>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
+      <div class="footer-powered">
+        Powered by
+        <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 L2 12 L6 12 L6 4 Z"/><path d="M7 4 L7 12 L11 12 L11 4 Z"/><path d="M12 5 L14 5 L14 11 L12 11"/></svg>
+          NaaB Tech
+        </a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h2>Tools</h2>
+      <div class="footer-tools-inline">
+        <a href="../encoder/">Encoder / Decoder</a>
+        <a href="../hash/">Hash Generator</a>
+        <a href="../aes/">AES Encrypt / Decrypt</a>
+        <a href="../revshell/">Reverse Shell</a>
+        <a href="../dork/">Google Dork Builder</a>
+        <a href="../jwt/">JWT Debugger</a>
+        <a href="../ipdns/">IP / DNS Lookup</a>
+        <a href="../cidr/">Subnet / CIDR</a>
+        <a href="../json/">JSON Parser</a>
+        <a href="../ts/">Unix Timestamp Converter</a>
+        <a href="../pwgen/">Password Generator</a>
+        <a href="../uuid/">UUID Generator</a>
+        <a href="../crontab/">Crontab Generator</a>
+        <a href="../chmod/">Chmod Calculator</a>
+        <a href="../regex/">Regex Tester</a>
+        <a href="../diff/">Text Diff Checker</a>
+        <a href="../codeshot/">Code Screenshot</a>
+      </div>
+    </div>
+    <div class="footer-col">
+      <h2>Resources</h2>
+      <a href="../privacy/">Privacy Policy</a>
+      <a href="../terms/">Terms of Use</a>
+      <a href="../contact/">Contact</a>
+      <a href="../disclaimer/">Disclaimer</a>
+    </div>
+    <div class="footer-col">
+      <h2>Connect</h2>
+      <div class="footer-social">
+        <a href="https://t.me/NaaBTech" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></a>
+        <a href="https://instagram.com/naabtech.ir" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="https://x.com/naabtech" target="_blank" rel="noopener" aria-label="X" title="X"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
+        <a href="https://linkedin.com/company/naabtech" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+        <a href="https://github.com/NaaBTech" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 NaaB Tools. All rights reserved.</p>
+  </div>
+</footer>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
+
+<script type="module" src="../js/app.js"></script>
+</body>
+</html>

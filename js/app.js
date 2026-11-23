@@ -46,6 +46,8 @@ const TOOL_ROUTES = [
   ['shotGo', './tools/codeshot.js', 'initCodeshotTool'],
   ['pwGenerate', './tools/pwgen.js', 'initPwgenTool'],
   ['uuidGenerate', './tools/uuid.js', 'initUuidTool'],
+  ['cronInput', './tools/crontab.js', 'initCrontabTool'],
+  ['chmodOctal', './tools/chmod.js', 'initChmodTool'],
   ['contactForm', './tools/contact.js', 'initContactTool'],
 ];
 

@@ -6,7 +6,7 @@
 [![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
 > **Fast. Private. Browser-native.** 
-> A high-performance collection of 15 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
+> A high-performance collection of 17 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
 ---
 
@@ -59,6 +59,8 @@
 | **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with a layered editor surface, window chrome, right-aligned line numbers, per-language highlighting, aspect ratio presets (Auto, 16:9 for X/LinkedIn, 1:1 Square, 4:3), file drag-and-drop, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
 | **UUID Generator** | [`/uuid/`](./uuid/) | Bulk generator for RFC 9562 random UUIDv4 and 48-bit Unix millisecond time-ordered UUIDv7 identifiers (with same-millisecond monotonic ordering, clock-regression guard, optional hyphens toggle, uppercase switch, and live reformatting). |
+| **Crontab Generator** | [`/crontab/`](./crontab/) | Cron schedule builder, expression validator, human-readable explainer, and next execution prediction calculator. |
+| **Chmod Calculator** | [`/chmod/`](./chmod/) | Linux file permissions calculator with visual permission matrix, octal (755/644) and symbolic (rwxr-xr-x) bidirectional conversion, and chmod command builder. |
 
 ---
 
@@ -164,6 +166,8 @@ NaaBTools/
 │       ├── codeshot.js             # Code-to-PNG exporter (pure tokenizer + layout, Canvas raster)
 │       ├── pwgen.js                # Secure password generation & entropy
 │       ├── uuid.js                 # UUIDv4 & UUIDv7 generation
+│       ├── crontab.js              # Crontab schedule generator, validator & explainer
+│       ├── chmod.js                # Linux permissions calculator & command builder
 │       └── contact.js              # Client-side mailto contact handler (+ copy-message fallback)
 ├── encoder/index.html              # Encoder / Decoder standalone tool page
 ├── hash/index.html                 # Hash Generator standalone tool page
@@ -180,6 +184,8 @@ NaaBTools/
 ├── codeshot/index.html             # Code Screenshot standalone tool page
 ├── pwgen/index.html                # Password Generator standalone tool page
 ├── uuid/index.html                 # UUID Generator standalone tool page
+├── crontab/index.html              # Crontab Generator standalone tool page
+├── chmod/index.html                # Chmod Calculator standalone tool page
 ├── privacy/index.html              # Privacy Policy page
 ├── terms/index.html                # Terms of Use page
 ├── contact/index.html              # Contact Us page
@@ -312,7 +318,7 @@ not a deployment defect.
 
 ### 📦 Offline Precache Budget
 
-The Service Worker precaches all 15 tools, the home/legal pages and every
+The Service Worker precaches all 17 tools, the home/legal pages and every
 shipped JS/CSS module (60 entries, 1,234,755 uncompressed bytes at the
 2026-11-08 baseline). `scripts/precache-budget.json` records the baseline,
 per-file sizes, a 1,340,000-byte warning threshold and a 1,520,000-byte hard
@@ -322,7 +328,7 @@ only at the hard limit. Raising a threshold is a reviewed change, not a
 side-effect of adding an asset. Full offline behavior is asserted in E2E by
 opening every tool route with the network disabled and running a real in-page
 operation (hash vector, AES roundtrip, JSON parse, canvas export, and so on)
-for each of the 15 tools.
+for each of the 17 tools.
 
 ### 🏷️ Versioning & Release Workflow
 

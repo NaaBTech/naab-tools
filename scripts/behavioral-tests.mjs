@@ -30,6 +30,8 @@ import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } fro
 import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii } from '../js/tools/ipdns.js';
 import { tokenizeLine, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 import { formatOneUuid } from '../js/tools/uuid.js';
+import { parseCron, explainCron, getNextCronRuns } from '../js/tools/crontab.js';
+import { octalToSymbolic, symbolicToOctal, matrixToOctal, octalToMatrix, describePermissions, buildChmodCommand } from '../js/tools/chmod.js';
 import { isValidIsoDate } from './iso-date.mjs';
 
 let pass = 0, fail = 0;
@@ -625,6 +627,71 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('uuid format no-hyphens upper', formatOneUuid(raw, false, true), 'F47AC10B58CC4372A5670E02B2C3D479');
   const clean = 'f47ac10b58cc4372a5670e02b2c3d479';
   eq('uuid restore hyphens', formatOneUuid(clean, true, false), 'f47ac10b-58cc-4372-a567-0e02b2c3d479');
+}
+
+// --- crontab parser & explainer ---
+{
+  const p1 = parseCron('* * * * *');
+  eq('cron * * * * * valid', p1.valid, true);
+  eq('cron * * * * * explain', explainCron('* * * * *'), 'Every minute.');
+
+  const p2 = parseCron('0 0 * * *');
+  eq('cron 0 0 * * * valid', p2.valid, true);
+  eq('cron 0 0 * * * explain', explainCron('0 0 * * *'), 'At 00:00 (12:00 AM).');
+
+  const p3 = parseCron('*/5 * * * *');
+  eq('cron */5 * * * * valid', p3.valid, true);
+  eq('cron */5 * * * * explain', explainCron('*/5 * * * *'), 'Every 5 minutes.');
+
+  const p4 = parseCron('@hourly');
+  eq('cron @hourly valid', p4.valid, true);
+  eq('cron @hourly explain', explainCron('@hourly'), 'Every hour, on the hour.');
+
+  const p5 = parseCron('60 * * * *');
+  eq('cron invalid minute', p5.valid, false);
+
+  const p6 = parseCron('* * * *');
+  eq('cron 4 fields invalid', p6.valid, false);
+
+  const p7 = parseCron('0 12 * * 1-5');
+  eq('cron weekdays explain', explainCron('0 12 * * 1-5'), 'At 12:00 (12:00 PM), on weekdays (Monday through Friday).');
+
+  const runs = getNextCronRuns('* * * * *', new Date('2026-01-01T00:00:00Z'), 3);
+  eq('cron next runs count', runs.length, 3);
+  eq('cron next runs step 1', runs[0].toISOString(), '2026-01-01T00:01:00.000Z');
+  eq('cron next runs step 2', runs[1].toISOString(), '2026-01-01T00:02:00.000Z');
+  eq('cron next runs step 3', runs[2].toISOString(), '2026-01-01T00:03:00.000Z');
+}
+
+// --- chmod permissions calculator ---
+{
+  eq('chmod 755 to symbolic', octalToSymbolic('755'), '-rwxr-xr-x');
+  eq('chmod 644 to symbolic', octalToSymbolic('644'), '-rw-r--r--');
+  eq('chmod 777 to symbolic', octalToSymbolic('777'), '-rwxrwxrwx');
+  eq('chmod 000 to symbolic', octalToSymbolic('000'), '----------');
+  eq('chmod 1777 (sticky) to symbolic', octalToSymbolic('1777'), '-rwxrwxrwt');
+  eq('chmod 4755 (setuid) to symbolic', octalToSymbolic('4755'), '-rwsr-xr-x');
+  eq('chmod 2755 (setgid) to symbolic', octalToSymbolic('2755'), '-rwxr-sr-x');
+
+  eq('chmod rwxr-xr-x to octal', symbolicToOctal('rwxr-xr-x'), '755');
+  eq('chmod -rwxr-xr-x to octal', symbolicToOctal('-rwxr-xr-x'), '755');
+  eq('chmod rw-r--r-- to octal', symbolicToOctal('rw-r--r--'), '644');
+  eq('chmod -rw-r--r-- to octal', symbolicToOctal('-rw-r--r--'), '644');
+  eq('chmod rwxrwxrwt to octal', symbolicToOctal('rwxrwxrwt'), '1777');
+  eq('chmod rwsr-xr-x to octal', symbolicToOctal('rwsr-xr-x'), '4755');
+  eq('chmod rwxr-sr-x to octal', symbolicToOctal('rwxr-sr-x'), '2755');
+
+  const m755 = octalToMatrix('755');
+  eq('chmod 755 matrix ur', m755.ur, true);
+  eq('chmod 755 matrix gw', m755.gw, false);
+  eq('chmod 755 matrix ox', m755.ox, true);
+  eq('chmod 755 roundtrip matrix to octal', matrixToOctal(m755), '755');
+
+  const cmd1 = buildChmodCommand('755', { recursive: true, path: '/var/www' });
+  eq('chmod build command recursive', cmd1, 'chmod -R 755 /var/www');
+
+  const cmd2 = buildChmodCommand('644', { verbose: true, path: 'file.txt' });
+  eq('chmod build command verbose', cmd2, 'chmod -v 644 file.txt');
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---

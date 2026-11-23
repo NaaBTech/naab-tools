@@ -241,11 +241,11 @@ try:
     _meta_tabs = set(re.findall(r"tab:\s*['\"]([a-z0-9]+)['\"]", _search_src))
     _gated = {"encoder", "hash", "aes", "revshell", "dork", "jwt",
               "ipdns", "cidr", "json", "ts", "regex", "diff",
-              "codeshot", "pwgen", "uuid"}
+              "codeshot", "pwgen", "uuid", "crontab", "chmod"}
     if _meta_tabs != _gated:
         fail(f"tool inventory drift: search.js tabs {_meta_tabs ^ _gated} differ from inventory gate {_gated ^ _meta_tabs} (update scripts/validate.py)")
     else:
-        ok("tool inventory matches search.js (15 tools)")
+        ok(f"tool inventory matches search.js ({len(_gated)} tools)")
 except Exception as e:
     fail(f"tool inventory check failed: {e}")
 
@@ -302,6 +302,7 @@ _CAT_TO_DATA = {
     "Network": "net",
     "Code & Data": "code",
     "Generators": "gen",
+    "DevOps & SysAdmin": "devops",
 }
 _tab_cats = dict(re.findall(r"""\{\s*tab:\s*['"](\w+)['"],\s*name:\s*['"][^'"]*['"],\s*cat:\s*['"]([^'"]+)['"]""", _search_js))
 for tab, cat in _tab_cats.items():
