@@ -15,13 +15,13 @@
 - **100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Open in Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
 - **Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
 - **Standards-Based Cryptography**:
- - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
- - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback. MD5 and SHA-1 are included for compatibility and are flagged as insecure in the UI.
- - **RFC 9562** compliant **UUIDv4** and time-ordered **UUIDv7** generators using `crypto.getRandomValues()`.
+  - **AES-256-GCM** authenticated symmetric encryption with **PBKDF2-HMAC-SHA256 (600,000 iterations)**.
+  - **MD5, SHA-1, SHA-256, SHA-512, HMAC**, and pure BigInt **SHA3-256 / SHA3-512 (FIPS 202 Keccak-f[1600])** fallback. MD5 and SHA-1 are included for compatibility and are flagged as insecure in the UI.
+  - **RFC 9562** compliant **UUIDv4** and time-ordered **UUIDv7** generators using `crypto.getRandomValues()`.
 - **Resilient Network Tools**:
- - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **DNS.SB** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
- - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved addresses and internal hostnames are blocked before any lookup request is sent.
- - **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
+  - DNS-over-HTTPS (DoH) raced in parallel across **Cloudflare**, **Google**, **DNS.SB** with NXDOMAIN/SERVFAIL detection, plus a plain-HTTPS fallback API when every DoH provider is filtered.
+  - IP Geolocation with automatic multi-provider fallback (**ipwho.is**, **freeipapi.com**, **api.ipquery.io**) plus public-IP detection with IPv4 priority (**api.ipify.org**, **api6.ipify.org**). Private/reserved addresses and internal hostnames are blocked before any lookup request is sent.
+- **Premium Visual Experience**: Dark and light themes with smooth View Transition animations, visible keyboard focus rings, skip-link navigation, ARIA live regions, reduced-motion support, custom accessible select components (`.csel`), date/time picker, and responsive drawer navigation.
 - **SEO & Social Ready**: Canonical URLs, Open Graph / Twitter cards with a 1200×630 PNG social image, JSON-LD structured data (WebApplication, per-tool FAQ, per-tool BreadcrumbList), and an XML sitemap.
 - **Clean URLs, always**: Nothing is ever written to the URL hash while you work — running a tool, typing, or converting leaves the address bar clean. Tool inputs never enter the URL, so sharing an address never exposes what you typed.
 - **Native Sharing**: Topbar Share button uses the Web Share API where available, with a fallback menu (Copy link, Telegram, WhatsApp, X, LinkedIn, Email) — always shares the clean canonical page URL, so no tool state or data ever leaks through Share.
@@ -35,7 +35,7 @@
 - **Live everything**: Encoder suggests the pasted format (Base64/Hex/URL/Binary/HTML) with one-click apply and supports line-by-line batch mode; regex re-tests while typing, and numeric inputs get steppers where valid.
 - **Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
 - **Built-in cheatsheets**: In-page quick reference cards for CIDR subnets & RFC 1918 private scopes, DNS record types & common service ports, and ASCII & HTML entities.
-- **Code screenshots**: Any snippet becomes a themed PNG with a dedicated editor surface, window chrome, right-aligned line numbers, syntax colors, social media aspect ratio presets (Auto, 16:9, 1:1, 4:3), code-footer branding and 2x retina output — rendered on Canvas, no libraries.
+- **Code screenshots**: Any snippet becomes a themed PNG with a dedicated editor surface, window chrome, right-aligned line numbers, syntax colors, social media aspect ratio presets (Auto, 16:9 for X/LinkedIn, 1:1 Square, 4:3), code-footer branding and 2x retina output — rendered on Canvas, no libraries.
 - **Keyboard-first workflow**: Ctrl+Enter runs the explicit action in Hash, AES, JSON, Diff and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
 
 ---
@@ -56,7 +56,7 @@
 | **Unix Timestamp Converter** | [`/ts/`](./ts/) | Epoch timestamp converter with seconds/ms/µs/ns auto-detect, live current timestamp counter, custom calendar date-time picker, and explicit IANA time-zone display. |
 | **Regex Tester** | [`/regex/`](./regex/) | Live regular-expression matcher with highlighted hits, capture-group listing, flag toggles (incl. unicode-sets `v`, mutually exclusive with `u`), nested-quantifier ReDoS guard, syntax-error reporting, and a quick-reference cheatsheet. |
 | **Text Diff Checker** | [`/diff/`](./diff/) | Line-based diff in unified or side-by-side view with add/remove coloring, change summary, swap, file drag-and-drop on both inputs, and file-size guards. |
-| **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with a layered editor surface, window chrome, right-aligned line numbers, per-language highlighting, aspect ratio presets (Auto, 16:9, 1:1, 4:3), file drag-and-drop, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
+| **Code Screenshot** | [`/codeshot/`](./codeshot/) | Code-to-PNG exporter with a layered editor surface, window chrome, right-aligned line numbers, per-language highlighting, aspect ratio presets (Auto, 16:9 for X/LinkedIn, 1:1 Square, 4:3), file drag-and-drop, midnight/paper themes, and 2x retina output — Canvas-rendered, zero dependencies. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
 | **UUID Generator** | [`/uuid/`](./uuid/) | Bulk generator for RFC 9562 random UUIDv4 and 48-bit Unix millisecond time-ordered UUIDv7 identifiers (with same-millisecond monotonic ordering, clock-regression guard, optional hyphens toggle, uppercase switch, and live reformatting). |
 
@@ -94,20 +94,24 @@ NaaBTools/
 ├── .well-known/
 │ └── security.txt # Contact point for security reports (RFC 9116)
 ├── .github/
-│ ├── workflows/ci.yml # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
-│ ├── workflows/compliance.yml # Legal compliance audit, SPDX verification & DCO check
-│ ├── workflows/security.yml # Security scanning: reusable Gitleaks & Trivy workflows
-│ └── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
+│   ├── workflows/ci.yml           # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
+│   ├── workflows/compliance.yml   # Legal compliance audit, SPDX verification & DCO check
+│   ├── workflows/security.yml     # Security scanning: reusable Gitleaks & Trivy workflows
+│   ├── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
+│   ├── CONTRIBUTING.md            # GitHub repository contribution guide
+│   └── dependabot.yml             # GitHub Dependabot configuration
 ├── docs/
-│ ├── ADDING_A_TOOL.md # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
-│ └── BROWSER_CHECKLIST.md # Manual Firefox/Safari coverage for css/ and js/core/ changes
+│   ├── A11Y.md                    # Accessibility checklist & screen-reader verification
+│   ├── ADDING_A_TOOL.md           # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
+│   └── BROWSER_CHECKLIST.md       # Manual Firefox/Safari coverage for css/ and js/core/ changes
 ├── scripts/
-│ ├── validate.py # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
-│ ├── compliance-check.py # Legal, licensing, SPDX & policy automated verification
-│ ├── behavioral-tests.mjs # Pure-logic regression suite (vectors, roundtrips, fuzz)
-│ ├── init-smoke.mjs # Boots every tool + core init under a DOM stub
-│ ├── e2e-smoke.mjs # Real system Chrome over CDP, zero dependencies
-│ ├── check-providers.mjs # Opt-in live DoH provider probe (network; not in per-push CI)
+│   ├── validate.py                # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
+│   ├── compliance-check.py        # Legal, licensing, SPDX & policy automated verification
+│   ├── behavioral-tests.mjs       # Pure-logic regression suite (vectors, roundtrips, fuzz)
+│   ├── init-smoke.mjs             # Boots every tool + core init under a DOM stub
+│   ├── e2e-smoke.mjs              # Real system Chrome over CDP, zero dependencies
+│   ├── iso-date.mjs               # Shared ISO 8601 UTC date helper
+│   ├── check-providers.mjs        # Opt-in live DoH provider probe (network; not in per-push CI)
 │ ├── verify-deploy.mjs # Post-deploy check of the live origin (content types, SW, CSP, sitemap)
 │ ├── bump-sitemap.cjs # Git/dependency-aware sitemap.xml <lastmod> generator
 │ ├── test-sitemap.cjs # Fixture tests for sitemap date generation
@@ -378,6 +382,6 @@ For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
 - [License FAQ](./LEGAL/LICENSE-FAQ.md)
 
 &copy; 2026 **NaaB Tech** <tools@naabtech.ir>. All rights reserved.  
-Official Website: [https://naabtech.ir](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/NaaBTech)
+Official Website: [https://naabtech.ir](https://naabtech.ir) · Telegram: [@NaaBTech](https://t.me/NaaBTech)
 
 Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).
