@@ -10,7 +10,7 @@
 
 ---
 
-## Key Highlights
+## ✨ Key Highlights
 
 - **100% Client-Side Privacy**: All cryptography, hashing, parsing, and token inspection runs entirely in the browser. No input text, passwords, secret keys, or files are ever transmitted to any server — except user-initiated actions: the IP address or domain you submit in **IP / DNS Lookup** (sent to public lookup APIs), **Google Dork Builder → "Open in Google"** (query sent to Google in a new tab), and the **Contact** form (message sent via your own email client).
 - **Zero Frameworks / Zero Build Step**: Built with pure Vanilla JavaScript (ES Modules), HTML5, and CSS3. Ready for instant deployment on Apache, Nginx, DirectAdmin, Cloudflare Pages, or GitHub Pages.
@@ -40,7 +40,7 @@
 
 ---
 
-## Tool Inventory
+## 🧰 Tool Inventory
 
 | Tool | Route | Description |
 | :--- | :--- | :--- |
@@ -62,134 +62,135 @@
 
 ---
 
-## Architecture & Directory Layout
+## 🏗️ Architecture & Directory Layout
 
 ```text
 NaaBTools/
-├── index.html # Homepage (Hero, tool categories, stats, quick search)
-├── 404.html # Error page (root-absolute asset paths so it works at any URL depth)
-├── favicon.ico # Legacy favicon fallback (modern browsers use assets/favicon.svg + icon-192.png)
-├── sw.js # Offline Service Worker (cache-first app shell, network-first navigations)
-├── .htaccess # Apache/DirectAdmin: CSP + security headers, trailing-slash, caching, method guard
-├── _headers # Cloudflare Pages/Netlify mirror of the same CSP + security headers
-├── sitemap.xml # XML Sitemap for search engines
-├── robots.txt # Robots exclusion standard file
-├── CNAME # Custom domain (naabtools.ir)
-├── README.md # Repository documentation
-├── LICENSE # GNU Affero General Public License v3.0 (AGPL-3.0-only)
-├── CONTRIBUTING.md # Contribution guidelines & DCO provenance
-├── SECURITY.md # Security reporting policy
-├── CHANGELOG.md # Release notes (Unreleased section + dated versions)
-├── VERSION # Released product version (semver, validated against CHANGELOG.md)
-├── LEGAL/ # Legal, trademark & open-source policy suite
-│   ├── README.md # Legal architecture overview & document map
-│   ├── TRADEMARK-POLICY.md # Brand protection, asset inventory & fork rebranding rules
-│   ├── ASSET-LICENSING.md # Proprietary brand artwork & logo copyright policy
-│   ├── COPYRIGHT-POLICY.md # AGPLv3 Section 7 additional terms & notice preservation
-│   ├── THIRD-PARTY-NOTICES.md # Zero-dependency audit & open standards declarations
-│   ├── ATTRIBUTION-POLICY.md # UI & source notice retention guidelines
-│   ├── ENFORCEMENT-POLICY.md # 30-day graceful cure & compliance principles
-│   └── LICENSE-FAQ.md # Frequently asked questions (hosting, forking, SaaS)
-├── .nojekyll # GitHub Pages: disable Jekyll processing
-├── .well-known/
-│ └── security.txt # Contact point for security reports (RFC 9116)
-├── .github/
-│   ├── workflows/ci.yml           # CI: actionlint + syntax, behavioral, init, E2E, validate, budget tests
-│   ├── workflows/compliance.yml   # Legal compliance audit, SPDX verification & DCO check
-│   ├── workflows/security.yml     # Security scanning: reusable Gitleaks & Trivy workflows
-│   ├── workflows/deploy-verify.yml # Manual/post-deploy live-origin verification
-│   ├── CONTRIBUTING.md            # GitHub repository contribution guide
-│   └── dependabot.yml             # GitHub Dependabot configuration
-├── docs/
-│   ├── A11Y.md                    # Accessibility checklist & screen-reader verification
-│   ├── ADDING_A_TOOL.md           # Checklist for wiring a new tool (route, search, sitemap, SW, tests)
-│   └── BROWSER_CHECKLIST.md       # Manual Firefox/Safari coverage for css/ and js/core/ changes
-├── scripts/
-│   ├── validate.py                # Offline production-readiness checks (links, CSP, PWA, SEO, hygiene, a11y, precache, weight budget)
-│   ├── compliance-check.py        # Legal, licensing, SPDX & policy automated verification
-│   ├── behavioral-tests.mjs       # Pure-logic regression suite (vectors, roundtrips, fuzz)
-│   ├── init-smoke.mjs             # Boots every tool + core init under a DOM stub
-│   ├── e2e-smoke.mjs              # Real system Chrome over CDP, zero dependencies
-│   ├── iso-date.mjs               # Shared ISO 8601 UTC date helper
-│   ├── check-providers.mjs        # Opt-in live DoH provider probe (network; not in per-push CI)
-│ ├── verify-deploy.mjs # Post-deploy check of the live origin (content types, SW, CSP, sitemap)
-│ ├── bump-sitemap.cjs # Git/dependency-aware sitemap.xml <lastmod> generator
-│ ├── test-sitemap.cjs # Fixture tests for sitemap date generation
-│ ├── precache-budget.mjs # Measures APP_SHELL and enforces warning/hard budgets
-│ ├── precache-budget.json # Measured baseline + centrally defined thresholds
-│ ├── test-precache-budget.mjs # Fixture tests for budget accounting
-│ ├── test-release-gate.mjs # Fixture tests for the SW cache-version gate
-│ └── release.mjs # One command: sitemap + SW reminder + all CI gates + budget
-├── assets/
-│ ├── favicon.svg # Favicon SVG
-│ ├── logo.svg # Brand logo SVG
-│ ├── manifest.webmanifest # PWA install manifest (standalone, theme colors)
-│ ├── apple-touch-icon.png # iOS home-screen icon (180×180 PNG)
-│ ├── icon-192.png # PWA install icon (192×192 PNG, transparent)
-│ ├── icon-512.png # PWA install icon (512×512 PNG, transparent)
-│ ├── icon-maskable-512.png # PWA maskable icon (512×512 PNG, opaque full-bleed)
-│ └── og-image.png # 1200×630 social sharing image (PNG for X/Facebook/LinkedIn)
-├── css/
-│ └── style.css # Consolidated design tokens, layouts, and component styles
-├── js/
-│ ├── app.js # Master application ES module coordinator (lazy per-page tool loading)
-│ ├── core/
-│ │ ├── init.js # Synchronous <head> pre-hydration (theme + banner + JS flag, prevents FOUC)
-│ │ ├── utils.js # Safe DOM manipulation, escaping, clipboard, focus, and storage helpers
-│ │ ├── validators.js # Reusable IPv4/IPv6/domain validation helpers (only what tools actually use)
-│ │ ├── theme.js # Dark/light theme management with View Transitions
-│ │ ├── search.js # Ctrl+K / Cmd+K quick switcher, pinned/recent access, search indexing
-│ │ ├── share.js # Web Share API + fallback menu (copy link, Telegram/WhatsApp/X/LinkedIn/Email)
-│ │ ├── counters.js # data-count-for live chars/size readouts
-│ │ ├── pins.js # Opt-in sidebar pinning (naab_pinned localStorage)
-│ │ ├── toolnav.js # Injected breadcrumb trail from toolMeta
-│ │ ├── pwa.js # beforeinstallprompt capture + Install button reveal
-│ │ └── navigation.js # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
-│ ├── workers/
-│ │ └── hash-worker.js # Background MD5/SHA-3 computation for file hashing
-│ ├── tools/
-│ ├── encoder.js # Encoder / Decoder logic (pure codecs at module scope)
-│ ├── hash.js # Hash & HMAC with NIST SHA-3 (pure MD5/SHA-3 shared with worker)
-│ ├── aes.js # AES-256-GCM & PBKDF2 logic (pure v1 payload codec)
-│ ├── revshell.js # Reverse Shell template builder
-│ ├── dork.js # Google Dork library and query builder (pure build/parse helpers)
-│ ├── jwt.js # JWT parser, claims analyzer, and countdown (pure time helpers)
-│ ├── ipdns.js # DoH and IP geolocation client
-│ ├── cidr.js # IPv4 CIDR calculator and subnet splitter (pure math helpers)
-│ ├── json.js # JSON validator, highlighter, and tree view
-│ ├── ts.js # Unix timestamp and date-time picker
-│ ├── regex.js # Live regex matcher with highlight + groups (pure findMatches)
-│ ├── diff.js # Line-based unified diff (pure LCS diffLines)
-│ ├── codeshot.js # Code-to-PNG exporter (pure tokenizer + layout, Canvas raster)
-│ ├── pwgen.js # Secure password generation & entropy
-│ ├── uuid.js # UUIDv4 & UUIDv7 generation
-│ └── contact.js # Client-side mailto contact handler (+ copy-message fallback)
-├── encoder/index.html # Standalone tool page
-├── hash/index.html # Standalone tool page
-├── aes/index.html # Standalone tool page
-├── revshell/index.html # Standalone tool page
-├── dork/index.html # Standalone tool page
-├── jwt/index.html # Standalone tool page
-├── ipdns/index.html # Standalone tool page
-├── cidr/index.html # Standalone tool page
-├── json/index.html # Standalone tool page
-├── ts/index.html # Standalone tool page
-├── regex/index.html # Standalone tool page
-├── diff/index.html # Standalone tool page
-├── codeshot/index.html # Standalone tool page
-├── pwgen/index.html # Standalone tool page
-├── uuid/index.html # Standalone tool page
-├── privacy/index.html # Legal page
-├── terms/index.html # Legal page
-├── contact/index.html # Contact page
-└── disclaimer/index.html # Disclaimer page
+├── index.html                      # Homepage (Hero, tool categories, stats, quick search)
+├── 404.html                        # Error page (root-absolute asset paths for any URL depth)
+├── favicon.ico                     # Legacy favicon fallback (modern SVG & PNG icons in assets/)
+├── sw.js                           # Offline Service Worker (cache-first app shell, network-first navigations)
+├── .htaccess                       # Apache/DirectAdmin: CSP, security headers, trailing-slash, caching
+├── _headers                        # Cloudflare Pages/Netlify mirror of CSP and security headers
+├── sitemap.xml                     # XML Sitemap for search engine indexing
+├── robots.txt                      # Robots exclusion standard file
+├── CNAME                           # Custom domain configuration (naabtools.ir)
+├── README.md                       # Repository documentation and architecture overview
+├── LICENSE                         # GNU Affero General Public License v3.0 (AGPL-3.0-only)
+├── CONTRIBUTING.md                 # Contribution guidelines & DCO provenance
+├── SECURITY.md                     # Security reporting and vulnerability disclosure policy
+├── CHANGELOG.md                    # Release notes (Unreleased section + dated versions)
+├── VERSION                         # Released product version (semver, validated against CHANGELOG.md)
+├── LEGAL/                          # Legal, trademark & open-source policy suite
+│   ├── README.md                   # Legal architecture overview & document map
+│   ├── TRADEMARK-POLICY.md         # Brand protection, asset inventory & fork rebranding rules
+│   ├── ASSET-LICENSING.md          # Proprietary brand artwork & logo copyright policy
+│   ├── COPYRIGHT-POLICY.md         # AGPLv3 Section 7 additional terms & notice preservation
+│   ├── THIRD-PARTY-NOTICES.md      # Zero-dependency audit & open standards declarations
+│   ├── ATTRIBUTION-POLICY.md       # UI & source notice retention guidelines
+│   ├── ENFORCEMENT-POLICY.md       # 30-day graceful cure & compliance principles
+│   └── LICENSE-FAQ.md              # Frequently asked questions (hosting, forking, SaaS)
+├── .nojekyll                       # GitHub Pages: disable Jekyll processing
+├── .well-known/                    # Well-known operational discovery directory
+│   └── security.txt                # Contact point for security reports (RFC 9116)
+├── .github/                        # GitHub community and automation configuration
+│   ├── workflows/                  # GitHub Actions continuous integration workflows
+│   │   ├── ci.yml                  # CI: syntax, behavioral, init, E2E, validate, budget tests
+│   │   ├── compliance.yml          # Legal compliance audit, SPDX verification & DCO check
+│   │   ├── security.yml            # Security scanning: reusable Gitleaks & Trivy workflows
+│   │   └── deploy-verify.yml       # Manual/post-deploy live-origin verification
+│   ├── CONTRIBUTING.md             # GitHub repository contribution guidelines mirror
+│   └── dependabot.yml              # GitHub Dependabot automated dependency update configuration
+├── docs/                           # Developer documentation and browser verification guides
+│   ├── A11Y.md                     # Accessibility checklist & screen-reader verification guidelines
+│   ├── ADDING_A_TOOL.md            # Checklist for wiring a new tool (route, search, SW, tests)
+│   └── BROWSER_CHECKLIST.md        # Manual Firefox/Safari coverage for css/ and js/core/ changes
+├── scripts/                        # Offline automated validation and release engineering tooling
+│   ├── validate.py                 # Static checks (links, CSP, PWA, SEO, hygiene, a11y, budget)
+│   ├── compliance-check.py         # Legal, licensing, SPDX & policy automated verification
+│   ├── behavioral-tests.mjs        # Pure-logic regression suite (vectors, roundtrips, fuzz)
+│   ├── init-smoke.mjs              # Boots every tool + core init under a DOM stub
+│   ├── e2e-smoke.mjs               # Real system Chrome over CDP, zero dependencies
+│   ├── iso-date.mjs                # Shared ISO 8601 UTC date helper across release scripts
+│   ├── check-providers.mjs         # Opt-in live DoH provider probe (network; not in per-push CI)
+│   ├── verify-deploy.mjs           # Post-deploy check of the live origin (SW, CSP, sitemap)
+│   ├── bump-sitemap.cjs            # Git/dependency-aware sitemap.xml <lastmod> generator
+│   ├── test-sitemap.cjs            # Fixture tests for sitemap date generation
+│   ├── precache-budget.mjs         # Measures APP_SHELL and enforces warning/hard budgets
+│   ├── precache-budget.json        # Measured baseline + centrally defined thresholds
+│   ├── test-precache-budget.mjs    # Fixture tests for budget accounting
+│   ├── test-release-gate.mjs       # Fixture tests for the SW cache-version gate
+│   └── release.mjs                 # One command: sitemap + SW reminder + all CI gates + budget
+├── assets/                         # Brand media, application icons, and PWA manifest
+│   ├── favicon.svg                 # Primary brand favicon SVG
+│   ├── logo.svg                    # NaaB Tools official brand logo SVG
+│   ├── manifest.webmanifest        # PWA install manifest (standalone, theme colors)
+│   ├── apple-touch-icon.png        # iOS home-screen icon (180×180 PNG)
+│   ├── icon-192.png                # PWA install icon (192×192 PNG, transparent)
+│   ├── icon-512.png                # PWA install icon (512×512 PNG, transparent)
+│   ├── icon-maskable-512.png       # PWA maskable icon (512×512 PNG, opaque full-bleed)
+│   └── og-image.png                # 1200×630 social sharing image (PNG for X/Facebook/LinkedIn)
+├── css/                            # Cascading style sheets and design tokens
+│   └── style.css                   # Consolidated design tokens, layouts, and component styles
+├── js/                             # Client-side vanilla JavaScript application codebase
+│   ├── app.js                      # Master application ES module coordinator (lazy tool loading)
+│   ├── core/                       # Core framework-free services and UI primitives
+│   │   ├── init.js                 # Synchronous <head> pre-hydration (theme + JS flag, prevents FOUC)
+│   │   ├── utils.js                # Safe DOM manipulation, escaping, clipboard, focus, storage
+│   │   ├── validators.js           # Reusable IPv4/IPv6/domain validation helpers
+│   │   ├── theme.js                # Dark/light theme management with View Transitions
+│   │   ├── search.js               # Ctrl+K quick switcher, pinned/recent access, search indexing
+│   │   ├── share.js                # Web Share API + fallback menu (copy link, social channels)
+│   │   ├── counters.js             # data-count-for live chars/size readouts
+│   │   ├── pins.js                 # Opt-in sidebar pinning (naab_pinned localStorage)
+│   │   ├── toolnav.js              # Injected breadcrumb trail from toolMeta
+│   │   ├── pwa.js                  # beforeinstallprompt capture + Install button reveal
+│   │   └── navigation.js           # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
+│   ├── workers/                    # Background Web Workers for non-blocking computation
+│   │   └── hash-worker.js          # Background MD5/SHA-3 computation for file hashing
+│   └── tools/                      # Standalone browser-native tool modules
+│       ├── encoder.js              # Encoder / Decoder logic (pure codecs at module scope)
+│       ├── hash.js                 # Hash & HMAC with NIST SHA-3 (pure MD5/SHA-3 shared with worker)
+│       ├── aes.js                  # AES-256-GCM & PBKDF2 logic (pure v1 payload codec)
+│       ├── revshell.js             # Reverse Shell template builder
+│       ├── dork.js                 # Google Dork library and query builder (pure build/parse helpers)
+│       ├── jwt.js                  # JWT parser, claims analyzer, and countdown (pure time helpers)
+│       ├── ipdns.js                # DoH and IP geolocation client
+│       ├── cidr.js                 # IPv4 CIDR calculator and subnet splitter (pure math helpers)
+│       ├── json.js                 # JSON validator, highlighter, and tree view
+│       ├── ts.js                   # Unix timestamp and date-time picker
+│       ├── regex.js                # Live regex matcher with highlight + groups (pure findMatches)
+│       ├── diff.js                 # Line-based unified diff (pure LCS diffLines)
+│       ├── codeshot.js             # Code-to-PNG exporter (pure tokenizer + layout, Canvas raster)
+│       ├── pwgen.js                # Secure password generation & entropy
+│       ├── uuid.js                 # UUIDv4 & UUIDv7 generation
+│       └── contact.js              # Client-side mailto contact handler (+ copy-message fallback)
+├── encoder/index.html              # Encoder / Decoder standalone tool page
+├── hash/index.html                 # Hash Generator standalone tool page
+├── aes/index.html                  # AES Encrypt / Decrypt standalone tool page
+├── revshell/index.html             # Reverse Shell standalone tool page
+├── dork/index.html                 # Google Dork Builder standalone tool page
+├── jwt/index.html                  # JWT Debugger standalone tool page
+├── ipdns/index.html                # IP / DNS Lookup standalone tool page
+├── cidr/index.html                 # Subnet / CIDR standalone tool page
+├── json/index.html                 # JSON Parser standalone tool page
+├── ts/index.html                   # Unix Timestamp Converter standalone tool page
+├── regex/index.html                # Regex Tester standalone tool page
+├── diff/index.html                 # Text Diff Checker standalone tool page
+├── codeshot/index.html             # Code Screenshot standalone tool page
+├── pwgen/index.html                # Password Generator standalone tool page
+├── uuid/index.html                 # UUID Generator standalone tool page
+├── privacy/index.html              # Privacy Policy page
+├── terms/index.html                # Terms of Use page
+├── contact/index.html              # Contact Us page
+└── disclaimer/index.html           # Disclaimer & Ethical Use Guidelines page
 ```
 
 ---
 
-## Deployment & Local Testing
+## 🚀 Deployment & Local Testing
 
-### Local Development
+### 💻 Local Development
 
 Run with any static HTTP server:
 
@@ -206,13 +207,13 @@ php -S localhost:8080
 
 Visit `http://localhost:8080` in your web browser.
 
-### Validation (CI)
+### 🧪 Automated Validation & CI
 
 Every push/PR runs `.github/workflows/ci.yml`:
 
 ```bash
 # JS syntax (all modules + service worker + scripts)
-node --check js/app.js # repeat per file, or loop js/**/*.js sw.js
+node --check js/app.js              # repeat per file, or loop js/**/*.js sw.js
 
 # Strict module-goal syntax: browsers parse js/** + sw.js as ES modules
 # but plain --check on .js is lenient — CI re-checks each via a .mjs copy
@@ -226,8 +227,8 @@ node scripts/init-smoke.mjs
 
 # E2E smoke: real system Chrome over CDP, zero dependencies (Node >= 22) —
 # every page loads, every tool runs once, zero page/console errors
-python -m http.server 8123 &  # serve repo root first (background)
-node scripts/e2e-smoke.mjs    # E2E_CHROME=... to override browser discovery
+python -m http.server 8123 &        # serve repo root first (background)
+node scripts/e2e-smoke.mjs          # E2E_CHROME=... to override browser discovery
 # ...which also runs an axe-core WCAG 2.0/2.1/2.2 A+AA pass on every page.
 # axe is fetched once (pinned + SHA-384 checked + cached in the temp dir);
 # offline: AXE_PATH=/path/to/axe.min.js, otherwise the pass reports SKIP.
@@ -245,7 +246,7 @@ node scripts/test-release-gate.mjs
 node scripts/precache-budget.mjs
 
 # One command for all gates above + Git-based sitemap + SW_VERSION reminder:
-node scripts/release.mjs           # flags: --no-bump, --bump-sw, --skip-e2e
+node scripts/release.mjs             # flags: --no-bump, --bump-sw, --skip-e2e
 ```
 
 Two checks need something CI does not have:
@@ -275,7 +276,7 @@ weekly (Monday 03:00 UTC) for freshness and live DoH provider monitoring. A
 provider shape regression fails, while an unreachable network is an explicit
 warning (exit 2 is not a red build).
 
-### Deploy checklist (prevents stale-cache / stale-index incidents)
+### 📋 Pre-Deploy Verification Checklist
 
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
@@ -309,7 +310,7 @@ The same verifier is available from GitHub Actions: **Deployment verification**
 `deployment_status`). Exit 2 (DNS/connection/TLS) is reported as a warning,
 not a deployment defect.
 
-### Offline precache budget
+### 📦 Offline Precache Budget
 
 The Service Worker precaches all 15 tools, the home/legal pages and every
 shipped JS/CSS module (60 entries, 1,234,755 uncompressed bytes at the
@@ -323,7 +324,7 @@ opening every tool route with the network disabled and running a real in-page
 operation (hash vector, AES roundtrip, JSON parse, canvas export, and so on)
 for each of the 15 tools.
 
-### Versioning & release process
+### 🏷️ Versioning & Release Workflow
 
 - The product version lives in [`VERSION`](./VERSION) — currently
   **`1.0.0`**, the first release, not yet published (pre-launch). (No
@@ -337,7 +338,7 @@ for each of the 15 tools.
 - `python scripts/validate.py` enforces the bookkeeping: `VERSION` must be
   `MAJOR.MINOR.PATCH` and `CHANGELOG.md` must contain a `## [x.y.z]` entry.
 
-### Static Hosting
+### 🌐 Static Hosting Deployment
 
 Upload the entire folder directly to your web server document root (`public_html` / `htdocs` / `dist`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making tool pages portable across subfolders or root domains. Two root-absolute exceptions for domain-root installs: `404.html` deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it, and `.htaccess` assumes `RewriteBase /` + `ErrorDocument /404.html` (for a subfolder install e.g. `example.com/tools/`, set `ErrorDocument /tools/404.html` and `RewriteBase /tools/` as noted at the top of `.htaccess`).
 
@@ -346,13 +347,13 @@ On classic Apache/DirectAdmin without a CDN, uncomment the www→apex block at t
 of `.htaccess`; on GitHub/Cloudflare Pages configure the apex + `www` DNS records and
 the primary-domain redirect in the Pages dashboard instead (static hosts ignore `.htaccess`).
 
-### Sharing Pages
+### 🔗 URL Sharing & Integrity
 
 The topbar Share button shares the clean canonical page URL (no tool state or input ever enters the URL). Running tools, typing, or converting never touches the URL.
 
 ---
 
-## Security & Privacy Policy
+## 🛡️ Security & Privacy Policy
 
 1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, opt-in pinned sidebar tools, and the last five opened tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
 2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
@@ -361,7 +362,7 @@ The topbar Share button shares the clean canonical page URL (no tool state or in
 
 ---
 
-## License & Governance
+## ⚖️ License & Governance
 
 NaaB Tools is genuine free and open-source software. Software source code is licensed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**, while official brand assets and graphic artwork are governed by the [NaaB Proprietary Brand Asset License](./LEGAL/ASSET-LICENSING.md).
 

@@ -77,7 +77,7 @@ try {
 const cli = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'precache-budget.mjs')], { encoding: 'utf8' });
 ok('repo precache is inside the hard budget', () => {
   assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /precache is (within budget|over the .* warning budget)/);
+  assert.match(cli.stdout + cli.stderr, /precache is (within budget|.*over the .* warning budget)/);
 });
 
 console.log(`\n${pass} passed${process.exitCode ? ', failures above' : ''}`);
