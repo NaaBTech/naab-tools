@@ -321,7 +321,9 @@ export const TOOL_ICONS = {
   diff: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/>',
   codeshot: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
   pwgen: '<path d="m18 8 4 4-4 4M6 8l-4 4 4 4"/><circle cx="12" cy="12" r="3"/>',
-  uuid: '<path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="M12 12v4"/><rect x="4" y="11" width="16" height="10" rx="2"/>'
+  uuid: '<path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="M12 12v4"/><rect x="4" y="11" width="16" height="10" rx="2"/>',
+  crontab: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  chmod: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 2.5 2.5"/><path d="m18.5 4.5 2.5 2.5"/>'
 };
 
 export function addSidebarIcons(scope) {

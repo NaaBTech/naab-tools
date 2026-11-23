@@ -656,6 +656,14 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   const p7 = parseCron('0 12 * * 1-5');
   eq('cron weekdays explain', explainCron('0 12 * * 1-5'), 'At 12:00 (12:00 PM), on weekdays (Monday through Friday).');
 
+  const pDowRange = parseCron('0 0 * * 5-7');
+  eq('cron dow 5-7 valid', pDowRange.valid, true);
+  eq('cron dow 5-7 parsed', JSON.stringify(pDowRange.parsed.dow), JSON.stringify([0, 5, 6]));
+
+  const pDowWrap = parseCron('0 0 * * 6-1');
+  eq('cron dow 6-1 valid', pDowWrap.valid, true);
+  eq('cron dow 6-1 parsed', JSON.stringify(pDowWrap.parsed.dow), JSON.stringify([0, 1, 6]));
+
   const runs = getNextCronRuns('* * * * *', new Date('2026-01-01T00:00:00Z'), 3);
   eq('cron next runs count', runs.length, 3);
   eq('cron next runs step 1', runs[0].toISOString(), '2026-01-01T00:01:00.000Z');
@@ -675,6 +683,8 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
 
   eq('chmod rwxr-xr-x to octal', symbolicToOctal('rwxr-xr-x'), '755');
   eq('chmod -rwxr-xr-x to octal', symbolicToOctal('-rwxr-xr-x'), '755');
+  eq('chmod drwxr-xr-x (directory) to octal', symbolicToOctal('drwxr-xr-x'), '755');
+  eq('chmod lrwxrwxrwx (symlink) to octal', symbolicToOctal('lrwxrwxrwx'), '777');
   eq('chmod rw-r--r-- to octal', symbolicToOctal('rw-r--r--'), '644');
   eq('chmod -rw-r--r-- to octal', symbolicToOctal('-rw-r--r--'), '644');
   eq('chmod rwxrwxrwt to octal', symbolicToOctal('rwxrwxrwt'), '1777');

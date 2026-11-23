@@ -35,13 +35,13 @@ export const CRON_MACROS = {
 /**
  * Normalizes aliases (names to numbers)
  */
-function normalizeCronAliases(str, isMonth = false) {
+function normalizeCronAliases(str, isMonth = false, isDow = false) {
   let s = str.toUpperCase();
   if (isMonth) {
     MONTH_NAMES.forEach((m, idx) => {
       s = s.replaceAll(m.toUpperCase(), String(idx + 1));
     });
-  } else {
+  } else if (isDow) {
     const dShort = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
     dShort.forEach((d, idx) => {
       s = s.replaceAll(d, String(idx));
@@ -54,7 +54,7 @@ function normalizeCronAliases(str, isMonth = false) {
  * Parses a single cron field into an array of matching integer values
  */
 function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = false) {
-  const normalized = normalizeCronAliases(fieldStr.trim(), isMonth);
+  const normalized = normalizeCronAliases(fieldStr.trim(), isMonth, isDow);
   if (!normalized) throw new Error('Field cannot be empty');
 
   const matches = new Set();
@@ -86,25 +86,32 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
       start = parseInt(hyphenParts[0], 10);
       end = parseInt(hyphenParts[1], 10);
       if (isNaN(start) || isNaN(end)) throw new Error(`Invalid range bounds: ${rangePart}`);
-      if (isDow && end === 7) end = 0; // 7 = Sunday
     } else {
       const num = parseInt(rangePart, 10);
       if (isNaN(num)) throw new Error(`Invalid numeric value: ${rangePart}`);
       start = num;
       end = num;
-      if (isDow && start === 7) { start = 0; end = 0; }
     }
 
     if (start < minVal || start > maxVal) throw new Error(`Value ${start} out of range (${minVal}-${maxVal})`);
     if (end < minVal || end > maxVal) throw new Error(`Value ${end} out of range (${minVal}-${maxVal})`);
 
+    const addVal = (v) => {
+      matches.add(isDow && v === 7 ? 0 : v);
+    };
+
     if (start <= end) {
       for (let i = start; i <= end; i += step) {
-        matches.add(i);
+        addVal(i);
       }
     } else {
-      // Wrapped range or single
-      matches.add(start);
+      // Wrapped range (e.g. 6-1 for Sat-Mon)
+      for (let i = start; i <= maxVal; i += step) {
+        addVal(i);
+      }
+      for (let i = minVal; i <= end; i += step) {
+        addVal(i);
+      }
     }
   }
 

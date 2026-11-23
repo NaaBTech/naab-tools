@@ -63,7 +63,7 @@ export function octalToSymbolic(octalStr) {
  */
 export function symbolicToOctal(symStr) {
   let s = String(symStr || '').trim();
-  if (s.length === 10 && s[0] === '-') s = s.slice(1);
+  if (s.length === 10) s = s.slice(1);
   if (s.length !== 9) {
     throw new Error('Invalid symbolic format: expected 9 characters (rwxr-xr-x) or 10 characters (-rwxr-xr-x)');
   }
