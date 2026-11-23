@@ -12,11 +12,12 @@ and the product version in [`VERSION`](./VERSION) follows
 
 ## [1.0.0] - Unreleased
 
-First public release candidate: 15 privacy-first, client-side tools
+First public release candidate: 17 privacy-first, client-side tools
 (Encoder, Hash, AES, Reverse Shell, Google Dork Builder, JWT Debugger,
 IP/DNS Lookup, Subnet/CIDR, JSON Parser, Timestamp Converter, Regex Tester,
-Text Diff, Code Screenshot, Password Generator, UUID Generator) with dark/light
-themes, Ctrl+K search, installable PWA with offline support, and full SEO
+Text Diff, Code Screenshot, Password Generator, UUID Generator, Crontab
+Generator, Chmod Calculator) across 6 categories with dark/light themes,
+Ctrl+K search, installable PWA with offline support, and full SEO
 (canonical URLs, Open Graph cards, JSON-LD, sitemap).
 
 ### Added
@@ -52,6 +53,10 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   dimensioning and card centering.
 - UUID Generator: "Include hyphens" and "Uppercase (A-F)" formatting options
   with reactive, live output reformatting without re-generation.
+- Crontab Generator: interactive cron schedule builder, syntax validator,
+  plain-English explainer, and upcoming execution predictions.
+- Chmod Calculator: visual permissions matrix, bidirectional octal/symbolic
+  converter, and CLI command generator under the new DevOps & SysAdmin category.
 - In-page cheatsheet and quick-reference cards:
   - Subnet & CIDR: IPv4 subnet prefixes (/32 to /8), masks, host capacities,
     and RFC 1918 / CGNAT special IP allocation ranges.
