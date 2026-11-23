@@ -156,9 +156,9 @@ for f in HTML_FILES:
     # forgets related per-page requirements would otherwise bypass them
     # silently.
     # Footer Connect: all five brand channels must be present everywhere
-    for social in ["https://t.me/naabtech", "https://instagram.com/naabtech.ir",
+    for social in ["https://t.me/NaaBTech", "https://instagram.com/naabtech.ir",
                    "https://x.com/naabtech", "https://linkedin.com/company/naabtech",
-                   "https://github.com/naabtech"]:
+                   "https://github.com/NaaBTech"]:
         if social not in t:
             fail(f"{rel}: footer missing social link {social}")
     # UI icons must be SVG, never text glyphs (arrows/triangles render

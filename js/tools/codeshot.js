@@ -40,7 +40,7 @@ export const SHOT_LANGS = ['js', 'python', 'html', 'css', 'json', 'bash', 'sql',
 
 // Backdrop art, one per code theme (no user choice — curated to fit).
 export const BACKDROP = {
-  midnight: { from: '#232A55', to: '#070912', glow: 'rgba(76,154,255,0.45)', glow2: 'rgba(61,139,253,0.28)' },
+  midnight: { from: '#0b1320', to: '#030712', glow: 'rgba(14,165,233,0.25)', glow2: 'rgba(6,182,212,0.16)' },
   paper: { from: '#D9E4F5', to: '#F7FAFD', glow: 'rgba(11,95,204,0.28)', glow2: 'rgba(11,95,204,0.18)' },
 };
 
@@ -52,13 +52,13 @@ export const SHOT_EXPORT_SCALE = 2;
 export const SHOT_MAX_PIXELS = 16000000;
 
 export const SHOT_THEMES = {
-    midnight: {
-    bg: '#131922', gutter: '#9BA6B4', plain: '#E6EBF2',
-    keyword: '#FF7B72', str: '#A5D6FF', comment: '#9BA6B4', num: '#79C0FF',
-    chromeBg: '#1B222B', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E6EBF2',
-    grad: ['#1E1B4B', '#020617'], card: '#131922', cardBorder: 'rgba(255,255,255,0.10)',
-    codeBg: '#0F151D', gutterBg: 'rgba(255,255,255,0.025)', codeSheen: 'rgba(255,255,255,0.025)',
-    chipBg: 'rgba(76,154,255,0.16)', chipText: '#4C9AFF', foot: '#8B949E', footSite: '#4C9AFF',
+  midnight: {
+    bg: '#0b1320', gutter: '#64748B', plain: '#E2E8F0',
+    keyword: '#F43F5E', str: '#38BDF8', comment: '#64748B', num: '#38BDF8',
+    chromeBg: '#131C2E', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E2E8F0',
+    grad: ['#0B1320', '#030712'], card: '#0D1524', cardBorder: 'rgba(255,255,255,0.08)',
+    codeBg: '#080D18', gutterBg: 'rgba(255,255,255,0.015)', codeSheen: 'rgba(56,189,248,0.025)',
+    chipBg: 'rgba(56,189,248,0.12)', chipText: '#38BDF8', foot: '#64748B', footSite: '#38BDF8',
   },
   paper: {
     bg: '#FBFCFD', gutter: '#8A94A6', plain: '#131A24',
@@ -419,7 +419,7 @@ export function initCodeshotTool() {
     }
     const codeW = Math.min(
       SHOT_MAX_WIDTH,
-      // Room for the brand footer ("© 2026 NaaB Tools … naabtools.ir")
+      // Room for the brand footer ("NaaB Tools … naabtools.ir")
       Math.max(
         maxRowChars * charW + pad * 2 + gutterW,
         30 * charW
@@ -553,14 +553,14 @@ export function initCodeshotTool() {
       ctx.fillStyle = th.title;
       ctx.font = `${Math.round(fontPx * 0.85)}px ${FONT_STACK}`;
       ctx.textBaseline = 'middle';
-      // Language chip, right-aligned with generous trailing pad.
+      // Language chip, right-aligned, centered horizontally and vertically
       // Title draws only when the user named a file — never placeholder text.
       const chipText = (LANG_LABELS[opts.lang] || opts.lang).toUpperCase();
       ctx.font = `700 ${Math.round(fontPx * 0.72)}px ${FONT_STACK}`;
-      const chipPadL = fontPx * 0.55;
-      const chipPadR = fontPx * 0.95;
-      const chipW = ctx.measureText(chipText).width + chipPadL + chipPadR;
-      const chipH = fontPx * 1.35;
+      const textW = ctx.measureText(chipText).width;
+      const chipPadX = Math.round(fontPx * 0.75);
+      const chipW = Math.round(textW + chipPadX * 2);
+      const chipH = Math.round(fontPx * 1.35);
       const title = opts.file ? opts.file.slice(0, 48) : '';
       const titleX = cardX + pad * 0.8 + 3 * fontPx * 1.1 + 6;
       if (title) {
@@ -573,6 +573,7 @@ export function initCodeshotTool() {
             ctx.fillStyle = th.title;
             ctx.font = `${Math.round(fontPx * 0.85)}px ${FONT_STACK}`;
             ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
             ctx.fillText(shown, titleX, cy);
           }
         }
@@ -583,8 +584,11 @@ export function initCodeshotTool() {
       rr(ctx, chipX, chipY, chipW, chipH, chipH / 2);
       ctx.fill();
       ctx.fillStyle = th.chipText;
+      ctx.font = `700 ${Math.round(fontPx * 0.72)}px ${FONT_STACK}`;
       ctx.textBaseline = 'middle';
-      ctx.fillText(chipText, chipX + chipPadL, cy);
+      ctx.textAlign = 'center';
+      ctx.fillText(chipText, chipX + chipW / 2, cy);
+      ctx.textAlign = 'left';
       ctx.font = `${fontPx}px ${FONT_STACK}`;
       y += chromeH;
     }
@@ -641,13 +645,10 @@ export function initCodeshotTool() {
     ctx.stroke();
     ctx.font = `${Math.round(fontPx * 0.78)}px ${FONT_STACK}`;
     ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
     const fcy = fy + footH / 2 + 1;
-    ctx.beginPath();
-    ctx.fillStyle = th.chipText;
-    ctx.arc(cardX + pad + 3.5, fcy, 3.5, 0, Math.PI * 2);
-    ctx.fill();
     ctx.fillStyle = th.foot;
-    ctx.fillText('© 2026 NaaB Tools', cardX + pad + 13, fcy);
+    ctx.fillText('NaaB Tools', cardX + pad, fcy);
     const site = 'naabtools.ir';
     ctx.fillStyle = th.footSite;
     const siteW = ctx.measureText(site).width;

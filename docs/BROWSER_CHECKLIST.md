@@ -14,7 +14,7 @@ CI drives Chrome over CDP on every push/PR. The following is **verified
 automatically**, not assumed: page loads and console cleanliness on home, all
 15 tools and the 4 legal pages; axe-core WCAG 2.0/2.1/2.2 A+AA on 62 audits
 per run (both themes pinned explicitly, plus reduced motion); keyboard focus
-visibility and skip-link order; custom-select combobox semantics; Ctrl/⌘K
+visibility and skip-link order; custom-select combobox semantics; Ctrl+K
 search; date/time-picker calendar navigation; share-menu roving focus; JSON
 tree keyboard toggling; drawer focus trap; toast announcements reaching the
 `#srStatus` live-region mirror; service worker registration, offline operation
@@ -70,10 +70,10 @@ theme toggle → reload**.
 
 | Check | Expected |
 |---|---|
-| `Ctrl+K` / `⌘K` opens search, `Escape` closes the list, second `Escape` clears the query | Focus never escapes to the page behind |
+| `Ctrl+K` opens search, `Escape` closes the list, second `Escape` clears the query | Focus never escapes to the page behind |
 | Search: `↓`/`↑` move the highlight, `Enter` opens the highlighted tool | `aria-activedescendant` follows the highlight (inspect in devtools) |
 | Search with an empty query | Pinned and Recent groups appear; opening a tool records it in Recent; both lists stay local (`naab_pinned`, `naab_recent`) |
-| `Ctrl+Enter` / `⌘+Enter` in Hash, AES, JSON, Diff or JWT | Runs the primary action; it does not start a duplicate run while busy |
+| `Ctrl+Enter` in Hash, AES, JSON, Diff or JWT | Runs the primary action; it does not start a duplicate run while busy |
 | Clear then Undo (Hash, AES, JSON, Diff, JWT) | Eight-second in-memory Undo bar; it restores only valid state, never a stale spinner or `computing...` rows |
 | Any `.csel` dropdown: `Enter`/`Space`/`↓` opens, arrows move, `Home`/`End` jump, typing a letter jumps to that option, `Escape` closes and returns focus | Only one dropdown reports `aria-expanded="true"` at a time |
 | Mobile drawer: `Tab`/`Shift+Tab` wrap inside the drawer, `Escape` closes and returns focus to the hamburger | Focus is never behind the overlay; drawer is announced as a dialog |

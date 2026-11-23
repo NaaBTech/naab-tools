@@ -28,7 +28,7 @@
 - **Installable PWA**: offline Service Worker (`sw.js`, cache-first app shell) + `beforeinstallprompt` Install button (Chromium/HTTPS); manifest, maskable icons and standalone display are bundled, so the suite installs like a native app.
 - **Live input size**: Every large free-text input (Encoder, Hash, AES, JSON, Regex, Diff, Dork, JWT) shows a live `chars · size` readout so large pastes never surprise you.
 - **Drag & drop everywhere**: Drop plain text, payload, or source code files directly onto textarea surfaces (Encoder, Hash, AES, JWT, JSON, Regex, Diff, Codeshot) with instant client-side reading up to 5 MB, visual drag-over indicator, and auto-populated file naming in Codeshot.
-- **Pinned & recent tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage) plus the last five opened tools (`naab_recent`) appear as quick-access groups in the empty Ctrl/⌘K search. Both lists are local-only, disclosed in the privacy policy, and never shift the layout.
+- **Pinned & recent tools**: Opt-in pinning right on each sidebar link (outline pin → filled pin, `naab_pinned` in localStorage) plus the last five opened tools (`naab_recent`) appear as quick-access groups in the empty Ctrl+K search. Both lists are local-only, disclosed in the privacy policy, and never shift the layout.
 - **Example presets**: Load example buttons on Encoder, Hash, AES, JSON, Diff, JWT, Regex and Timestamp fill inputs only; no operation runs until you explicitly choose the action (Timestamp converts after your next edit).
 - **Undo for destructive clears**: Hash, AES, JSON, Diff and JWT keep an in-memory, eight-second Undo bar after Clear; nothing is persisted and the bar disappears on timeout or replacement.
 - **Cross-tool action states**: Copy, Clear, Cancel and image-export controls follow the real output, busy and stale state; Cancel appears only while work is running, and stale results cannot be copied.
@@ -36,7 +36,7 @@
 - **Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
 - **Built-in cheatsheets**: In-page quick reference cards for CIDR subnets & RFC 1918 private scopes, DNS record types & common service ports, and ASCII & HTML entities.
 - **Code screenshots**: Any snippet becomes a themed PNG with a dedicated editor surface, window chrome, right-aligned line numbers, syntax colors, social media aspect ratio presets (Auto, 16:9, 1:1, 4:3), code-footer branding and 2x retina output — rendered on Canvas, no libraries.
-- **Keyboard-first workflow**: Ctrl/⌘+Enter runs the explicit action in Hash, AES, JSON, Diff and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
+- **Keyboard-first workflow**: Ctrl+Enter runs the explicit action in Hash, AES, JSON, Diff and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
 
 ---
 
@@ -378,6 +378,6 @@ For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
 - [License FAQ](./LEGAL/LICENSE-FAQ.md)
 
 &copy; 2026 **NaaB Tech** <tools@naabtech.ir>. All rights reserved.  
-Official Website: [https://naabtech.ir](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/naabtech)
+Official Website: [https://naabtech.ir](https://naabtech.ir) · Telegram: [@naabtech](https://t.me/NaaBTech)
 
 Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).

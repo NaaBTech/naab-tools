@@ -48,7 +48,7 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
 - Encoder: Line-by-line batch processing toggle (`Line-by-line (batch)`)
   allowing multi-line list conversion with per-line error isolation.
 - Code Screenshot: Social media aspect ratio presets (`Auto`, `16:9`
-  Twitter/LinkedIn, `1:1` Instagram square, and `4:3`) with automatic canvas
+  X/LinkedIn, `1:1` Instagram square, and `4:3`) with automatic canvas
   dimensioning and card centering.
 - UUID Generator: "Include hyphens" and "Uppercase (A-F)" formatting options
   with reactive, live output reformatting without re-generation.
@@ -64,7 +64,7 @@ themes, Ctrl+K search, installable PWA with offline support, and full SEO
   user explicitly acts.
 - In-memory **Undo** for destructive Clear actions in Hash, AES, JSON, Diff
   and JWT (eight-second timeout, no persistence).
-- Ctrl/⌘+Enter execution for Hash, AES, JSON, Diff and JWT.
+- Ctrl+Enter execution for Hash, AES, JSON, Diff and JWT.
 - Empty Ctrl+K search now shows Pinned and Recently opened groups using the
   local-only `naab_pinned` / `naab_recent` keys, while keeping the full
   categorized index.
