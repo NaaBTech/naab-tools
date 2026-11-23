@@ -58,7 +58,7 @@ The following open-source tool is utilized strictly within local development env
 | :--- | :--- | :--- | :--- |
 | **Core & Tool Source (`js/`)** | 100% authored for NaaB Tech | AGPL-3.0-only | Owned by registered company trading as NaaB Tech |
 | **Styles & Markup (`css/`, `*.html`)** | 100% authored for NaaB Tech | AGPL-3.0-only | Owned by registered company trading as NaaB Tech |
-| **Brand Assets (`icons/`, SVG logos)** | First-party brand assets created for NaaB Tech | Proprietary Trademark / Brand Assets | Excluded from AGPLv3; owned and controlled by NaaB Tech |
+| **Brand Assets (`assets/`, SVG logos)** | First-party brand assets created for NaaB Tech | Proprietary Trademark / Brand Assets | Excluded from AGPLv3; owned and controlled by NaaB Tech |
 | **Standards Algorithms (UUID, JWT)** | Clean-room implementation of open RFCs | AGPL-3.0-only | Standard open algorithms |
 | **Community Contributions** | Verified open-source contributors | AGPL-3.0-only (DCO) | Licensed under AGPL-3.0-only; authors retain copyright |
 | **Offline Test Tooling (`axe-core`)** | Deque Systems (MPL-2.0) | Test Cache Only | Excluded; never bundled into production |

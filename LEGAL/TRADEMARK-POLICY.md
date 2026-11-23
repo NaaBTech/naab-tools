@@ -42,7 +42,7 @@ The following inventory categorizes all brand assets owned, used, or governed by
 | **Core Brand & Word Marks** | `NaaB`, `NaaB Tech`, `NaaB Tools` | Unregistered Common-Law Word Marks | Continuous commercial use, software releases, and industry recognition. Prohibits confusingly similar product or service names. |
 | **Product & Tool Designations** | *NaaB Codeshot*, *NaaB Dork Studio*, *NaaB Net Tools*, *NaaB Regex Suite*, *NaaB Hash Studio* | Product & Feature Designations | Tool feature names and component designations within the suite. Protection against confusing derivative product naming relies on the governing NaaB prefix mark. |
 | **Commercial Trade Name** | `NaaB Tech` | Commercial Trade Name & Public Brand | Official commercial trade name and public brand of the registered company. Prohibits unauthorized commercial impersonation or entity spoofing. |
-| **Copyrighted Brand Artwork** | Official SVG logo (`assets/logo.svg`), Favicon (`assets/favicon.svg`), PWA icons (`/icons/icon-*.png`), Social Card (`/og-image.png`) | Copyrighted Brand Artwork | First-party artistic creations owned by NaaB Tech. Governed by the Proprietary Brand Asset License (see [ASSET-LICENSING.md](./ASSET-LICENSING.md)); expressly excluded from the AGPLv3 software grant. |
+| **Copyrighted Brand Artwork** | Official SVG logo (`assets/logo.svg`), Favicon (`assets/favicon.svg`), PWA icons (`assets/icon-*.png`), Social Card (`assets/og-image.png`) | Copyrighted Brand Artwork | First-party artistic creations owned by NaaB Tech. Governed by the Proprietary Brand Asset License (see [ASSET-LICENSING.md](./ASSET-LICENSING.md)); expressly excluded from the AGPLv3 software grant. |
 | **Digital Infrastructure & Domains** | `naabtech.ir`, `naabtools.ir`, `naab.org`, `@NaaBTech` (Telegram), `github.com/NaaBTech` | Project-Controlled Domains & Digital Accounts | Domains and online accounts administered and controlled by the company operating as NaaB Tech as official project channels. |
 
 > [!NOTE]
@@ -103,7 +103,7 @@ If you fork, modify, or create an **independent downstream derivative work, dist
    - Remove "NaaB Tools" and "NaaB Tech" from the page `<title>` elements, top header navigation bar, footer, and web application manifest (`manifest.webmanifest`).
    - Choose a unique, distinct product name that does not include "NaaB".
 2. **Replace Brand Assets**:
-   - Replace the logo SVG, favicon (`favicon.ico`, `icons/icon-*.png`), and Open Graph preview image (`og-image.png`) with your own original graphics.
+   - Replace the logo SVG, favicon (`favicon.ico`, `assets/favicon.svg`, `assets/icon-*.png`), and Open Graph preview image (`assets/og-image.png`) with your own original graphics.
 3. **Add Derivative Disclaimer**:
    - Include a clear, conspicuous notice on the user interface and in the documentation:
      > *"This software is an independent fork and derivative work based on NaaB Tools, developed independently from NaaB Tech. It is not affiliated with, sponsored by, or endorsed by NaaB Tech."*

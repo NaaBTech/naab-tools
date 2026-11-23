@@ -17,7 +17,7 @@ Create `<slug>/index.html` by copying the closest existing tool page, then:
   then you must update **all three** CSP copies (`.htaccess`, `_headers`,
   the meta tag) or `validate.py` fails on drift.
 - Set a **unique** `<title>`, `description`, `canonical`
-  (`https://naabtools.ir/<slug>/`), matching `og:url`, OG/Twitter cards.
+  (`https://naabtools.ir/<slug>/`), matching `og:url`, Open Graph / X cards.
 - Exactly **one** `<h1>`; no `<h2>` before it (sidebar labels stay
   `<p>`/`<div>` — headings there fail CI).
 - Sidebar: add `<a href="<slug>/" data-tab="<slug>">` under the right

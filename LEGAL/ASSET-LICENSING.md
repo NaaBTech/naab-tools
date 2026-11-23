@@ -67,7 +67,7 @@ NaaB Tech grants a limited copyright license to reproduce and display the exclud
 To ensure that the exclusion of official graphic artwork in no way weakens or conditions the open-source freedoms guaranteed by the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**:
 
 1. **Unimpaired Software Freedom**:
-   - The proprietary copyright on official graphic assets applies solely to the visual design files themselves (`assets/logo.svg`, `assets/favicon.svg`, `favicon.ico`, `/icons/icon-*.png`, `/og-image.png`). It does **NOT** condition, restrict, or encumber the source code of the application.
+   - The proprietary copyright on official graphic assets applies solely to the visual design files themselves (`assets/logo.svg`, `assets/favicon.svg`, `favicon.ico`, `assets/icon-*.png`, `assets/og-image.png`). It does **NOT** condition, restrict, or encumber the source code of the application.
 2. **Replacement Artwork Instructions**:
    - Downstream developers, fork maintainers, and independent redistributors are free to fork, modify, compile, package, and distribute the software source code under AGPLv3 by replacing the official graphic files with their own original artwork, open-source icons, or generic placeholders.
 3. **No Brand Asset Integrity Verification**:

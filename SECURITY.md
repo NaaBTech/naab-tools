@@ -5,7 +5,7 @@
 Please report security issues privately — do not open a public issue.
 
 - Contact page: https://naabtools.ir/contact/
-- Email: tools@naabtech.ir
+- Email: tools@naabtech.ir / security@naabtech.ir
 - Machine-readable contact: https://naabtools.ir/.well-known/security.txt
 
 Include the affected page/tool, steps to reproduce, and the potential
