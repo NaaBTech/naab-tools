@@ -40,7 +40,7 @@ export const SHOT_LANGS = ['js', 'python', 'html', 'css', 'json', 'bash', 'sql',
 
 // Backdrop art, one per code theme (no user choice — curated to fit).
 export const BACKDROP = {
-  midnight: { from: '#0b1320', to: '#030712', glow: 'rgba(14,165,233,0.25)', glow2: 'rgba(6,182,212,0.16)' },
+  midnight: { from: '#1e293b', to: '#0f172a', glow: 'rgba(56,189,248,0.24)', glow2: 'rgba(14,165,233,0.16)' },
   paper: { from: '#D9E4F5', to: '#F7FAFD', glow: 'rgba(11,95,204,0.28)', glow2: 'rgba(11,95,204,0.18)' },
 };
 
@@ -53,12 +53,12 @@ export const SHOT_MAX_PIXELS = 16000000;
 
 export const SHOT_THEMES = {
   midnight: {
-    bg: '#0b1320', gutter: '#64748B', plain: '#E2E8F0',
+    bg: '#0a0f19', gutter: '#64748B', plain: '#F1F5F9',
     keyword: '#F43F5E', str: '#38BDF8', comment: '#64748B', num: '#38BDF8',
-    chromeBg: '#131C2E', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E2E8F0',
-    grad: ['#0B1320', '#030712'], card: '#0D1524', cardBorder: 'rgba(255,255,255,0.08)',
-    codeBg: '#080D18', gutterBg: 'rgba(255,255,255,0.015)', codeSheen: 'rgba(56,189,248,0.025)',
-    chipBg: 'rgba(56,189,248,0.12)', chipText: '#38BDF8', foot: '#64748B', footSite: '#38BDF8',
+    chromeBg: '#111827', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E2E8F0',
+    grad: ['#1E293B', '#0F172A'], card: '#0A0F19', cardBorder: 'rgba(255,255,255,0.14)',
+    codeBg: '#050811', gutterBg: 'rgba(255,255,255,0.015)', codeSheen: 'rgba(56,189,248,0.03)',
+    chipBg: 'rgba(56,189,248,0.14)', chipText: '#38BDF8', foot: '#94A3B8', footSite: '#38BDF8',
   },
   paper: {
     bg: '#FBFCFD', gutter: '#8A94A6', plain: '#131A24',
@@ -419,7 +419,7 @@ export function initCodeshotTool() {
     }
     const codeW = Math.min(
       SHOT_MAX_WIDTH,
-      // Room for the brand footer ("NaaB Tools … naabtools.ir")
+      // Room for the brand footer ("© NaaB Tools … naabtools.ir")
       Math.max(
         maxRowChars * charW + pad * 2 + gutterW,
         30 * charW
@@ -648,7 +648,7 @@ export function initCodeshotTool() {
     ctx.textAlign = 'left';
     const fcy = fy + footH / 2 + 1;
     ctx.fillStyle = th.foot;
-    ctx.fillText('NaaB Tools', cardX + pad, fcy);
+    ctx.fillText('© NaaB Tools', cardX + pad, fcy);
     const site = 'naabtools.ir';
     ctx.fillStyle = th.footSite;
     const siteW = ctx.measureText(site).width;
