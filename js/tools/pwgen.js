@@ -145,6 +145,7 @@ export function initPwgenTool() {
     if (!pool || sets.length === 0) {
       pwOut.textContent = 'Select at least one character set above, then click Generate Password.';
       pwOut.classList.add('empty');
+      syncPwCopy();
       resetEntropy();
       return;
     }
@@ -152,6 +153,7 @@ export function initPwgenTool() {
     if (len < sets.length) {
       pwOut.textContent = `Length ${len} is shorter than the ${sets.length} selected character sets — increase length to at least ${sets.length} so every set can appear.`;
       pwOut.classList.add('empty');
+      syncPwCopy();
       resetEntropy();
       toast(`Increase length to at least ${sets.length}`);
       return;

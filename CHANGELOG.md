@@ -32,7 +32,7 @@ Ctrl+K search, installable PWA with offline support, and full SEO
     - `LEGAL/ATTRIBUTION-POLICY.md`: UI and source notice preservation standards.
     - `LEGAL/ENFORCEMENT-POLICY.md`: Community-first 30-day graceful cure commitment.
     - `LEGAL/LICENSE-FAQ.md`: Guidance for hosting, forking, and permissions.
-  - Added SPDX license headers (`SPDX-License-Identifier: AGPL-3.0-only`) and Copyright notices across all 30 runtime JavaScript modules.
+  - Added SPDX license headers (`SPDX-License-Identifier: AGPL-3.0-only`) and Copyright notices across all 32 runtime JavaScript modules.
   - Created root and `.github/` `CONTRIBUTING.md` guidelines detailing standard open-source inbound=outbound AGPL-3.0-only licensing and Developer Certificate of Origin (DCO) commit sign-offs with no bilateral contracts or CLAs.
   - Implemented automated compliance validation suite (`scripts/compliance-check.py`) and GitHub Actions workflow (`.github/workflows/compliance.yml`).
 - Universal `Ctrl+Enter` / `Cmd+Enter` keyboard execution shortcut across all
@@ -81,7 +81,7 @@ Ctrl+K search, installable PWA with offline support, and full SEO
   coverage for committed, staged, dirty, untracked, deleted and stale states.
 - Central precache budget (`scripts/precache-budget.json`, 60 entries /
   1,234,755 bytes baseline) with a warning threshold, a hard CI/release limit,
-  growth contributors and tests. All 15 tools and every JS/CSS module remain
+  growth contributors and tests. All 17 tools and every JS/CSS module remain
   fully precached for offline use.
 - Deployment-verification workflow (`deploy-verify.yml`) for manual and
   post-deployment checks, with exit 2 (network environment) separated from a
@@ -90,7 +90,7 @@ Ctrl+K search, installable PWA with offline support, and full SEO
   endpoints are inconclusive, while a response-shape drift fails the job.
 - Keyboard E2E coverage for custom-select activation, the date/time picker,
   share menu and JSON tree (real CDP key events), plus forced-colors emulation
-  checks and offline navigation plus a functional local operation for all 15
+  checks and offline navigation plus a functional local operation for all 17
   tool pages.
 - Sitemap dependency mapping refined so counter-only and validator-only
   modules no longer rewrite unrelated pages; fixture coverage now includes

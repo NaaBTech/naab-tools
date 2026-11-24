@@ -12,13 +12,13 @@ Firefox, then Safari (desktop) and, if the PWA surface changed, iOS Safari.
 
 CI drives Chrome over CDP on every push/PR. The following is **verified
 automatically**, not assumed: page loads and console cleanliness on home, all
-15 tools and the 4 legal pages; axe-core WCAG 2.0/2.1/2.2 A+AA on 62 audits
+17 tools and the 4 legal pages; axe-core WCAG 2.0/2.1/2.2 A+AA on 68 audits
 per run (both themes pinned explicitly, plus reduced motion); keyboard focus
 visibility and skip-link order; custom-select combobox semantics; Ctrl+K
 search; date/time-picker calendar navigation; share-menu roving focus; JSON
 tree keyboard toggling; drawer focus trap; toast announcements reaching the
 `#srStatus` live-region mirror; service worker registration, offline operation
-of every one of the 15 tools, stale-cache purge, and the precache hard budget;
+of every one of the 17 tools, stale-cache purge, and the precache hard budget;
 copy fallbacks under `http://127.0.0.1`.
 
 **Forced colors is verified in Chrome emulation only** (`forced-colors:
@@ -132,7 +132,7 @@ origin.
 |---|---|
 | Chrome/Edge: install button appears | Before `beforeinstallprompt` fires it stays hidden — that is correct |
 | Firefox: reload with devtools → Application → Service Workers → "Offline" | Page still renders from the precached shell |
-| All 15 tool routes while offline | Each page opens (precached), not the fallback shell; every local tool executes one real operation offline (see the offline E2E block) |
+| All 17 tool routes while offline | Each page opens (precached), not the fallback shell; every local tool executes one real operation offline (see the offline E2E block) |
 | Safari: reload offline | Shell renders (Safari 11.1+); the install button never appears on iOS — expected |
 | Deploy a new `SW_VERSION` | After one reload the old `naab-*` cache is gone (Application → Cache Storage) |
 

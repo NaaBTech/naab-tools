@@ -21,7 +21,7 @@ import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, 
 
 // Pure (testable): true when a bare integer literal outside strings exceeds
 // Number.MAX_SAFE_INTEGER (9007199254740991). float64 JSON.parse rounds larger
-// values silently, so the tool warns instead of displaying/coping corrupted
+// values silently, so the tool warns instead of displaying/copying corrupted
 // digits. String contents (hashes, UUIDs, phone numbers) are skipped — only
 // real number tokens count.
 export function hasUnsafeIntegers(src) {
@@ -785,7 +785,7 @@ export function initJsonTool() {
     const count = Array.isArray(parsed) ? parsed.length : (parsed !== null && typeof parsed === 'object' ? Object.keys(parsed).length : 1);
     jsonStatus.appendChild(document.createTextNode(Array.isArray(parsed) ? ` (${count} items)` : (parsed !== null && typeof parsed === 'object' ? ` (${count} keys)` : ' (primitive value)')));
     // float64 parses silently rounds integers with 16+ digits — flag the
-    // document instead of displaying/coping corrupted digits.
+    // document instead of displaying/copying corrupted digits.
     if (hasUnsafeIntegers(src)) {
       jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
       jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the display and copies.'));
@@ -811,7 +811,7 @@ export function initJsonTool() {
     $('jsonSample').addEventListener('click', () => {
       // Loading an example only fills the editor. The user chooses Format or
       // Minify explicitly, so the current format/mode is never silently changed.
-      jsonInput.value = '{\n  "name": "NaaB Tools",\n  "private": true,\n  "tools": ["hash", "jwt", "diff"],\n  "counts": { "free": 15, "ads": 0 }\n}';
+      jsonInput.value = '{\n  "name": "NaaB Tools",\n  "private": true,\n  "tools": ["hash", "jwt", "diff"],\n  "counts": { "free": 17, "ads": 0 }\n}';
       jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
       jsonInput.focus();
       toast('Example loaded — click Format / Validate or Minify');

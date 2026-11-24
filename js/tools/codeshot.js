@@ -170,7 +170,7 @@ function tokenizeCss(src) {
     if (rest.length >= 10 && rest.slice(0, 10).toLowerCase() === '!important') { push(rest.slice(0, 10), 'keyword'); i += 10; continue; }
     const hex = rest.match(/^#[0-9a-fA-F]{3,8}\b/);
     if (hex) { push(hex[0], 'number'); i += hex[0].length; continue; }
-    const num = rest.match(/^(-?\d+\.?\d*(?:[eE][+-]?\d+)?(?:px|r?em|%|vh|vw|vmin|vmax|s|ms|deg)?\b)/);
+    const num = rest.match(/^(-?\d+\.?\d*(?:[eE][+-]?\d+)?(?:%|(?:px|r?em|vh|vw|vmin|vmax|s|ms|deg)\b)?)/);
     if (num && num[0] && /[0-9]/.test(num[0])) { push(num[0], 'number'); i += num[0].length; continue; }
     push(src[i], 'plain');
     i++;
@@ -753,7 +753,7 @@ export function initCodeshotTool() {
   // Suppress option-driven re-renders while fields are set programmatically
   // (values are set silently, then rendered exactly once).
   let shotRerenderTimer = null;
-  for (const id of ['shotLang', 'shotTheme', 'shotRatio', 'shotLines', 'shotChrome']) {
+  for (const id of ['shotLang', 'shotTheme', 'shotRatio', 'shotLines', 'shotChrome', 'shotFile']) {
     const el = $(id);
     if (!el) continue;
     const rerender = () => {

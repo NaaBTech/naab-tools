@@ -171,6 +171,10 @@ body.mouse-nav input[type="checkbox"]:focus-visible {
   .share-item:focus-visible,
   .json-row:focus-visible, .json-row.json-hl { outline: 2px solid Highlight !important; outline-offset: -2px; }
 
+  .perm-table th, .perm-table td, .code-output, .u-clean-list li { border: 1px solid CanvasText; }
+  .chip { border-color: CanvasText; color: ButtonText; background: ButtonFace; }
+  .chip:focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; box-shadow: none !important; }
+
   /* Switches and checkboxes: keep the track/thumb and checked state visible. */
   input[type="checkbox"] { forced-color-adjust: auto; accent-color: Highlight; }
   .switch .track { background: Canvas; border: 1px solid CanvasText; }
@@ -1726,12 +1730,14 @@ html.js .reveal:not(.visible) { transform: translateY(30px); }
     box-shadow: none;
     border-color: #999; background: #fff; color: #000;
   }
-  .output, .jwt-part, .jwt-meta, .pw-output, .uuid-output, .ts-now-display,
+  .output, .code-output, .jwt-part, .jwt-meta, .pw-output, .uuid-output, .ts-now-display,
   #cidrResults, #lookupResults, #hashResults, #cidrSubnets, #rxResults,
-  #jsonFormatted, #jsonTree, .diff-view, .results {
+  #jsonFormatted, #jsonTree, .diff-view, .results, .u-clean-list li {
     background: #fff; color: #000; border-color: #999;
     max-height: none; overflow: visible;
   }
+  .perm-table th, .perm-table td { background: #fff; color: #000; border-color: #999; }
+  .chip { display: none !important; }
   .desc, .field-hint, .field span, table th, .badge, .muted,
   .diff-same, .json-preview, .json-type-badge, .json-dim, .rx-groups,
   .dquery, .dlabel, .hash-row .label, .ts-sub, .dtp-time-label { color: #333; }
@@ -1898,6 +1904,7 @@ div.field.u-mt10 { margin-top: 10px; }
   word-break: break-all; white-space: pre-wrap;
 }
 .u-mono { font-family: var(--font-mono); }
+.field input[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--danger); }
 .u-danger { color: var(--danger); }
 .u-dim { color: var(--text-dim); }
 .u-overflow-x { overflow-x: auto; }

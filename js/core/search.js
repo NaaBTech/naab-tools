@@ -34,7 +34,7 @@ export const toolMeta = [
   { tab: 'codeshot', name: 'Code Screenshot', cat: 'Code & Data', keywords: 'code screenshot snippet image png share highlight theme aspect ratio' },
   { tab: 'pwgen', name: 'Password Generator', cat: 'Generators', keywords: 'password generator secure random entropy strong passphrase' },
   { tab: 'uuid', name: 'UUID Generator', cat: 'Generators', keywords: 'uuid guid v4 v7 random rfc 9562 identifier hyphens uppercase' },
-  { tab: 'crontab', name: 'Crontab Generator', cat: 'Generators', keywords: 'crontab cron schedule schedule job timer parser builder sysadmin' },
+  { tab: 'crontab', name: 'Crontab Generator', cat: 'Generators', keywords: 'crontab cron schedule job timer parser builder sysadmin' },
   { tab: 'chmod', name: 'Chmod Calculator', cat: 'DevOps & SysAdmin', keywords: 'chmod permissions linux file octal 755 644 symbolic rwx suid sgid sysadmin devops' },
 ];
 

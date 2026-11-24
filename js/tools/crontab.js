@@ -39,12 +39,12 @@ function normalizeCronAliases(str, isMonth = false, isDow = false) {
   let s = str.toUpperCase();
   if (isMonth) {
     MONTH_NAMES.forEach((m, idx) => {
-      s = s.replaceAll(m.toUpperCase(), String(idx + 1));
+      s = s.replace(new RegExp(`\\b${m.toUpperCase()}\\b`, 'g'), String(idx + 1));
     });
   } else if (isDow) {
     const dShort = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
     dShort.forEach((d, idx) => {
-      s = s.replaceAll(d, String(idx));
+      s = s.replace(new RegExp(`\\b${d}\\b`, 'g'), String(idx));
     });
   }
   return s;
@@ -70,8 +70,9 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
       const slashParts = part.split('/');
       if (slashParts.length !== 2) throw new Error(`Invalid step syntax: ${part}`);
       rangePart = slashParts[0];
-      step = parseInt(slashParts[1], 10);
-      if (isNaN(step) || step <= 0) throw new Error(`Invalid step value: ${slashParts[1]}`);
+      if (!/^\d+$/.test(slashParts[1])) throw new Error(`Invalid step value: ${slashParts[1]}`);
+      step = Number(slashParts[1]);
+      if (!Number.isSafeInteger(step) || step <= 0) throw new Error(`Invalid step value: ${slashParts[1]}`);
     }
 
     let start = minVal;
@@ -83,12 +84,14 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
     } else if (rangePart.includes('-')) {
       const hyphenParts = rangePart.split('-');
       if (hyphenParts.length !== 2) throw new Error(`Invalid range syntax: ${rangePart}`);
-      start = parseInt(hyphenParts[0], 10);
-      end = parseInt(hyphenParts[1], 10);
-      if (isNaN(start) || isNaN(end)) throw new Error(`Invalid range bounds: ${rangePart}`);
+      if (!/^\d+$/.test(hyphenParts[0]) || !/^\d+$/.test(hyphenParts[1])) {
+        throw new Error(`Invalid range bounds: ${rangePart}`);
+      }
+      start = Number(hyphenParts[0]);
+      end = Number(hyphenParts[1]);
     } else {
-      const num = parseInt(rangePart, 10);
-      if (isNaN(num)) throw new Error(`Invalid numeric value: ${rangePart}`);
+      if (!/^\d+$/.test(rangePart)) throw new Error(`Invalid numeric value: ${rangePart}`);
+      const num = Number(rangePart);
       start = num;
       end = num;
     }
@@ -159,6 +162,12 @@ export function parseCron(expr) {
   }
 }
 
+function fmtHour12Padded(h) {
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = String(h % 12 === 0 ? 12 : h % 12).padStart(2, '0');
+  return `${h12}:00 ${ampm}`;
+}
+
 /**
  * Translates a cron expression into a clear plain-English explanation.
  */
@@ -167,6 +176,8 @@ export function explainCron(expr) {
   if (!res.valid) return `Invalid cron expression: ${res.error}`;
 
   const { minute, hour, dom, month, dow } = res.fields;
+  const isInt = (s) => /^\d+$/.test(s);
+  const hourRangeMatch = /^(\d+)-(\d+)$/.exec(hour);
 
   // Time explanation
   let timeStr = '';
@@ -175,25 +186,32 @@ export function explainCron(expr) {
   } else if (minute.startsWith('*/') && hour === '*') {
     const step = minute.slice(2);
     timeStr = `Every ${step} minutes`;
+  } else if (minute.startsWith('*/') && hour !== '*') {
+    const step = minute.slice(2);
+    timeStr = hourRangeMatch
+      ? `Every ${step} minutes, between ${fmtHour12Padded(Number(hourRangeMatch[1]))} and ${fmtHour12Padded(Number(hourRangeMatch[2]))}`
+      : `Every ${step} minutes, during hour ${hour}`;
   } else if (minute === '0' && hour === '*') {
     timeStr = 'Every hour, on the hour';
   } else if (minute === '0' && hour.startsWith('*/')) {
     const step = hour.slice(2);
     timeStr = `Every ${step} hours, on the hour`;
+  } else if (isInt(hour) && isInt(minute)) {
+    const h = Number(hour);
+    const m = Number(minute);
+    const padM = String(m).padStart(2, '0');
+    const padH = String(h).padStart(2, '0');
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    timeStr = `At ${padH}:${padM} (${h12}:${padM} ${ampm})`;
   } else if (hour !== '*' && minute !== '*') {
-    const h = parseInt(hour, 10);
-    const m = parseInt(minute, 10);
-    if (!isNaN(h) && !isNaN(m)) {
-      const padM = String(m).padStart(2, '0');
-      const padH = String(h).padStart(2, '0');
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const h12 = h % 12 === 0 ? 12 : h % 12;
-      timeStr = `At ${padH}:${padM} (${h12}:${padM} ${ampm})`;
-    } else {
-      timeStr = `At minute ${minute} of hour ${hour}`;
-    }
+    timeStr = hourRangeMatch
+      ? `At minute ${minute}, between ${fmtHour12Padded(Number(hourRangeMatch[1]))} and ${fmtHour12Padded(Number(hourRangeMatch[2]))}`
+      : `At minute ${minute} of hour ${hour}`;
   } else if (hour !== '*' && minute === '*') {
-    timeStr = `Every minute of hour ${hour}`;
+    timeStr = hourRangeMatch
+      ? `Every minute, between ${fmtHour12Padded(Number(hourRangeMatch[1]))} and ${fmtHour12Padded(Number(hourRangeMatch[2]))}`
+      : `Every minute of hour ${hour}`;
   } else {
     timeStr = `At minute ${minute}`;
   }
@@ -207,24 +225,30 @@ export function explainCron(expr) {
   // Month
   let monStr = '';
   if (month !== '*') {
+    const normMonth = normalizeCronAliases(month, true, false);
     if (month.startsWith('*/')) {
       monStr = `every ${month.slice(2)} months`;
+    } else if (isInt(normMonth)) {
+      const mNum = Number(normMonth);
+      monStr = (mNum >= 1 && mNum <= 12) ? `in ${MONTH_NAMES[mNum - 1]}` : `in month ${month}`;
     } else {
-      const mNum = parseInt(month, 10);
-      monStr = (!isNaN(mNum) && mNum >= 1 && mNum <= 12) ? `in ${MONTH_NAMES[mNum - 1]}` : `in month ${month}`;
+      monStr = `in month ${month}`;
     }
   }
 
   // Day of week
   let dowStr = '';
   if (dow !== '*') {
-    if (dow === '1-5') {
+    const normDow = normalizeCronAliases(dow, false, true);
+    if (normDow === '1-5') {
       dowStr = 'on weekdays (Monday through Friday)';
-    } else if (dow === '0,6' || dow === '6,0' || dow === '7,6') {
+    } else if (normDow === '0,6' || normDow === '6,0' || normDow === '7,6' || normDow === '6,7') {
       dowStr = 'on weekends (Saturday and Sunday)';
+    } else if (isInt(normDow)) {
+      const dNum = Number(normDow) % 7;
+      dowStr = `on ${DAY_NAMES[dNum]}`;
     } else {
-      const dNum = parseInt(dow, 10);
-      dowStr = (!isNaN(dNum) && dNum >= 0 && dNum <= 6) ? `on ${DAY_NAMES[dNum]}` : `on day-of-week ${dow}`;
+      dowStr = `on day-of-week ${dow}`;
     }
   }
 
@@ -250,17 +274,19 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
   const res = parseCron(expr);
   if (!res.valid) return [];
 
+  const targetCount = Math.max(0, Math.min(Math.trunc(Number(count) || 5), 50));
   const { minutes, hours, dom, months, dow } = res.parsed;
   const results = [];
   const current = new Date(fromDate.getTime());
   current.setSeconds(0, 0);
   current.setMinutes(current.getMinutes() + 1); // Start from next minute
 
-  // Search forward up to 5 years (cap to prevent infinite loops)
-  const maxIterations = 50000;
+  // Search forward up to 10 years (covers sparse schedules and leap-day crons without stalling)
+  const horizonMs = fromDate.getTime() + 10 * 366 * 86400 * 1000;
+  const maxIterations = 100000;
   let iter = 0;
 
-  while (results.length < count && iter < maxIterations) {
+  while (results.length < targetCount && iter < maxIterations && current.getTime() <= horizonMs) {
     iter++;
     const m = current.getMonth() + 1; // 1-12
     if (!months.includes(m)) {
@@ -384,11 +410,11 @@ export function initCrontabTool() {
   });
 
   if (cronCopy) {
-    cronCopy.addEventListener('click', () => {
+    cronCopy.addEventListener('click', async () => {
       const text = cronFullOutput ? cronFullOutput.textContent : cronInput.value;
       if (text) {
-        copyText(text);
-        toast('Crontab copied to clipboard');
+        const ok = await copyText(text);
+        toast(ok ? 'Crontab copied to clipboard' : 'Copy failed');
       }
     });
   }

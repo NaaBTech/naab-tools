@@ -152,7 +152,7 @@ for f in HTML_FILES:
         if needle not in t:
             fail(f"{rel}: missing {label}")
     # The slug tuple in the inventory cross-check below must equal toolMeta
-    # tabs in js/core/search.js — a 16th tool that updates search.js but
+    # tabs in js/core/search.js — an 18th tool that updates search.js but
     # forgets related per-page requirements would otherwise bypass them
     # silently.
     # Footer Connect: all five brand channels must be present everywhere
@@ -485,7 +485,7 @@ try:
         _shell_paths.add(_rel)
         if not (ROOT / _rel).exists():
             fail(f"sw.js precache entry missing: {_u}")
-    # Every routable page (all 15 tools + legal pages) must be precached.
+    # Every routable page (all 17 tools + legal pages) must be precached.
     for _idx in sorted(ROOT.glob("*/index.html")):
         _rel = _idx.relative_to(ROOT).as_posix()
         if _rel not in _shell_paths:

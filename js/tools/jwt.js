@@ -366,137 +366,140 @@ export function initJwtTool() {
 
     if (header) {
       const hc = $('jwtHeaderClaims');
-      clearChildren(hc);
-      if (!hc) return;
-      hc.appendChild(makeMetaRow('Algorithm (alg)', String(header.alg || '—').slice(0, 64)));
-      hc.appendChild(makeMetaRow('Token Type (typ)', String(header.typ || '—').slice(0, 64)));
-      hc.appendChild(makeMetaRow('Key ID (kid)', header.kid != null ? String(header.kid).slice(0, 500) : '—'));
-      if (header.crit) {
-        const critVals = Array.isArray(header.crit) ? header.crit.join(', ') : String(header.crit);
-        hc.appendChild(makeMetaRow('Critical (crit)', critVals.slice(0, 1000)));
-      } else {
-        hc.appendChild(makeMetaRow('Critical (crit)', '—'));
+      if (hc) {
+        clearChildren(hc);
+        hc.appendChild(makeMetaRow('Algorithm (alg)', String(header.alg || '—').slice(0, 64)));
+        hc.appendChild(makeMetaRow('Token Type (typ)', String(header.typ || '—').slice(0, 64)));
+        hc.appendChild(makeMetaRow('Key ID (kid)', header.kid != null ? String(header.kid).slice(0, 500) : '—'));
+        if (header.crit) {
+          const critVals = Array.isArray(header.crit) ? header.crit.join(', ') : String(header.crit);
+          hc.appendChild(makeMetaRow('Critical (crit)', critVals.slice(0, 1000)));
+        } else {
+          hc.appendChild(makeMetaRow('Critical (crit)', '—'));
+        }
       }
     }
 
     // Security & Algorithm warnings
     if (header) {
       const aw = $('jwtAlgWarning');
-      clearChildren(aw);
-      if (!aw) return;
-      const rawAlg = header.alg == null ? '' : String(header.alg).trim();
-      const algLower = rawAlg.toLowerCase();
+      if (aw) {
+        clearChildren(aw);
+        const rawAlg = header.alg == null ? '' : String(header.alg).trim();
+        const algLower = rawAlg.toLowerCase();
 
-      if (!rawAlg) {
-        const warn = document.createElement('div');
-        warn.className = 'jwt-none-warn';
-        warn.textContent = 'Missing alg — token header has no "alg" field. A verifier cannot know how (or whether) to check the signature.';
-        aw.appendChild(warn);
-      } else if (algLower === 'none') {
-        const warn = document.createElement('div');
-        warn.className = 'jwt-none-warn';
-        warn.textContent = 'Alg:none vulnerability — token specifies algorithm "none" and requires no cryptographic signature. Never accept unsigned tokens in production.';
-        aw.appendChild(warn);
-      } else if (SUPPORTED_JWT_ALGORITHMS[rawAlg.toUpperCase().trim()]) {
-        // Supported algorithms first: HS256/384/512 are standard HMAC, not
-        // "confusion risk" on their own — the confusion warning is for
-        // unknown hs* variants that can't be verified here.
-        if (algLower.startsWith('hs')) {
-          aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
-          aw.appendChild(document.createTextNode(' Standard HMAC algorithm specified. Ensure backends never accept public keys as HMAC secrets.'));
+        if (!rawAlg) {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = 'Missing alg — token header has no "alg" field. A verifier cannot know how (or whether) to check the signature.';
+          aw.appendChild(warn);
+        } else if (algLower === 'none') {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = 'Alg:none vulnerability — token specifies algorithm "none" and requires no cryptographic signature. Never accept unsigned tokens in production.';
+          aw.appendChild(warn);
+        } else if (SUPPORTED_JWT_ALGORITHMS[rawAlg.toUpperCase().trim()]) {
+          // Supported algorithms first: HS256/384/512 are standard HMAC, not
+          // "confusion risk" on their own — the confusion warning is for
+          // unknown hs* variants that can't be verified here.
+          if (algLower.startsWith('hs')) {
+            aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
+            aw.appendChild(document.createTextNode(' Standard HMAC algorithm specified. Ensure backends never accept public keys as HMAC secrets.'));
+          } else {
+            aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
+            aw.appendChild(document.createTextNode(' Standard signature algorithm specified.'));
+          }
+        } else if (algLower.startsWith('hs')) {
+          const warn = document.createElement('div');
+          warn.className = 'badge warn';
+          warn.textContent = 'Unsupported HMAC variant: this tool verifies HS256/HS384/HS512 only. Algorithm confusion risk — ensure backends never accept public keys as HMAC secrets.';
+          aw.appendChild(warn);
         } else {
-          aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
-          aw.appendChild(document.createTextNode(' Standard signature algorithm specified.'));
+          const hint = /^(ES256|ES384|ES512|EdDSA|Ed25519|PS256|PS384|PS512)$/i.test(rawAlg)
+            ? ' Elliptic-curve / EdDSA / PSS verification is not supported by this tool (decode-only).'
+            : ' This tool can decode it, but signature verification is not supported.';
+          aw.appendChild(makeBadge('warn', 'Unknown algorithm ' + (rawAlg || 'Unknown')));
+          aw.appendChild(document.createTextNode(hint));
         }
-      } else if (algLower.startsWith('hs')) {
-        const warn = document.createElement('div');
-        warn.className = 'badge warn';
-        warn.textContent = 'Unsupported HMAC variant: this tool verifies HS256/HS384/HS512 only. Algorithm confusion risk — ensure backends never accept public keys as HMAC secrets.';
-        aw.appendChild(warn);
-      } else {
-        const hint = /^(ES256|ES384|ES512|EdDSA|Ed25519|PS256|PS384|PS512)$/i.test(rawAlg)
-          ? ' Elliptic-curve / EdDSA / PSS verification is not supported by this tool (decode-only).'
-          : ' This tool can decode it, but signature verification is not supported.';
-        aw.appendChild(makeBadge('warn', 'Unknown algorithm ' + (rawAlg || 'Unknown')));
-        aw.appendChild(document.createTextNode(hint));
-      }
-      // kid is attacker-controlled metadata: values resembling filesystem
-      // paths or shell metacharacters must never be trusted as key paths.
-      if (header.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(header.kid))) {
-        const warn = document.createElement('div');
-        warn.className = 'jwt-none-warn';
-        warn.textContent = 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.';
-        aw.appendChild(warn);
+        // kid is attacker-controlled metadata: values resembling filesystem
+        // paths or shell metacharacters must never be trusted as key paths.
+        if (header.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(header.kid))) {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.';
+          aw.appendChild(warn);
+        }
       }
     }
 
     if (payload) {
       const tc = $('jwtTokenClaims');
-      clearChildren(tc);
-      if (!tc) return;
+      if (tc) {
+        clearChildren(tc);
 
-      // Registered claims: iss, sub, aud (truncated so a 90 KB string can't become a 90 KB DOM node)
-      if (payload.iss) tc.appendChild(makeMetaRow('Issuer (iss)', String(payload.iss).slice(0, 500)));
-      if (payload.sub) tc.appendChild(makeMetaRow('Subject (sub)', String(payload.sub).slice(0, 500)));
-      if (payload.aud) {
-        const audVal = Array.isArray(payload.aud) ? payload.aud.join(', ') : String(payload.aud);
-        tc.appendChild(makeMetaRow('Audience (aud)', audVal.slice(0, 1000)));
-      }
+        // Registered claims: iss, sub, aud (truncated so a 90 KB string can't become a 90 KB DOM node)
+        if (payload.iss) tc.appendChild(makeMetaRow('Issuer (iss)', String(payload.iss).slice(0, 500)));
+        if (payload.sub) tc.appendChild(makeMetaRow('Subject (sub)', String(payload.sub).slice(0, 500)));
+        if (payload.aud) {
+          const audVal = Array.isArray(payload.aud) ? payload.aud.join(', ') : String(payload.aud);
+          tc.appendChild(makeMetaRow('Audience (aud)', audVal.slice(0, 1000)));
+        }
 
-      // Timing claims: iat (accept numeric strings too)
-      if (payload.iat != null && tsToUtc(payload.iat) !== null) {
-        const iatUtc = tsToUtc(payload.iat);
-        const iatMs = tsToMs(payload.iat);
-        const now = Date.now();
-        const badge = makeBadge(now >= iatMs ? 'ok' : 'warn', now >= iatMs ? 'Valid' : 'Future');
-        tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(iatUtc + ' '), badge));
-      } else if (payload.iat != null) {
-        tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(String(payload.iat).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
-      } else {
-        tc.appendChild(makeMetaRow('Issued At (iat)', '—'));
-      }
+        // Timing claims: iat (accept numeric strings too)
+        if (payload.iat != null && tsToUtc(payload.iat) !== null) {
+          const iatUtc = tsToUtc(payload.iat);
+          const iatMs = tsToMs(payload.iat);
+          const now = Date.now();
+          const badge = makeBadge(now >= iatMs ? 'ok' : 'warn', now >= iatMs ? 'Valid' : 'Future');
+          tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(iatUtc + ' '), badge));
+        } else if (payload.iat != null) {
+          tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(String(payload.iat).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
+        } else {
+          tc.appendChild(makeMetaRow('Issued At (iat)', '—'));
+        }
 
-      // Timing claims: nbf
-      if (payload.nbf != null && tsToUtc(payload.nbf) !== null) {
-        const nbfUtc = tsToUtc(payload.nbf);
-        const nbfMs = tsToMs(payload.nbf);
-        const now = Date.now();
-        const badge = makeBadge(now >= nbfMs ? 'ok' : 'warn', now >= nbfMs ? 'Valid' : 'Future');
-        tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(nbfUtc + ' '), badge));
-      } else if (payload.nbf != null) {
-        tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(String(payload.nbf).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
-      } else {
-        tc.appendChild(makeMetaRow('Not Before (nbf)', '—'));
-      }
+        // Timing claims: nbf
+        if (payload.nbf != null && tsToUtc(payload.nbf) !== null) {
+          const nbfUtc = tsToUtc(payload.nbf);
+          const nbfMs = tsToMs(payload.nbf);
+          const now = Date.now();
+          const badge = makeBadge(now >= nbfMs ? 'ok' : 'warn', now >= nbfMs ? 'Valid' : 'Future');
+          tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(nbfUtc + ' '), badge));
+        } else if (payload.nbf != null) {
+          tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(String(payload.nbf).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
+        } else {
+          tc.appendChild(makeMetaRow('Not Before (nbf)', '—'));
+        }
 
-      // Expiry claim: exp
-      if (payload.exp != null && tsToUtc(payload.exp) !== null) {
-        const expMs = tsToMs(payload.exp);
-        const expDate = new Date(expMs);
-        const countdown = document.createElement('span');
-        countdown.id = 'jwtCountdown';
-        tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(expDate.toUTCString() + ' '), countdown));
+        // Expiry claim: exp
+        if (payload.exp != null && tsToUtc(payload.exp) !== null) {
+          const expMs = tsToMs(payload.exp);
+          const expDate = new Date(expMs);
+          const countdown = document.createElement('span');
+          countdown.id = 'jwtCountdown';
+          tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(expDate.toUTCString() + ' '), countdown));
 
-        const updateCountdown = () => {
-          const diff = expDate.getTime() - Date.now();
-          clearChildren(countdown);
-          if (diff <= 0) {
-            countdown.appendChild(makeBadge('err', 'Expired'));
-            countdown.appendChild(document.createTextNode(' Expired ' + fmtDuration(diff) + ' ago'));
-          } else {
-            countdown.appendChild(makeBadge('ok', 'Valid'));
-            countdown.appendChild(document.createTextNode(' Expires in ' + fmtDuration(diff)));
-          }
-        };
-        updateCountdown();
-        jwtStartTimer(updateCountdown);
-      } else if (payload.exp != null) {
-        // An exp claim exists but is not a usable timestamp — label it
-        // Invalid (like iat/nbf above), not "No expiry".
-        tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(String(payload.exp).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
-      } else {
-        const badge = makeBadge('warn', 'No expiry');
-        tc.appendChild(makeMetaRowNodes('Expiry (exp)', badge, document.createTextNode(' Token does not specify an expiration claim.')));
+          const updateCountdown = () => {
+            const diff = expDate.getTime() - Date.now();
+            clearChildren(countdown);
+            if (diff <= 0) {
+              countdown.appendChild(makeBadge('err', 'Expired'));
+              countdown.appendChild(document.createTextNode(' Expired ' + fmtDuration(diff) + ' ago'));
+            } else {
+              countdown.appendChild(makeBadge('ok', 'Valid'));
+              countdown.appendChild(document.createTextNode(' Expires in ' + fmtDuration(diff)));
+            }
+          };
+          updateCountdown();
+          jwtStartTimer(updateCountdown);
+        } else if (payload.exp != null) {
+          // An exp claim exists but is not a usable timestamp — label it
+          // Invalid (like iat/nbf above), not "No expiry".
+          tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(String(payload.exp).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
+        } else {
+          const badge = makeBadge('warn', 'No expiry');
+          tc.appendChild(makeMetaRowNodes('Expiry (exp)', badge, document.createTextNode(' Token does not specify an expiration claim.')));
+        }
       }
     }
 

@@ -45,7 +45,7 @@ const SHARED = [
 
 // These modules are imported globally, but their behaviour is limited to the
 // pages that render the matching widgets. Mapping them per page keeps a
-// counters or validator tweak from rewriting all 20 lastmod values.
+// counters or validator tweak from rewriting all 22 lastmod values.
 const COUNTER_PAGES = new Set([
   '/encoder/', '/hash/', '/aes/', '/revshell/', '/dork/', '/jwt/',
   '/json/', '/regex/', '/diff/', '/codeshot/', '/contact/',

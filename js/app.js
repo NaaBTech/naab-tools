@@ -68,6 +68,7 @@ function showToolLoadError(toolName) {
       rsGen: 'rsOutput', dorkSearchBtn: 'dorkPreview', jwtDecodeBtn: 'jwtStatus',
       lookupBtn: 'lookupStatus', cidrCalc: 'cidrStatus', jsonParse: 'jsonStatus',
       tsNowBtn: 'tsUtc', pwGenerate: 'pwOutput', uuidGenerate: 'uuidOutput',
+      cronInput: 'cronExplanation', chmodOctal: 'chmodCommandOutput',
       contactForm: 'contactStatus', rxTest: 'rxStatus', diffCompare: 'diffStatus',
       shotGo: 'shotStatus',
     };

@@ -61,7 +61,7 @@ You may use the word marks "NaaB" or "NaaB Tools" without prior written permissi
   - **Permitted**: *"Built using algorithms originally published in NaaB Tools under AGPLv3."*
 
 ### 3.2 Linking and Informational References
-- You may use the word mark to link directly to the official NaaB Tech repository or website (`https://naabtech.ir`, `https://tools.naabtech.ir`, or `https://github.com/NaaBTech/naab-tools`).
+- You may use the word mark to link directly to the official NaaB Tech repository or website (`https://naabtools.ir`, `https://naabtech.ir`, or `https://github.com/NaaBTech/naab-tools`).
 
 ### 3.3 Unmodified Distribution
 - If you redistribute **verbatim, bit-for-bit identical copies** of the official NaaB Tools repository or package without modifying any code, functionality, or presentation, you may retain the original copyright notices and existing brand references, provided you do not suggest NaaB Tech endorses your hosting platform or redistribution channel.

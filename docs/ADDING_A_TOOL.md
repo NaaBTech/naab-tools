@@ -1,6 +1,6 @@
-# Adding a New Tool (Tool #16+)
+# Adding a New Tool (Tool #18+)
 
-This checklist keeps a new tool consistent with the other 15 and passing CI
+This checklist keeps a new tool consistent with the other 17 and passing CI
 on the first try. `scripts/validate.py` enforces almost every item below —
 read the failure message it prints; it names the exact file and rule.
 
@@ -84,4 +84,4 @@ label, a color-only link or a control nested in a `role="button"` zone fails
 the build with the selector and the measured contrast ratio.
 
 `scripts/validate.py` also cross-checks the tool inventory against
-`search.js` — a 16th tool that forgets any wiring above fails loudly.
+`search.js` — an 18th tool that forgets any wiring above fails loudly.

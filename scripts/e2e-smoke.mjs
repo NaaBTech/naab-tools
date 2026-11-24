@@ -1364,6 +1364,33 @@ try {
   drainErrors('uuid interact');
   await a11y('uuid');
 
+  // --- crontab: preset, command build, validation & next runs ---
+  await load('/crontab/', 'crontab');
+  await waitFor(`document.querySelectorAll('#cronNextRuns li').length === 5`, 'cron initial next runs');
+  await ev(`document.querySelector('[data-cron-preset="0 * * * *"]').click()`);
+  ok('crontab preset updates explanation', (await text('cronExplanation')).trim() === 'Every hour, on the hour.');
+  await fill('cronCommand', '/usr/local/bin/backup.sh');
+  ok('crontab command appended', (await text('cronFullOutput')).trim() === '0 * * * * /usr/local/bin/backup.sh');
+  await fill('cronInput', '99 * * * *');
+  ok('crontab invalid field shows error', (await text('cronExplanation')).trim().startsWith('Syntax Error:'));
+  await ev(`document.querySelector('[data-cron-preset="*/15 * * * *"]').click()`);
+  ok('crontab recovery restores 5 next runs', (await ev(`document.querySelectorAll('#cronNextRuns li').length`)) === 5);
+  drainErrors('crontab interact');
+  await a11y('crontab');
+
+  // --- chmod: matrix, bidirectional octal/symbolic, validation & command builder ---
+  await load('/chmod/', 'chmod');
+  await fill('chmodSymbolic', '-rw-r--r--');
+  ok('chmod symbolic updates octal to 644', (await ev(`document.getElementById('chmodOctal').value`)) === '644');
+  await fill('chmodOctal', '999');
+  ok('chmod invalid octal surfaces #chmodError', !(await ev(`document.getElementById('chmodError').classList.contains('is-hidden')`)));
+  await ev(`document.querySelector('[data-chmod-preset="755"]').click()`);
+  ok('chmod preset clears error', (await ev(`document.getElementById('chmodError').classList.contains('is-hidden')`)));
+  await click('chmodRecursive');
+  ok('chmod recursive command updated', (await text('chmodCommandOutput')).trim() === 'chmod -R 755 /var/www/html');
+  drainErrors('chmod interact');
+  await a11y('chmod');
+
   // --- keyboard + ARIA: custom dropdowns (.csel) ---
   // Regression: opening one dropdown used to leave every other one reporting
   // aria-expanded="true" with a stale aria-activedescendant into a hidden list.
@@ -1527,7 +1554,7 @@ try {
     const RESPONSIVE_PAGES = [
       ['/', 'home'], ['/hash/', 'hash'], ['/json/', 'json'], ['/diff/', 'diff'],
       ['/aes/', 'aes'], ['/jwt/', 'jwt'], ['/ipdns/', 'ipdns'], ['/regex/', 'regex'],
-      ['/encoder/', 'encoder'], ['/cidr/', 'cidr'],
+      ['/encoder/', 'encoder'], ['/cidr/', 'cidr'], ['/crontab/', 'crontab'], ['/chmod/', 'chmod'],
     ];
     for (const width of [360, 390, 768]) {
       await session.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 700 });
@@ -1600,6 +1627,7 @@ try {
       ['/revshell/', 'revshell'], ['/dork/', 'dork'], ['/jwt/', 'jwt'], ['/ipdns/', 'ipdns'],
       ['/cidr/', 'cidr'], ['/json/', 'json'], ['/ts/', 'ts'], ['/regex/', 'regex'],
       ['/diff/', 'diff'], ['/codeshot/', 'codeshot'], ['/pwgen/', 'pwgen'], ['/uuid/', 'uuid'],
+      ['/crontab/', 'crontab'], ['/chmod/', 'chmod'],
       ['/privacy/', 'privacy'], ['/terms/', 'terms'], ['/contact/', 'contact'], ['/disclaimer/', 'disclaimer'],
     ];
     for (const t of ['dark', 'light']) {
@@ -1759,7 +1787,7 @@ try {
     await waitFor(`document.getElementById('h-md5').textContent.includes('900150983cd24fb0d6963f7d28e17f72')`, 'offline hash result');
     ok('hash tool operates offline', true);
 
-    // Every one of the 15 tools must have its own precached page (not only the
+    // Every one of the 17 tools must have its own precached page (not only the
     // fallback shell): navigate all of them while the browser is offline.
     // Each tool gets a real in-page operation, run after the browser is
     // offline. These are local computations (crypto, parsing, canvas, DOM);
@@ -1880,6 +1908,16 @@ try {
         await waitFor(`!document.getElementById('uuidOutput')?.classList.contains('empty')`, 'offline UUID');
         ok('offline UUID v4 generation', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/m.test(await text('uuidOutput')));
       },
+      '/crontab/': async () => {
+        await fill('cronInput', '0 12 * * 1-5');
+        await waitFor(`(document.getElementById('cronExplanation')?.textContent || '').includes('weekdays')`, 'offline crontab explain');
+        ok('offline crontab schedule parsing + next runs', (await ev(`document.querySelectorAll('#cronNextRuns li').length`)) === 5);
+      },
+      '/chmod/': async () => {
+        await fill('chmodOctal', '640');
+        await waitFor(`(document.getElementById('chmodCommandOutput')?.textContent || '').includes('chmod 640')`, 'offline chmod command');
+        ok('offline chmod octal conversion', (await ev(`document.getElementById('chmodSymbolic')?.value`)) === '-rw-r-----');
+      },
     };
     const OFFLINE_TOOLS = [
       ['/encoder/', /encoder/i], ['/hash/', /hash/i], ['/aes/', /aes/i],
@@ -1887,6 +1925,7 @@ try {
       ['/ipdns/', /ip.*dns/i], ['/cidr/', /cidr/i], ['/json/', /json/i],
       ['/ts/', /timestamp/i], ['/regex/', /regex/i], ['/diff/', /diff/i],
       ['/codeshot/', /screenshot/i], ['/pwgen/', /password/i], ['/uuid/', /uuid/i],
+      ['/crontab/', /crontab/i], ['/chmod/', /chmod/i],
     ];
     for (const [path, title] of OFFLINE_TOOLS) {
       await navOnly(path);

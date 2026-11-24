@@ -271,7 +271,7 @@ latest committer date of that page's HTML, its tool module, the hash worker
 where relevant, and the genuinely global app shell (CSS, `app.js`, theme,
 search, navigation, share, PWA, pins, toolnav and `utils.js`). Counters are
 mapped only to pages with counter widgets, and validators only to Revshell and
-IP/DNS; neither rewrites all 20 dates. Staged, unstaged and untracked
+IP/DNS; neither rewrites all 22 dates. Staged, unstaged and untracked
 dependencies fall back to today's UTC date; a missing page source is an error. Use `--check` to detect drift without writing,
 `--dry-run` to inspect, and `--today=YYYY-MM-DD` for reproducible runs. Tests
 live in `scripts/test-sitemap.cjs`.
@@ -319,7 +319,7 @@ not a deployment defect.
 ### 📦 Offline Precache Budget
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
-shipped JS/CSS module (60 entries, 1,234,755 uncompressed bytes at the
+shipped JS/CSS module (64 entries today; 60 entries, 1,234,755 uncompressed bytes at the
 2026-11-08 baseline). `scripts/precache-budget.json` records the baseline,
 per-file sizes, a 1,340,000-byte warning threshold and a 1,520,000-byte hard
 limit. `node scripts/precache-budget.mjs` prints totals, categories, largest

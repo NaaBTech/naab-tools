@@ -653,8 +653,16 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   const p6 = parseCron('* * * *');
   eq('cron 4 fields invalid', p6.valid, false);
 
+  for (const bad of ['5foo * * * *', '*/5bar * * * *', '1-5foo * * * *', '0 0 * JANUARY *']) {
+    eq(`cron rejects trailing/unknown token: ${bad}`, parseCron(bad).valid, false);
+  }
+
   const p7 = parseCron('0 12 * * 1-5');
   eq('cron weekdays explain', explainCron('0 12 * * 1-5'), 'At 12:00 (12:00 PM), on weekdays (Monday through Friday).');
+  eq('cron step+range+dow explain', explainCron('*/15 9-17 * * 1-5'), 'Every 15 minutes, between 09:00 AM and 05:00 PM, on weekdays (Monday through Friday).');
+  eq('cron list+range explain', explainCron('0,30 9-17 * * *'), 'At minute 0,30, between 09:00 AM and 05:00 PM.');
+  eq('cron dow 7 explain', explainCron('0 0 * * 7'), 'At 00:00 (12:00 AM), on Sunday.');
+  eq('cron dow list explain', explainCron('0 0 * * 1,5'), 'At 00:00 (12:00 AM), on day-of-week 1,5.');
 
   const pDowRange = parseCron('0 0 * * 5-7');
   eq('cron dow 5-7 valid', pDowRange.valid, true);
@@ -669,6 +677,14 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('cron next runs step 1', runs[0].toISOString(), '2026-01-01T00:01:00.000Z');
   eq('cron next runs step 2', runs[1].toISOString(), '2026-01-01T00:02:00.000Z');
   eq('cron next runs step 3', runs[2].toISOString(), '2026-01-01T00:03:00.000Z');
+
+  const annualRuns = getNextCronRuns('0 0 1 6 *', new Date('2026-01-01T00:00:00Z'), 5);
+  eq('cron annual sparse schedule finds 5 runs', annualRuns.length, 5);
+  eq('cron annual run 1 month/day', `${annualRuns[0].getMonth() + 1}-${annualRuns[0].getDate()}`, '6-1');
+  eq('cron annual run 5 year', annualRuns[4].getFullYear(), 2030);
+
+  const impossibleRuns = getNextCronRuns('0 0 31 2 *', new Date('2026-01-01T00:00:00Z'), 5);
+  eq('cron impossible date returns empty', impossibleRuns.length, 0);
 }
 
 // --- chmod permissions calculator ---
@@ -690,6 +706,17 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('chmod rwxrwxrwt to octal', symbolicToOctal('rwxrwxrwt'), '1777');
   eq('chmod rwsr-xr-x to octal', symbolicToOctal('rwsr-xr-x'), '4755');
   eq('chmod rwxr-sr-x to octal', symbolicToOctal('rwxr-sr-x'), '2755');
+
+  for (const badSym of ['123456789', '!@#$%^&*()', 'Xrwxr-xr-x', 'rwxr-xr-q', '-wwwr-xr-x']) {
+    let threw = false;
+    try { symbolicToOctal(badSym); } catch { threw = true; }
+    ok(`chmod symbolic rejects invalid input: ${badSym}`, threw);
+  }
+  for (const badOct of ['', 'abc', '888', '00000', '12345']) {
+    let threw = false;
+    try { octalToMatrix(badOct); } catch { threw = true; }
+    ok(`chmod octal rejects invalid input: ${JSON.stringify(badOct)}`, threw);
+  }
 
   const m755 = octalToMatrix('755');
   eq('chmod 755 matrix ur', m755.ur, true);

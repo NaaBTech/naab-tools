@@ -236,7 +236,7 @@
       <div class="cat has-active" data-cat="devops">
         <p class="cat-btn"><span class="cat-label">DevOps &amp; SysAdmin</span></p>
         <ul class="cat-menu">
-          <li><a href="../chmod/" class="active" data-tab="chmod" aria-current="page"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 2.5 2.5"/><path d="m18.5 4.5 2.5 2.5"/></svg></span>Chmod Calculator</a></li>
+          <li><a href="../chmod/" class="active" data-tab="chmod" aria-current="page"><span class="nav-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>Chmod Calculator</a></li>
         </ul>
       </div>
     </nav>
@@ -253,30 +253,30 @@
         <div class="field">
           <span>Permissions Matrix</span>
           <div class="u-overflow-x u-mt6">
-            <table class="u-full-width u-text-center">
+            <table class="perm-table u-full-width u-text-center">
               <thead>
                 <tr>
-                  <th class="u-text-left">Scope</th>
-                  <th>Read (4)</th>
-                  <th>Write (2)</th>
-                  <th>Execute (1)</th>
+                  <th scope="col" class="u-text-left">Scope</th>
+                  <th scope="col">Read (4)</th>
+                  <th scope="col">Write (2)</th>
+                  <th scope="col">Execute (1)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td class="u-text-left"><strong>Owner (User)</strong></td>
+                  <th scope="row" class="u-text-left">Owner (User)</th>
                   <td><label class="switch"><input type="checkbox" id="perm_ur" checked><span class="track"></span><span class="sr-only">Owner Read</span></label></td>
                   <td><label class="switch"><input type="checkbox" id="perm_uw" checked><span class="track"></span><span class="sr-only">Owner Write</span></label></td>
                   <td><label class="switch"><input type="checkbox" id="perm_ux" checked><span class="track"></span><span class="sr-only">Owner Execute</span></label></td>
                 </tr>
                 <tr>
-                  <td class="u-text-left"><strong>Group</strong></td>
+                  <th scope="row" class="u-text-left">Group</th>
                   <td><label class="switch"><input type="checkbox" id="perm_gr" checked><span class="track"></span><span class="sr-only">Group Read</span></label></td>
                   <td><label class="switch"><input type="checkbox" id="perm_gw"><span class="track"></span><span class="sr-only">Group Write</span></label></td>
                   <td><label class="switch"><input type="checkbox" id="perm_gx" checked><span class="track"></span><span class="sr-only">Group Execute</span></label></td>
                 </tr>
                 <tr>
-                  <td class="u-text-left"><strong>Others (Public)</strong></td>
+                  <th scope="row" class="u-text-left">Others (Public)</th>
                   <td><label class="switch"><input type="checkbox" id="perm_or" checked><span class="track"></span><span class="sr-only">Others Read</span></label></td>
                   <td><label class="switch"><input type="checkbox" id="perm_ow"><span class="track"></span><span class="sr-only">Others Write</span></label></td>
                   <td><label class="switch"><input type="checkbox" id="perm_ox" checked><span class="track"></span><span class="sr-only">Others Execute</span></label></td>
@@ -305,6 +305,7 @@
             <input type="text" id="chmodSymbolic" value="-rwxr-xr-x" maxlength="10" class="u-mono" autocomplete="off" spellcheck="false" placeholder="-rwxr-xr-x">
           </label>
         </div>
+        <div id="chmodError" class="field-hint u-danger is-hidden" aria-live="polite"></div>
 
         <!-- Common Presets -->
         <div class="chip-row u-mt10">

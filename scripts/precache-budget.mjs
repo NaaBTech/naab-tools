@@ -2,7 +2,7 @@
 /**
  * NaaB Tools — offline precache budget (zero dependencies).
  *
- * The Service Worker pre-caches the whole app shell so all 15 tools work
+ * The Service Worker pre-caches the whole app shell so all 17 tools work
  * offline. That guarantee has a real download cost, so this script measures
  * the exact uncompressed APP_SHELL payload, compares it with the recorded
  * baseline and enforces a centrally configured budget:

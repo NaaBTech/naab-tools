@@ -17,21 +17,26 @@
  * symbolic (rwxr-xr-x) bidirectional conversion and terminal command generation.
  */
 
-import { $, toast, copyText, escapeHtml } from '../core/utils.js';
+import { $, toast, copyText } from '../core/utils.js';
+
+/**
+ * Normalizes and validates a 1-to-4-digit octal permission string to 4 digits.
+ */
+function parseOctalDigits(octalStr) {
+  const raw = String(octalStr ?? '').trim();
+  if (!/^[0-7]{1,4}$/.test(raw)) {
+    throw new Error('Invalid octal format: must be 1 to 4 octal digits (0-7)');
+  }
+  return raw.padStart(4, '0');
+}
 
 /**
  * Converts an octal string (3 or 4 digits, e.g. "755" or "0755" or "1777") into a 10-char symbolic string
  * e.g. "-rwxr-xr-x"
  */
 export function octalToSymbolic(octalStr) {
-  let clean = String(octalStr || '').trim().replace(/^0+/, '');
-  if (!clean) clean = '0';
-  if (!/^[0-7]{1,4}$/.test(clean)) {
-    throw new Error('Invalid octal format: must be 1 to 4 octal digits (0-7)');
-  }
-
   // Pad to 4 digits: special, owner, group, others
-  const padded = clean.padStart(4, '0');
+  const padded = parseOctalDigits(octalStr);
   const special = parseInt(padded[0], 10);
   const owner = parseInt(padded[1], 10);
   const group = parseInt(padded[2], 10);
@@ -63,36 +68,43 @@ export function octalToSymbolic(octalStr) {
  */
 export function symbolicToOctal(symStr) {
   let s = String(symStr || '').trim();
-  if (s.length === 10) s = s.slice(1);
+  if (s.length === 10) {
+    if (!/^[-dlcbpsD]$/.test(s[0])) {
+      throw new Error('Invalid file type prefix in symbolic format (expected -, d, l, c, b, p, or s)');
+    }
+    s = s.slice(1);
+  }
   if (s.length !== 9) {
     throw new Error('Invalid symbolic format: expected 9 characters (rwxr-xr-x) or 10 characters (-rwxr-xr-x)');
   }
 
-  let special = 0;
-  let owner = 0;
-  let group = 0;
-  let other = 0;
+  const checkR = (ch) => {
+    if (ch !== 'r' && ch !== '-') throw new Error(`Invalid symbolic permission character: '${ch}'`);
+    return ch === 'r' ? 4 : 0;
+  };
+  const checkW = (ch) => {
+    if (ch !== 'w' && ch !== '-') throw new Error(`Invalid symbolic permission character: '${ch}'`);
+    return ch === 'w' ? 2 : 0;
+  };
 
-  // Owner
-  if (s[0] === 'r') owner += 4;
-  if (s[1] === 'w') owner += 2;
+  let special = 0;
+  let owner = checkR(s[0]) + checkW(s[1]);
   if (s[2] === 'x') owner += 1;
   else if (s[2] === 's') { owner += 1; special += 4; }
   else if (s[2] === 'S') { special += 4; }
+  else if (s[2] !== '-') throw new Error(`Invalid owner execute character: '${s[2]}'`);
 
-  // Group
-  if (s[3] === 'r') group += 4;
-  if (s[4] === 'w') group += 2;
+  let group = checkR(s[3]) + checkW(s[4]);
   if (s[5] === 'x') group += 1;
   else if (s[5] === 's') { group += 1; special += 2; }
   else if (s[5] === 'S') { special += 2; }
+  else if (s[5] !== '-') throw new Error(`Invalid group execute character: '${s[5]}'`);
 
-  // Other
-  if (s[6] === 'r') other += 4;
-  if (s[7] === 'w') other += 2;
+  let other = checkR(s[6]) + checkW(s[7]);
   if (s[8] === 'x') other += 1;
   else if (s[8] === 't') { other += 1; special += 1; }
   else if (s[8] === 'T') { special += 1; }
+  else if (s[8] !== '-') throw new Error(`Invalid other execute character: '${s[8]}'`);
 
   if (special > 0) {
     return `${special}${owner}${group}${other}`;
@@ -134,9 +146,7 @@ export function matrixToOctal(m) {
  * Parses an octal string into matrix flags
  */
 export function octalToMatrix(octalStr) {
-  let clean = String(octalStr || '').trim().replace(/^0+/, '');
-  if (!clean) clean = '0';
-  const padded = clean.padStart(4, '0');
+  const padded = parseOctalDigits(octalStr);
 
   const special = parseInt(padded[0], 10);
   const u = parseInt(padded[1], 10);
@@ -227,6 +237,25 @@ export function initChmodTool() {
   const commandOutput = $('chmodCommandOutput');
   const descOutput = $('chmodDesc');
   const copyBtn = $('chmodCopy');
+  const errorBox = $('chmodError');
+  let currentOctal = '755';
+
+  function clearFieldErrors() {
+    if (octalInput) octalInput.removeAttribute('aria-invalid');
+    if (symbolicInput) symbolicInput.removeAttribute('aria-invalid');
+    if (errorBox) {
+      errorBox.textContent = '';
+      errorBox.classList.add('is-hidden');
+    }
+  }
+
+  function showFieldError(inputEl, msg) {
+    if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
+    if (errorBox) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove('is-hidden');
+    }
+  }
 
   const checkboxes = {
     ur: $('perm_ur'), uw: $('perm_uw'), ux: $('perm_ux'),
@@ -260,19 +289,22 @@ export function initChmodTool() {
     });
   }
 
-  function updateAllFromOctal(octalVal) {
+  function updateAllFromOctal(octalVal, source = 'octal') {
     try {
       const sym = octalToSymbolic(octalVal);
       const m = octalToMatrix(octalVal);
+      currentOctal = octalVal.trim();
+      clearFieldErrors();
       setCheckboxesFromMatrix(m);
-      if (symbolicInput) symbolicInput.value = sym;
-      if (descOutput) descOutput.textContent = describePermissions(octalVal);
+      if (symbolicInput && source !== 'symbolic') symbolicInput.value = sym;
+      if (octalInput && source === 'checkbox') octalInput.value = currentOctal;
+      if (descOutput) descOutput.textContent = describePermissions(currentOctal);
 
       const isRec = recursiveSwitch ? recursiveSwitch.checked : false;
       const path = pathInput ? pathInput.value : '';
-      if (commandOutput) commandOutput.textContent = buildChmodCommand(octalVal, path, isRec);
+      if (commandOutput) commandOutput.textContent = buildChmodCommand(currentOctal, path, isRec);
     } catch {
-      // Ignored during partial typing
+      // Handled by caller validation
     }
   }
 
@@ -280,7 +312,7 @@ export function initChmodTool() {
     const m = getMatrixFromCheckboxes();
     const oct = matrixToOctal(m);
     if (octalInput) octalInput.value = oct;
-    updateAllFromOctal(oct);
+    updateAllFromOctal(oct, 'checkbox');
   }
 
   Object.values(checkboxes).forEach((cb) => {
@@ -290,37 +322,54 @@ export function initChmodTool() {
   if (octalInput) {
     octalInput.addEventListener('input', () => {
       const val = octalInput.value.trim();
+      if (!val) {
+        clearFieldErrors();
+        return;
+      }
       if (/^[0-7]{1,4}$/.test(val)) {
-        updateAllFromOctal(val);
+        updateAllFromOctal(val, 'octal');
+      } else {
+        showFieldError(octalInput, 'Invalid octal mode: enter 1 to 4 digits between 0 and 7 (e.g. 755 or 4755).');
       }
     });
   }
 
   if (symbolicInput) {
     symbolicInput.addEventListener('input', () => {
+      const raw = symbolicInput.value.trim();
+      if (!raw) {
+        clearFieldErrors();
+        return;
+      }
+      if (raw.length < 9) {
+        if (!/^[-dlcbpsDrwxsStT]+$/.test(raw)) {
+          showFieldError(symbolicInput, 'Invalid character in symbolic notation (expected -, d, l, r, w, x, s, or t).');
+        } else {
+          clearFieldErrors();
+        }
+        return;
+      }
       try {
-        const oct = symbolicToOctal(symbolicInput.value);
+        const oct = symbolicToOctal(raw);
         if (octalInput) octalInput.value = oct;
-        updateAllFromOctal(oct);
-      } catch {
-        // Ignored during partial typing
+        updateAllFromOctal(oct, 'symbolic');
+      } catch (err) {
+        showFieldError(symbolicInput, err.message || 'Invalid symbolic permission string.');
       }
     });
   }
 
   if (pathInput) {
     pathInput.addEventListener('input', () => {
-      const oct = octalInput ? octalInput.value : '755';
       const isRec = recursiveSwitch ? recursiveSwitch.checked : false;
-      if (commandOutput) commandOutput.textContent = buildChmodCommand(oct, pathInput.value, isRec);
+      if (commandOutput) commandOutput.textContent = buildChmodCommand(currentOctal, pathInput.value, isRec);
     });
   }
 
   if (recursiveSwitch) {
     recursiveSwitch.addEventListener('change', () => {
-      const oct = octalInput ? octalInput.value : '755';
       const path = pathInput ? pathInput.value : '';
-      if (commandOutput) commandOutput.textContent = buildChmodCommand(oct, path, recursiveSwitch.checked);
+      if (commandOutput) commandOutput.textContent = buildChmodCommand(currentOctal, path, recursiveSwitch.checked);
     });
   }
 
@@ -330,22 +379,22 @@ export function initChmodTool() {
       const val = btn.getAttribute('data-chmod-preset');
       if (val) {
         if (octalInput) octalInput.value = val;
-        updateAllFromOctal(val);
+        updateAllFromOctal(val, 'preset');
         toast(`Preset ${val} applied`);
       }
     });
   });
 
   if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
+    copyBtn.addEventListener('click', async () => {
       const cmd = commandOutput ? commandOutput.textContent : '';
       if (cmd) {
-        copyText(cmd);
-        toast('Command copied to clipboard');
+        const ok = await copyText(cmd);
+        toast(ok ? 'Command copied to clipboard' : 'Copy failed');
       }
     });
   }
 
   // Initial trigger
-  updateAllFromOctal(octalInput.value || '755');
+  updateAllFromOctal(octalInput.value || '755', 'init');
 }
