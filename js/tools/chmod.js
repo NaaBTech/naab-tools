@@ -221,7 +221,9 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   if (verbose) flags.push('-v');
   const flagStr = flags.length ? `${flags.join(' ')} ` : '';
   const oct = (octalStr || '755').trim();
-  return `chmod ${flagStr}${oct} ${p}`;
+  const isQuoted = (p.startsWith('"') && p.endsWith('"')) || (p.startsWith("'") && p.endsWith("'"));
+  const target = (/\s/.test(p) && !isQuoted) ? `"${p.replace(/(["\\])/g, '\\$1')}"` : p;
+  return `chmod ${flagStr}${oct} ${target}`;
 }
 
 /**
@@ -395,6 +397,11 @@ export function initChmodTool() {
     });
   }
 
-  // Initial trigger
-  updateAllFromOctal(octalInput.value || '755', 'init');
+  // Initial trigger — validate restored values cleanly instead of catching silently
+  const initOct = (octalInput.value || '755').trim();
+  if (/^[0-7]{1,4}$/.test(initOct)) {
+    updateAllFromOctal(initOct, 'init');
+  } else {
+    showFieldError(octalInput, 'Invalid octal mode: enter 1 to 4 digits between 0 and 7 (e.g. 755 or 4755).');
+  }
 }

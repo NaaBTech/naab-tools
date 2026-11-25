@@ -642,6 +642,9 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   const p3 = parseCron('*/5 * * * *');
   eq('cron */5 * * * * valid', p3.valid, true);
   eq('cron */5 * * * * explain', explainCron('*/5 * * * *'), 'Every 5 minutes.');
+  eq('cron */1 * * * * singular', explainCron('*/1 * * * *'), 'Every minute.');
+  eq('cron */15,30 * * * * not step-only', explainCron('*/15,30 * * * *'), 'At minute */15,30.');
+  eq('cron 0 */2,6 * * * not step-only', explainCron('0 */2,6 * * *'), 'At minute 0 of hour */2,6.');
 
   const p4 = parseCron('@hourly');
   eq('cron @hourly valid', p4.valid, true);
@@ -685,6 +688,8 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
 
   const impossibleRuns = getNextCronRuns('0 0 31 2 *', new Date('2026-01-01T00:00:00Z'), 5);
   eq('cron impossible date returns empty', impossibleRuns.length, 0);
+  eq('cron zero count returns empty', getNextCronRuns('* * * * *', new Date('2026-01-01T00:00:00Z'), 0).length, 0);
+  eq('cron leap day finds 5 runs', getNextCronRuns('0 0 29 2 *', new Date('2026-01-01T00:00:00Z'), 5).length, 5);
 }
 
 // --- chmod permissions calculator ---
@@ -729,6 +734,9 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
 
   const cmd2 = buildChmodCommand('644', { verbose: true, path: 'file.txt' });
   eq('chmod build command verbose', cmd2, 'chmod -v 644 file.txt');
+
+  eq('chmod build command quotes spaced path', buildChmodCommand('644', { path: '/var/my app/index.html' }), 'chmod 644 "/var/my app/index.html"');
+  eq('chmod build command preserves quoted spaced path', buildChmodCommand('644', { path: '"/var/my app/index.html"' }), 'chmod 644 "/var/my app/index.html"');
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---

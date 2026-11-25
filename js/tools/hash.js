@@ -628,6 +628,7 @@ export function initHashTool() {
           }
           setHashBusy(false);
           setHashStale(false);
+          if (hi) hi.dispatchEvent(new Event('input', { bubbles: true }));
           syncHashClear();
           hi?.focus();
         });

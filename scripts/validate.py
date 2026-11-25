@@ -324,6 +324,34 @@ for tab, cat in _tab_cats.items():
     if not m or m.group(1) != tab:
         fail(f"{tab}/index.html: active sidebar link is {m.group(1) if m else 'missing'}, want {tab}")
 
+# Sidebar markup parity across all 22 relative-path pages (catches missing
+# categories or drifted tool links on subpages).
+def _norm_aside(_html_text: str) -> str:
+    _am = re.search(r"<aside\b[^>]*>([\s\S]*?)</aside>", _html_text)
+    if not _am:
+        return ""
+    _s = _am.group(1)
+    _s = re.sub(r'\s+aria-current="page"', "", _s)
+    _s = re.sub(r'href="(?:\.\./|\./)', 'href="', _s)
+    _s = re.sub(r'\s*class="([^"]*)"', lambda _mm: (
+        lambda _cls: f' class="{_cls}"' if _cls else ""
+    )(" ".join(c for c in _mm.group(1).split() if c not in ("active", "has-active"))), _s)
+    return " ".join(_s.split())
+
+_ref_aside = _norm_aside((ROOT / "index.html").read_text(encoding="utf-8"))
+_aside_checked = 0
+for _af in HTML_FILES:
+    if _af.name == "404.html":
+        continue
+    _arel = _af.relative_to(ROOT).as_posix()
+    _got_aside = _norm_aside(_af.read_text(encoding="utf-8"))
+    if not _got_aside:
+        fail(f"{_arel}: missing <aside> sidebar")
+    elif _got_aside != _ref_aside:
+        fail(f"{_arel}: sidebar navigation differs from index.html")
+    _aside_checked += 1
+ok(f"sidebar navigation parity ({_aside_checked} pages)")
+
 # Inventory drift gates: toolMeta (search.js) is the single source of truth for
 # the tool inventory, and every hard-coded mirror of it below drifts silently
 # the moment a tool is added to search.js alone. Catch all mirrors here.

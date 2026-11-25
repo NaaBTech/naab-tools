@@ -508,6 +508,7 @@ export function initAesTool() {
           }
           setAesStale(false);
           setAesBusy(false);
+          inEl.dispatchEvent(new Event('input', { bubbles: true }));
           inEl.focus();
         });
       }

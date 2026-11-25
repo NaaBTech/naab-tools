@@ -1150,6 +1150,7 @@ try {
   await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash undo bar');
   await ev(`document.querySelector('.undo-bar.show button').click()`);
   ok('hash undo restores the cleared input', await ev(`(document.getElementById('hashInput')?.value || '') === 'changed after hashing'`));
+  ok('hash undo restores character counter', await ev(`!/^0 chars/.test(document.querySelector('[data-count-for="hashInput"]')?.textContent || '')`));
   ok('hash undo restores copy access', await ev(`!(document.querySelector('.hash-row .copy')?.disabled)`));
   await fill('hashInput', 'ctrl-enter probe');
   await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`);
@@ -1225,7 +1226,7 @@ try {
   await fill('diffB', '');
   ok('diff Clear stays enabled for a stale result after both editors are emptied', await ev(`!document.getElementById('diffClear').disabled && !document.getElementById('diffStale').classList.contains('is-hidden')`));
   await click('diffClear');
-  ok('diff Clear removes the stale output', await ev(`!document.querySelector('#diffOutput .diff-row, #diffOutput .diff-side-row') && document.getElementById('diffClear').disabled`));
+  ok('diff Clear removes the stale output', await ev(`!document.querySelector('#diffOutput .diff-row, #diffOutput .diff-side-row') && !!document.querySelector('#diffOutput .field-hint') && document.getElementById('diffClear').disabled`));
   // Reloading the same example can legitimately match the previous snapshot,
   // so only assert the explicit Compare path re-establishes the result.
   await click('diffSample');
@@ -1373,8 +1374,9 @@ try {
   ok('crontab command appended', (await text('cronFullOutput')).trim() === '0 * * * * /usr/local/bin/backup.sh');
   await fill('cronInput', '99 * * * *');
   ok('crontab invalid field shows error', (await text('cronExplanation')).trim().startsWith('Syntax Error:'));
+  ok('crontab invalid field sets aria-invalid', await ev(`document.getElementById('cronInput').getAttribute('aria-invalid') === 'true'`));
   await ev(`document.querySelector('[data-cron-preset="*/15 * * * *"]').click()`);
-  ok('crontab recovery restores 5 next runs', (await ev(`document.querySelectorAll('#cronNextRuns li').length`)) === 5);
+  ok('crontab recovery restores 5 next runs', (await ev(`document.querySelectorAll('#cronNextRuns li').length`)) === 5 && await ev(`!document.getElementById('cronInput').hasAttribute('aria-invalid')`));
   drainErrors('crontab interact');
   await a11y('crontab');
 

@@ -506,12 +506,22 @@ export function initDiffTool() {
       setDiffStale(false);
       syncDiffActions();
       clearChildren(diffOutput);
+      const hint = document.createElement('div');
+      hint.className = 'field-hint';
+      hint.textContent = 'Paste two texts above and click Compare — the diff appears here.';
+      diffOutput.appendChild(hint);
       clearChildren(diffStatus);
       if (diffA) diffA.focus();
       if (snapshot.a || snapshot.b) {
         showUndo('Diff texts cleared', () => {
-          if (diffA) diffA.value = snapshot.a;
-          if (diffB) diffB.value = snapshot.b;
+          if (diffA) {
+            diffA.value = snapshot.a;
+            diffA.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          if (diffB) {
+            diffB.value = snapshot.b;
+            diffB.dispatchEvent(new Event('input', { bubbles: true }));
+          }
           if (diffIgnoreCase) diffIgnoreCase.checked = snapshot.ignoreCase;
           if (diffIgnoreWs) diffIgnoreWs.checked = snapshot.ignoreWhitespace;
           if (diffSideBySide) diffSideBySide.checked = snapshot.side;

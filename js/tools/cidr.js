@@ -339,7 +339,9 @@ export function initCidrTool() {
         toast('Nothing to copy — click Calculate first');
         return;
       }
-      const text = ((resEl.innerText || '') + '\n' + (($('cidrSubnets') && $('cidrSubnets').innerText) || '')).trim();
+      const subEl = $('cidrSubnets');
+      const subText = subEl && subEl.querySelector('table') ? (subEl.innerText || '') : '';
+      const text = ((resEl.innerText || '') + (subText ? '\n' + subText : '')).trim();
       if (!text) {
         toast('Nothing to copy — click Calculate first');
         return;

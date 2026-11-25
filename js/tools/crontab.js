@@ -177,25 +177,28 @@ export function explainCron(expr) {
 
   const { minute, hour, dom, month, dow } = res.fields;
   const isInt = (s) => /^\d+$/.test(s);
+  const stepMatch = (s) => /^\*\/(\d+)$/.exec(s);
+  const minuteStep = stepMatch(minute);
+  const hourStep = stepMatch(hour);
+  const domStep = stepMatch(dom);
+  const monStep = stepMatch(month);
   const hourRangeMatch = /^(\d+)-(\d+)$/.exec(hour);
 
   // Time explanation
   let timeStr = '';
-  if (minute === '*' && hour === '*') {
+  if ((minute === '*' || (minuteStep && minuteStep[1] === '1')) && hour === '*') {
     timeStr = 'Every minute';
-  } else if (minute.startsWith('*/') && hour === '*') {
-    const step = minute.slice(2);
-    timeStr = `Every ${step} minutes`;
-  } else if (minute.startsWith('*/') && hour !== '*') {
-    const step = minute.slice(2);
+  } else if (minuteStep && hour === '*') {
+    timeStr = `Every ${minuteStep[1]} minutes`;
+  } else if (minuteStep && hour !== '*') {
+    const unit = minuteStep[1] === '1' ? 'Every minute' : `Every ${minuteStep[1]} minutes`;
     timeStr = hourRangeMatch
-      ? `Every ${step} minutes, between ${fmtHour12Padded(Number(hourRangeMatch[1]))} and ${fmtHour12Padded(Number(hourRangeMatch[2]))}`
-      : `Every ${step} minutes, during hour ${hour}`;
-  } else if (minute === '0' && hour === '*') {
+      ? `${unit}, between ${fmtHour12Padded(Number(hourRangeMatch[1]))} and ${fmtHour12Padded(Number(hourRangeMatch[2]))}`
+      : `${unit}, during hour ${hour}`;
+  } else if (minute === '0' && (hour === '*' || (hourStep && hourStep[1] === '1'))) {
     timeStr = 'Every hour, on the hour';
-  } else if (minute === '0' && hour.startsWith('*/')) {
-    const step = hour.slice(2);
-    timeStr = `Every ${step} hours, on the hour`;
+  } else if (minute === '0' && hourStep) {
+    timeStr = `Every ${hourStep[1]} hours, on the hour`;
   } else if (isInt(hour) && isInt(minute)) {
     const h = Number(hour);
     const m = Number(minute);
@@ -219,15 +222,17 @@ export function explainCron(expr) {
   // Day of month
   let domStr = '';
   if (dom !== '*') {
-    domStr = dom.startsWith('*/') ? `every ${dom.slice(2)} days` : `on day ${dom} of the month`;
+    domStr = domStep
+      ? (domStep[1] === '1' ? 'every day' : `every ${domStep[1]} days`)
+      : `on day ${dom} of the month`;
   }
 
   // Month
   let monStr = '';
   if (month !== '*') {
     const normMonth = normalizeCronAliases(month, true, false);
-    if (month.startsWith('*/')) {
-      monStr = `every ${month.slice(2)} months`;
+    if (monStep) {
+      monStr = monStep[1] === '1' ? 'every month' : `every ${monStep[1]} months`;
     } else if (isInt(normMonth)) {
       const mNum = Number(normMonth);
       monStr = (mNum >= 1 && mNum <= 12) ? `in ${MONTH_NAMES[mNum - 1]}` : `in month ${month}`;
@@ -274,15 +279,16 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
   const res = parseCron(expr);
   if (!res.valid) return [];
 
-  const targetCount = Math.max(0, Math.min(Math.trunc(Number(count) || 5), 50));
+  const rawCount = (count === undefined || count === null || count === '') ? 5 : Number(count);
+  const targetCount = Number.isFinite(rawCount) ? Math.max(0, Math.min(Math.trunc(rawCount), 50)) : 5;
   const { minutes, hours, dom, months, dow } = res.parsed;
   const results = [];
   const current = new Date(fromDate.getTime());
   current.setSeconds(0, 0);
   current.setMinutes(current.getMinutes() + 1); // Start from next minute
 
-  // Search forward up to 10 years (covers sparse schedules and leap-day crons without stalling)
-  const horizonMs = fromDate.getTime() + 10 * 366 * 86400 * 1000;
+  // Search forward up to 25 years (covers leap-day Feb 29 crons without stalling)
+  const horizonMs = fromDate.getTime() + 25 * 366 * 86400 * 1000;
   const maxIterations = 100000;
   let iter = 0;
 
@@ -354,6 +360,7 @@ export function initCrontabTool() {
   function updateUi() {
     const expr = (cronInput.value || '').trim();
     if (!expr) {
+      cronInput.removeAttribute('aria-invalid');
       if (cronExplanation) cronExplanation.textContent = 'Enter a 5-part cron expression above to see the explanation.';
       if (cronNextRuns) cronNextRuns.innerHTML = '<li class="u-dim">Awaiting valid cron expression...</li>';
       if (cronFullOutput) cronFullOutput.textContent = '';
@@ -363,6 +370,7 @@ export function initCrontabTool() {
 
     const parsed = parseCron(expr);
     if (!parsed.valid) {
+      cronInput.setAttribute('aria-invalid', 'true');
       if (cronExplanation) {
         cronExplanation.innerHTML = `<span class="u-danger">Syntax Error: ${escapeHtml(parsed.error)}</span>`;
       }
@@ -371,6 +379,7 @@ export function initCrontabTool() {
       if (cronCopy) cronCopy.disabled = true;
       return;
     }
+    cronInput.removeAttribute('aria-invalid');
 
     const explanation = explainCron(expr);
     if (cronExplanation) cronExplanation.textContent = explanation;

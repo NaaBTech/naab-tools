@@ -614,11 +614,16 @@ export function initNavigation() {
       sync();
     });
     input.addEventListener('blur', () => {
+      const before = input.value;
       const v = parseFloat(input.value);
       if (!Number.isFinite(v) || v < min) input.value = round(min);
       else if (v > max) input.value = round(max);
       else input.value = round(v);
       sync();
+      if (input.value !== before) {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowUp') {

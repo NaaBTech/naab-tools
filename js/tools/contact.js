@@ -154,14 +154,10 @@ export function initContactTool() {
     contactCopyBtn.disabled = !(name && email && subj && msg);
   }
   form.addEventListener('input', syncContactCopy);
-  form.addEventListener('reset', () => setTimeout(syncContactCopy, 0));
+  form.addEventListener('reset', () => {
+    const status = $('contactStatus');
+    if (status) clearChildren(status);
+    setTimeout(syncContactCopy, 0);
+  });
   syncContactCopy();
-
-  const resetBtn = form.querySelector('button[type="reset"]');
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      const status = $('contactStatus');
-      if (status) clearChildren(status);
-    });
-  }
 }

@@ -929,7 +929,6 @@ textarea.dragover, .dropzone.dragover { border-color: var(--accent) !important; 
 /* Ethical banner close */
 .ethical-close { background: none; border: none; color: var(--text-dim); cursor: pointer; padding: 1px; margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; min-width: 19px; min-height: 19px; border-radius: 6px; transition: color .15s, background .15s; }
 .ethical-close:hover { color: var(--text); background: rgba(127,127,127,0.12); }
-.ethical.dismissed { display: none; }
 
 /* Card hover */
 .card { transition: border-color .2s, box-shadow .2s; }
@@ -1601,9 +1600,6 @@ html.js .reveal:not(.visible) { transform: translateY(30px); }
 .pw-output, .uuid-output { font-variant-numeric: tabular-nums; }
 .output:empty::before, .pw-output:empty::before, .uuid-output:empty::before { content: "\2014"; color: var(--text-dim); }
 
-/* ---- Dropzone active state (replaces inline style toggling) ---- */
-.dropzone.dragover { border-color: var(--accent) !important; background: var(--bg-elev-2) !important; }
-
 /* ---- Small screens: keep pickers and tables usable ---- */
 @media (max-width: 520px) {
   .aes-meta .meta-label { min-width: 0; }
@@ -1737,7 +1733,7 @@ html.js .reveal:not(.visible) { transform: translateY(30px); }
     max-height: none; overflow: visible;
   }
   .perm-table th, .perm-table td { background: #fff; color: #000; border-color: #999; }
-  .chip { display: none !important; }
+  .chip-row { display: none !important; }
   .desc, .field-hint, .field span, table th, .badge, .muted,
   .diff-same, .json-preview, .json-type-badge, .json-dim, .rx-groups,
   .dquery, .dlabel, .hash-row .label, .ts-sub, .dtp-time-label { color: #333; }
@@ -1904,7 +1900,10 @@ div.field.u-mt10 { margin-top: 10px; }
   word-break: break-all; white-space: pre-wrap;
 }
 .u-mono { font-family: var(--font-mono); }
-.field input[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--danger); }
+.field input[aria-invalid="true"],
+.field textarea[aria-invalid="true"],
+.field input[aria-invalid="true"]:focus,
+.field textarea[aria-invalid="true"]:focus { border-color: var(--danger); }
 .u-danger { color: var(--danger); }
 .u-dim { color: var(--text-dim); }
 .u-overflow-x { overflow-x: auto; }

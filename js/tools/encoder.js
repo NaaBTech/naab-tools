@@ -297,9 +297,13 @@ export function initEncoderTool() {
     return fmt + dir;
   }
 
+  // Debounced live re-apply (150ms) — typing a large paste no longer freezes per keystroke
+  let encLiveTimer = null;
+
   // skipFocus=true is kept for API compatibility (callers pass true on
   // programmatic runs so page load never steals focus)
   function runExplicit(dir, skipFocus = false) {
+    clearTimeout(encLiveTimer);
     encLastDir = dir;
     runEnc(encOp(dir));
     if (!encOutput.classList.contains('empty')) {
@@ -319,8 +323,6 @@ export function initEncoderTool() {
     }
   });
 
-  // Debounced live re-apply (150ms) — typing a large paste no longer freezes per keystroke
-  let encLiveTimer = null;
   const scheduleLive = () => {
     if (encSuppressLive || !encLiveMode || !encLastOp) return;
     clearTimeout(encLiveTimer);
@@ -333,6 +335,7 @@ export function initEncoderTool() {
     $('encSample').addEventListener('click', () => {
       // Load only: keep the currently selected format and direction. The user
       // explicitly clicks Encode or Decode afterwards.
+      clearTimeout(encLiveTimer);
       encSuppressLive = true;
       encInput.value = 'NaaB Tools — private, browser-native utilities.';
       encInput.dispatchEvent(new Event('input', { bubbles: true }));

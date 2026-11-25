@@ -556,7 +556,7 @@ export function initJwtTool() {
         toast('Tool failed to initialize — please reload the page');
         return;
       }
-      const token = inputNode.value.trim();
+      const token = inputNode.value.replace(/\s+/g, '');
       // NOTE: HMAC secrets are significant byte-for-byte — spaces matter.
       // Use the raw value for verification; only use trim() to detect "empty".
       const secretRaw = jwtSecretKey ? jwtSecretKey.value : '';
@@ -726,13 +726,17 @@ export function initJwtTool() {
       setJwtStale(false);
       if (snapshot.token || snapshot.secret) {
         showUndo('JWT fields cleared', () => {
-          if (inputNode) inputNode.value = snapshot.token;
+          if (inputNode) {
+            inputNode.value = snapshot.token;
+            inputNode.dispatchEvent(new Event('input', { bubbles: true }));
+          }
           if (jwtSecretKey) jwtSecretKey.value = snapshot.secret;
           if (hEl) hEl.textContent = snapshot.header;
           if (pEl) pEl.textContent = snapshot.payload;
           if (sEl) sEl.textContent = snapshot.sig;
           if ($('jwtStatus')) $('jwtStatus').innerHTML = snapshot.status;
           if (snapshot.token) jwtDecodeBtn.click();
+          else syncJwtActions();
           inputNode?.focus();
         });
       }
