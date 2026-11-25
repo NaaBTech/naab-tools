@@ -22,3 +22,6 @@ jobs:
 
   vulnerabilities:
     uses: NaaBTech/.github/.github/workflows/reusable-trivy.yml@main
+
+  workflow_lint:
+    uses: NaaBTech/.github/.github/workflows/reusable-actionlint.yml@main
