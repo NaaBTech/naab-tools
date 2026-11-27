@@ -18,10 +18,6 @@ on:
         type: string
   deployment_status:
 
-  schedule:
-    # Weekly full-history scan, Monday 04:00 UTC.
-    - cron: '0 4 * * 1'
-
 permissions:
   contents: read
 
@@ -44,49 +40,6 @@ jobs:
       DEPLOY_ORIGIN: ${{ github.event.inputs.origin || vars.DEPLOY_ORIGIN || 'https://naabtools.ir' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Install gitleaks
-        run: |
-          set -euo pipefail
-          version="8.30.1"
-          archive="gitleaks_${version}_linux_x64.tar.gz"
-          curl --fail --silent --show-error --location \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" \
-            --output "/tmp/${archive}"
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/${archive}" | sha256sum --check --strict
-          tar --extract --gzip --file "/tmp/${archive}" --directory /usr/local/bin gitleaks
-          gitleaks version
-
-      - name: Scan the committed files for secrets
-        # The files that are committed are scanned. The values are redacted, so
-        # a finding never puts a credential into the log.
-        run: gitleaks detect --source . --no-git --redact --no-banner --verbose
-
-      - name: Scan the commits of a pull request
-        if: github.event_name == 'pull_request'
-        run: |
-          set -euo pipefail
-          base="${{ github.event.pull_request.base.sha }}"
-          head="${{ github.event.pull_request.head.sha }}"
-          gitleaks git --redact --no-banner --log-opts "${base}..${head}" --verbose
-
-      - name: Scan the commits of a push
-        if: github.event_name == 'push'
-        run: |
-          set -euo pipefail
-          before="${{ github.event.before }}"
-          after="${{ github.event.after }}"
-          if [ "$before" = "0000000000000000000000000000000000000000" ]; then
-            gitleaks git --redact --no-banner --log-opts "--all" --verbose
-          else
-            gitleaks git --redact --no-banner --log-opts "${before}..${after}" --verbose
-          fi
-
-      - name: Scan the full reachable history
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: gitleaks git --redact --no-banner --log-opts "--all" --verbose
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

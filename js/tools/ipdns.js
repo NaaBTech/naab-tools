@@ -18,6 +18,42 @@
 
 import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, renderTableSafe, isIPv4, isIPv6, isDomain } from '../core/utils.js';
 
+// Expand an IPv6 literal (with optional "::" compression and embedded IPv4
+// tail) to 8 numeric 16-bit hextets so leading-zero/uncompressed forms match
+// identically to "::" shorthand.
+function expandIPv6Hextets(addr) {
+  let s = String(addr).toLowerCase();
+  const dotIdx = s.lastIndexOf('.');
+  if (dotIdx !== -1) {
+    const colonIdx = s.lastIndexOf(':');
+    if (colonIdx === -1) return null;
+    const v4Parts = s.slice(colonIdx + 1).split('.').map(Number);
+    if (v4Parts.length !== 4 || v4Parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const hHi = ((v4Parts[0] << 8) | v4Parts[1]).toString(16);
+    const hLo = ((v4Parts[2] << 8) | v4Parts[3]).toString(16);
+    s = s.slice(0, colonIdx + 1) + `${hHi}:${hLo}`;
+  }
+  let groups;
+  if (s.includes('::')) {
+    const halves = s.split('::');
+    if (halves.length !== 2) return null;
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves[1] ? halves[1].split(':') : [];
+    const fill = 8 - (left.length + right.length);
+    if (fill < 0) return null;
+    groups = [...left, ...Array(fill).fill('0'), ...right];
+  } else {
+    groups = s.split(':');
+  }
+  if (groups.length !== 8) return null;
+  const nums = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    nums.push(parseInt(g, 16));
+  }
+  return nums;
+}
+
 // Private/reserved targets are never sent to public lookup services
 // (RFC 1918 / loopback / link-local / CGNAT / TEST-NET / IPv6 special ranges).
 export function isPrivateIpTarget(v) {
@@ -28,47 +64,29 @@ export function isPrivateIpTarget(v) {
   const pct = s.indexOf('%');
   if (pct >= 0) s = s.slice(0, pct);
   if (!s) return false;
-  // IPv6 special ranges: loopback ::1 (incl. 0:0:0:0:0:0:0:1, 0::1),
-  // unspecified ::, ULA fc00::/7, link-local fe80::/10,
-  // documentation 2001:db8::/32 (incl. 2001:0db8::), IPv4-mapped private.
+  // IPv6 special ranges checked via expanded 8-hextet representation so
+  // uncompressed and zero-padded forms match identically to compressed "::".
   if (isIPv6(s)) {
-    const low = s.toLowerCase();
-    if (low === '::1' || low === '::' || low === '0:0:0:0:0:0:0:1' || low === '0::1' ||
-        low === '::ffff:127.0.0.1' || low === '::ffff:7f00:1' || low === '::ffff:0:127.0.0.1') return true;
-    // ULA fc00::/7: parse first hextet numerically (string prefix 'fc' would
-    // false-positive on 'fc::1' which is 00fc::1, not ULA).
-    const h0 = parseInt((low.split(':')[0] || ''), 16);
-    if (Number.isFinite(h0) && h0 >= 0xfc00 && h0 <= 0xfdff) return true;
-    // Multicast ff00::/8 — never a geolocation/DNS lookup target. Without
-    // this, ff02::1 (all-nodes link-local) was sent to public IP services.
-    if (Number.isFinite(h0) && h0 >= 0xff00) return true;
-    // Deprecated site-local fec0::/10 and documentation 3fff::/20 (RFC 9637).
-    if (Number.isFinite(h0) && ((h0 >= 0xfec0 && h0 <= 0xfeff) || h0 === 0x3fff)) return true;
-    // ORCHID / ORCHIDv2 (2001:10::/28, 2001:20::/28) are non-routable IDs.
-    const h1 = parseInt((low.split(':')[1] || ''), 16);
-    if (h0 === 0x2001 && Number.isFinite(h1) && ((h1 >= 0x10 && h1 <= 0x1f) || (h1 >= 0x20 && h1 <= 0x2f))) return true;
-    const firstHextet = low.split(':')[0] || '';
-    if (/^fe[89ab][0-9a-f]{0,2}$/i.test(firstHextet)) return true; // fe80::/10
-    if (low.startsWith('2001:db8:') || low.startsWith('2001:0db8:') || low.startsWith('2001:db8::') || low === '2001:db8::') return true; // documentation
-    // IPv4-mapped/compatible: ::ffff:10.x, ::ffff:192.168.x, etc.
-    const m = low.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (m) return isPrivateIpTarget(m[1]);
-    // Hex-form IPv4-mapped tails: ::ffff:c0a8:101 (=192.168.1.1), ::ffff:a00:1, etc.
-    if (low.startsWith('::ffff:')) {
-      const hexTail = low.match(/:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-      if (hexTail) {
-        const n = ((parseInt(hexTail[1], 16) << 16) | parseInt(hexTail[2], 16)) >>> 0;
-        const b0 = (n >>> 24) & 255, b1 = (n >>> 16) & 255, b2 = (n >>> 8) & 255, b3 = n & 255;
-        if (isPrivateIpTarget(`${b0}.${b1}.${b2}.${b3}`)) return true;
-      }
+    const h = expandIPv6Hextets(s);
+    if (!h) return true;
+    const prefixZero96 = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0;
+    // IPv4-mapped ::ffff:0:0/96 or IPv4-translated ::ffff:0:0:0/96: extract embedded IPv4.
+    if ((prefixZero96 && h[5] === 0xffff) || (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0xffff && h[5] === 0)) {
+      const n = ((h[6] << 16) | h[7]) >>> 0;
+      return isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`);
     }
-    // Any other IPv6 containing a private IPv4 tail (e.g. ::10.0.0.1)
-    const tail = low.match(/(\d+\.\d+\.\d+\.\d+)$/);
-    if (tail && isIPv4(tail[1]) && isPrivateIpTarget(tail[1])) return true;
-    // IPv4-compatible (::/96, e.g. ::8.8.8.8) is reserved/deprecated and not
-    // an address a public geolocation service can resolve. IPv4-mapped
-    // (::ffff:a.b.c.d) is handled above and keeps normal public behaviour.
-    if (low.startsWith('::') && !low.startsWith('::ffff:')) return true;
+    // Unspecified (::), loopback (::1), and deprecated IPv4-compatible (::/96).
+    if (prefixZero96 && h[5] === 0) return true;
+    // ULA fc00::/7, link-local fe80::/10, deprecated site-local fec0::/10, multicast ff00::/8.
+    if ((h[0] & 0xfe00) === 0xfc00) return true;
+    if ((h[0] & 0xffc0) === 0xfe80) return true;
+    if ((h[0] & 0xffc0) === 0xfec0) return true;
+    if ((h[0] & 0xff00) === 0xff00) return true;
+    // Documentation 2001:db8::/32 and 3fff::/20 (RFC 9637).
+    if (h[0] === 0x2001 && h[1] === 0x0db8) return true;
+    if (h[0] === 0x3fff && (h[1] & 0xf000) === 0) return true;
+    // ORCHID / ORCHIDv2 (2001:10::/28, 2001:20::/28) are non-routable IDs.
+    if (h[0] === 0x2001 && ((h[1] >= 0x0010 && h[1] <= 0x001f) || (h[1] >= 0x0020 && h[1] <= 0x002f))) return true;
     return false;
   }
   if (!isIPv4(s)) {

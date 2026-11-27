@@ -47,7 +47,7 @@ const SHARED = [
 // pages that render the matching widgets. Mapping them per page keeps a
 // counters or validator tweak from rewriting all 22 lastmod values.
 const COUNTER_PAGES = new Set([
-  '/encoder/', '/hash/', '/aes/', '/revshell/', '/dork/', '/jwt/',
+  '/encoder/', '/hash/', '/aes/', '/dork/', '/jwt/',
   '/json/', '/regex/', '/diff/', '/codeshot/', '/contact/',
 ]);
 const VALIDATOR_PAGES = new Set(['/revshell/', '/ipdns/']);

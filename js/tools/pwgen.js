@@ -39,9 +39,16 @@ export function initPwgenTool() {
 
   function syncPwCopy() {
     const hasPassword = !!pwOut && !pwOut.classList.contains('empty') && !!pwOut.textContent.trim();
+    if (!hasPassword && pwOut) pwOut.classList.remove('masked');
     if (pwCopyBtn) pwCopyBtn.disabled = !hasPassword;
     const maskBtn = $('pwMask');
-    if (maskBtn) maskBtn.disabled = !hasPassword;
+    if (maskBtn) {
+      maskBtn.disabled = !hasPassword;
+      if (!hasPassword) {
+        maskBtn.textContent = 'Hide';
+        maskBtn.setAttribute('aria-pressed', 'false');
+      }
+    }
   }
 
   const CHARS_UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';

@@ -245,6 +245,7 @@ export function initChmodTool() {
   function clearFieldErrors() {
     if (octalInput) octalInput.removeAttribute('aria-invalid');
     if (symbolicInput) symbolicInput.removeAttribute('aria-invalid');
+    if (copyBtn) copyBtn.disabled = false;
     if (errorBox) {
       errorBox.textContent = '';
       errorBox.classList.add('is-hidden');
@@ -253,6 +254,7 @@ export function initChmodTool() {
 
   function showFieldError(inputEl, msg) {
     if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
+    if (copyBtn) copyBtn.disabled = true;
     if (errorBox) {
       errorBox.textContent = msg;
       errorBox.classList.remove('is-hidden');

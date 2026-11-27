@@ -277,19 +277,23 @@ export function initTsTool() {
   function renderDtp() { renderTitle(); renderGrid(); }
 
   function updateFromDate() {
-    const outEl = $('tsFromdate');
-    if (!outEl) return;
-    if (!dtpHasValue) {
-      outEl.textContent = '—';
-      return;
+    try {
+      const outEl = $('tsFromdate');
+      if (!outEl) return;
+      if (!dtpHasValue) {
+        outEl.textContent = '—';
+        return;
+      }
+      const d = ymd(selYear, selMonth, selDay);
+      d.setHours(selHour, selMin, 0, 0);
+      if (isNaN(d.getTime())) {
+        outEl.textContent = '—';
+        return;
+      }
+      outEl.textContent = String(Math.floor(d.getTime() / 1000));
+    } finally {
+      syncTsCopy();
     }
-    const d = ymd(selYear, selMonth, selDay);
-    d.setHours(selHour, selMin, 0, 0);
-    if (isNaN(d.getTime())) {
-      outEl.textContent = '—';
-      return;
-    }
-    outEl.textContent = String(Math.floor(d.getTime() / 1000));
   }
 
   function setDtpDate(y, m, d) {

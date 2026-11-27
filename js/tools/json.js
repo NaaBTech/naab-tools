@@ -306,22 +306,27 @@ export function initJsonTool() {
     }
     nodes.forEach((n) => { n.style.display = 'none'; });
     const rows = Array.from(jsonTree.querySelectorAll('.json-row'));
-    let firstPath = null;
     for (const row of rows) {
       const text = (row.textContent || '').toLowerCase();
       if (!text.includes(q)) continue;
-      if (!firstPath) firstPath = row.dataset.path || null;
-      let node = row.parentElement;
-      while (node && node !== jsonTree) {
-        if (node.classList && node.classList.contains('json-node')) {
-          node.style.display = '';
-          const kids = node.querySelector(':scope > .json-children');
+      const matchedNode = row.parentElement;
+      if (matchedNode && matchedNode.classList && matchedNode.classList.contains('json-node')) {
+        matchedNode.style.display = '';
+      }
+      let anc = matchedNode ? matchedNode.parentElement : null;
+      while (anc && anc !== jsonTree) {
+        if (anc.classList && anc.classList.contains('json-node')) {
+          anc.style.display = '';
+          const kids = anc.querySelector(':scope > .json-children');
           if (kids) kids.style.display = '';
+          const ancToggle = anc.querySelector(':scope > .json-row > .json-toggle');
+          if (ancToggle) ancToggle.classList.remove('collapsed');
+          const ancRow = anc.querySelector(':scope > .json-row');
+          if (ancRow && ancRow.hasAttribute('aria-expanded')) ancRow.setAttribute('aria-expanded', 'true');
         }
-        node = node.parentElement;
+        anc = anc.parentElement;
       }
     }
-    if (firstPath) expandAncestors(firstPath);
   }
   function setAllTreeNodes(expand) {
     jsonTree.querySelectorAll('.json-children').forEach((el) => { el.style.display = expand ? '' : 'none'; });

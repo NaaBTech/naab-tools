@@ -316,8 +316,17 @@ export function initCodeshotTool() {
   const shotCopyBtn = $('shotCopy');
   const shotClearBtn = $('shotClear');
   let shotRendered = false;
+  let shotRerenderTimer = null;
+
+  function cancelPendingRerender() {
+    if (shotRerenderTimer) {
+      clearTimeout(shotRerenderTimer);
+      shotRerenderTimer = null;
+    }
+  }
 
   function clearShotPreview() {
+    cancelPendingRerender();
     try {
       if (shotCanvas && typeof shotCanvas.getContext === 'function') {
         const ctx = shotCanvas.getContext('2d');
@@ -354,6 +363,7 @@ export function initCodeshotTool() {
   }
 
   function render(skipFocus = false) {
+    cancelPendingRerender();
     if (!shotCanvas || !shotCode) return false;
     const opts = currentOpts();
     const th = SHOT_THEMES[opts.theme];
@@ -752,7 +762,6 @@ export function initCodeshotTool() {
 
   // Suppress option-driven re-renders while fields are set programmatically
   // (values are set silently, then rendered exactly once).
-  let shotRerenderTimer = null;
   for (const id of ['shotLang', 'shotTheme', 'shotRatio', 'shotLines', 'shotChrome', 'shotFile']) {
     const el = $(id);
     if (!el) continue;
@@ -764,7 +773,7 @@ export function initCodeshotTool() {
         syncShotActions();
         // Debounce: tokenize+layout+canvas is heavy (up to 20k chars/2000 rows);
         // rapid toggles otherwise jank. Matches encoder (150ms) pattern.
-        if (shotRerenderTimer) clearTimeout(shotRerenderTimer);
+        cancelPendingRerender();
         shotRerenderTimer = setTimeout(() => { shotRerenderTimer = null; render(true); }, 150);
       }
     };

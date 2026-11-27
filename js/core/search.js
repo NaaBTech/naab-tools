@@ -26,7 +26,7 @@ export const toolMeta = [
   { tab: 'dork', name: 'Google Dork Builder', cat: 'Security & Pentest', keywords: 'google dork search recon intitle inurl filetype osint' },
   { tab: 'jwt', name: 'JWT Debugger', cat: 'Security & Pentest', keywords: 'jwt json web token decode debug signature verify hs256' },
   { tab: 'ipdns', name: 'IP / DNS Lookup', cat: 'Network', keywords: 'ip dns lookup geolocation resolve whois records doh ports' },
-  { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard rfc1918 cgnat ipv4 ipv6' },
+  { tab: 'cidr', name: 'Subnet / CIDR', cat: 'Network', keywords: 'subnet cidr network mask broadcast wildcard rfc1918 cgnat ipv4' },
   { tab: 'json', name: 'JSON Parser', cat: 'Code & Data', keywords: 'json parse format validate minify tree format syntax lint' },
   { tab: 'ts', name: 'Unix Timestamp Converter', cat: 'Code & Data', keywords: 'unix timestamp epoch date time utc iso convert calendar' },
   { tab: 'regex', name: 'Regex Tester', cat: 'Code & Data', keywords: 'regex regexp pattern match groups test highlight unicode flags redos' },

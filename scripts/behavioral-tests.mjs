@@ -54,6 +54,8 @@ eq('ipv6 empty %25 zone rejected', isIPv6('fe80::1%25'), false);
 eq('ipv6 truncated rejected', isIPv6('fe80:1'), false);
 eq('ipv6 embedded leading-zero rejected', isIPv6('::ffff:1.2.3.04'), false);
 eq('ipv6 embedded ok', isIPv6('::ffff:1.2.3.4'), true);
+eq('ipv6 uncompressed embedded ok', isIPv6('0:0:0:0:0:ffff:192.168.1.1'), true);
+eq('ipv6 space before embedded rejected', isIPv6('::ffff: 1.2.3.4'), false);
 eq('domain ok', isDomain('example.com'), true);
 eq('domain trailing-dot FQDN', isDomain('example.com.'), true);
 eq('domain _dmarc allowed (DNS)', isDomain('_dmarc.example.com'), true);
@@ -89,6 +91,13 @@ eq('ipv6 documentation 3fff::/20 blocked', isPrivateIpTarget('3fff::1'), true);
 eq('ipv6 ORCHID blocked', isPrivateIpTarget('2001:10::1'), true);
 eq('ipv6 ORCHIDv2 blocked', isPrivateIpTarget('2001:20::1'), true);
 eq('ipv6 ipv4-compatible blocked', isPrivateIpTarget('::8.8.8.8'), true);
+eq('ipv6 uncompressed loopback blocked', isPrivateIpTarget('0000:0000:0000:0000:0000:0000:0000:0001'), true);
+eq('ipv6 uncompressed unspecified blocked', isPrivateIpTarget('0:0:0:0:0:0:0:0'), true);
+eq('ipv6 uncompressed ipv4-mapped loopback hex blocked', isPrivateIpTarget('0:0:0:0:0:ffff:7f00:1'), true);
+eq('ipv6 uncompressed ipv4-mapped private dotted blocked', isPrivateIpTarget('0:0:0:0:0:ffff:192.168.1.1'), true);
+eq('ipv6 uncompressed ipv4-mapped public allowed', isPrivateIpTarget('0:0:0:0:0:ffff:8.8.8.8'), false);
+eq('ipv6 zero-padded ULA blocked', isPrivateIpTarget('fd00:0000:0000:0000::1'), true);
+eq('ipv6 zero-padded documentation blocked', isPrivateIpTarget('2001:0db8:0000::1'), true);
 eq('public ipv4 still allowed', isPrivateIpTarget('8.8.8.8'), false);
 eq('public ipv6 still allowed', isPrivateIpTarget('2606:4700::1111'), false);
 eq('ipv4-mapped public still allowed', isPrivateIpTarget('::ffff:8.8.8.8'), false);
@@ -690,6 +699,11 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('cron impossible date returns empty', impossibleRuns.length, 0);
   eq('cron zero count returns empty', getNextCronRuns('* * * * *', new Date('2026-01-01T00:00:00Z'), 0).length, 0);
   eq('cron leap day finds 5 runs', getNextCronRuns('0 0 29 2 *', new Date('2026-01-01T00:00:00Z'), 5).length, 5);
+
+  const qMarkRuns = getNextCronRuns('0 0 ? * MON', new Date('2026-01-01T00:00:00Z'), 3);
+  eq('cron ? wildcard in dom restricts to dow only (3 runs)', qMarkRuns.length, 3);
+  ok('cron ? wildcard in dom fires only on Mondays', qMarkRuns.every((d) => d.getDay() === 1));
+  eq('cron ? wildcard explanation omits ? day-of-month', explainCron('0 0 ? * MON'), 'At 00:00 (12:00 AM), on Monday.');
 }
 
 // --- chmod permissions calculator ---

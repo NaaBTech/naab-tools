@@ -175,7 +175,12 @@ export function explainCron(expr) {
   const res = parseCron(expr);
   if (!res.valid) return `Invalid cron expression: ${res.error}`;
 
-  const { minute, hour, dom, month, dow } = res.fields;
+  const normWild = (f) => (f === '?' ? '*' : f);
+  const minute = normWild(res.fields.minute);
+  const hour = normWild(res.fields.hour);
+  const dom = normWild(res.fields.dom);
+  const month = normWild(res.fields.month);
+  const dow = normWild(res.fields.dow);
   const isInt = (s) => /^\d+$/.test(s);
   const stepMatch = (s) => /^\*\/(\d+)$/.exec(s);
   const minuteStep = stepMatch(minute);
@@ -304,9 +309,11 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
     const d = current.getDate(); // 1-31
     const day = current.getDay(); // 0-6 (Sun-Sat)
 
-    // Cron standard: if both dom and dow are restricted, either matching fires
-    const domRestricted = res.fields.dom !== '*';
-    const dowRestricted = res.fields.dow !== '*';
+    // Cron standard: if both dom and dow are restricted, either matching fires.
+    // Treat '?' as unrestricted wildcard (matching parseFieldNumbers).
+    const isWild = (f) => f === '*' || f === '?';
+    const domRestricted = !isWild(res.fields.dom);
+    const dowRestricted = !isWild(res.fields.dow);
     let dayMatch = false;
 
     if (domRestricted && dowRestricted) {

@@ -819,6 +819,10 @@ try {
   await click('jwtVerifyBtn');
   await waitFor(`((document.getElementById('jwtVerifyStatus')?.textContent) || '').trim().length > 0`, 'jwt verify');
   ok('jwt verifies HS256 sample', /valid/i.test(await text('jwtVerifyStatus')));
+  await fill('jwtSecretKey', 'short');
+  await click('jwtVerifyBtn');
+  await waitFor(`(document.getElementById('jwtVerifyStatus')?.textContent || '').includes('Weak Secret')`, 'jwt weak secret warning');
+  ok('jwt preserves Weak Secret warning after verification completes', /Invalid Signature/i.test(await text('jwtVerifyStatus')) && /Weak Secret/.test(await text('jwtVerifyStatus')));
   // Clear during a delayed signature verification must cancel the write-back.
   await ev(`(() => {
     const orig = crypto.subtle.verify.bind(crypto.subtle);
@@ -1097,6 +1101,11 @@ try {
   await click('rxTest');
   await waitFor(`(document.getElementById('rxResults')?.textContent || '').includes('123')`, 'regex hits');
   ok('regex matches', true);
+  await fill('rxPattern', '(alpha)|(beta)');
+  await fill('rxText', 'beta');
+  await click('rxTest');
+  await waitFor(`(document.getElementById('rxResults')?.textContent || '').includes('$2=beta')`, 'regex sparse capture group');
+  ok('regex preserves capture group index when earlier group is unmatched', (await text('rxResults')).includes('$2=beta') && !(await text('rxResults')).includes('$1=beta'));
   drainErrors('regex interact');
   await a11y('regex');
 

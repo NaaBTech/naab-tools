@@ -47,12 +47,20 @@ export function isIPv6(str) {
     if (!addr || !zone || !/^[A-Za-z0-9._-]{1,64}$/.test(zone)) return false;
     if (/^[-.]/.test(zone)) return false;
   }
-  // Standard RFC 4291 / RFC 5952 IPv6 regex pattern.
+  // Standard RFC 4291 / RFC 5952 IPv6 pattern.
+  // Handle mixed IPv4-in-IPv6 tails (e.g. ::ffff:1.2.3.4, 0:0:0:0:0:ffff:192.168.1.1):
+  // validate the trailing IPv4 with strict no-leading-zero/no-space rules, then
+  // normalize the 32-bit tail to two dummy hextets ("0:0") for the 8-group check.
+  if (addr.includes('.')) {
+    const lastColon = addr.lastIndexOf(':');
+    if (lastColon === -1) return false;
+    const v4Tail = addr.slice(lastColon + 1);
+    if (!v4Tail || /\s/.test(v4Tail) || !isIPv4(v4Tail)) return false;
+    addr = addr.slice(0, lastColon + 1) + '0:0';
+  }
   // NOTE: no fe80-specific shortcut — truncated forms like "fe80:1" must not
   // validate; full link-local addresses match the generic branches below.
-  // Embedded-IPv4 octets use the strict no-leading-zero form, mirroring
-  // isIPv4: "::ffff:1.2.3.04" is rejected, not silently accepted.
-  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3,3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3,3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9]))$/;
+  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
   return ipv6Regex.test(addr);
 }
 

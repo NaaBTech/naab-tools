@@ -1105,7 +1105,7 @@ input[type="range"]:focus-visible {
 .dtp-btn-done { flex: 0 0 auto; }
 
 @media (max-width: 520px) {
-  .dtp-panel { min-width: unset; max-width: unset; width: calc(100vw - 48px); max-width: calc(100vw - 48px); left: 0; right: auto; }
+  .dtp-panel { min-width: unset; width: calc(100vw - 48px); max-width: calc(100vw - 48px); left: 0; right: auto; }
 }
 .dtp-panel { max-width: min(360px, calc(100vw - 48px)); }
 

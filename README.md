@@ -36,7 +36,7 @@
 - **Breadcrumb trail**: Tool pages get an injected Home / Category / Tool trail built from the same `toolMeta` source as search, so navigation can never drift.
 - **Built-in cheatsheets**: In-page quick reference cards for CIDR subnets & RFC 1918 private scopes, DNS record types & common service ports, and ASCII & HTML entities.
 - **Code screenshots**: Any snippet becomes a themed PNG with a dedicated editor surface, window chrome, right-aligned line numbers, syntax colors, social media aspect ratio presets (Auto, 16:9 for X/LinkedIn, 1:1 Square, 4:3), code-footer branding and 2x retina output — rendered on Canvas, no libraries.
-- **Keyboard-first workflow**: Ctrl+Enter runs the explicit action in Hash, AES, JSON, Diff and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
+- **Keyboard-first workflow**: Ctrl+Enter runs the primary action in Encoder, Hash, AES, Google Dork, JSON, Regex, Diff, Code Screenshot, and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
 
 ---
 
@@ -99,10 +99,12 @@ NaaBTools/
 │   ├── workflows/                  # GitHub Actions continuous integration workflows
 │   │   ├── ci.yml                  # CI: syntax, behavioral, init, E2E, validate, budget tests
 │   │   ├── compliance.yml          # Legal compliance audit, SPDX verification & DCO check
-│   │   ├── security.yml            # Security scanning: reusable Gitleaks & Trivy workflows
+│   │   ├── security.yml            # Security scanning: reusable Gitleaks, Trivy & actionlint workflows
+│   │   ├── release-drafter.yml     # Automated draft release notes via Release Drafter
 │   │   └── deploy-verify.yml       # Manual/post-deploy live-origin verification
 │   ├── CONTRIBUTING.md             # GitHub repository contribution guidelines mirror
-│   └── dependabot.yml              # GitHub Dependabot automated dependency update configuration
+│   ├── dependabot.yml              # GitHub Dependabot automated dependency update configuration
+│   └── release-drafter.yml         # Release Drafter category and label templates
 ├── docs/                           # Developer documentation and browser verification guides
 │   ├── A11Y.md                     # Accessibility checklist & screen-reader verification guidelines
 │   ├── ADDING_A_TOOL.md            # Checklist for wiring a new tool (route, search, SW, tests)

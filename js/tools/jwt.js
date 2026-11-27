@@ -438,11 +438,11 @@ export function initJwtTool() {
         clearChildren(tc);
 
         // Registered claims: iss, sub, aud (truncated so a 90 KB string can't become a 90 KB DOM node)
-        if (payload.iss) tc.appendChild(makeMetaRow('Issuer (iss)', String(payload.iss).slice(0, 500)));
-        if (payload.sub) tc.appendChild(makeMetaRow('Subject (sub)', String(payload.sub).slice(0, 500)));
-        if (payload.aud) {
+        if (payload.iss != null && String(payload.iss) !== '') tc.appendChild(makeMetaRow('Issuer (iss)', String(payload.iss).slice(0, 500)));
+        if (payload.sub != null && String(payload.sub) !== '') tc.appendChild(makeMetaRow('Subject (sub)', String(payload.sub).slice(0, 500)));
+        if (payload.aud != null) {
           const audVal = Array.isArray(payload.aud) ? payload.aud.join(', ') : String(payload.aud);
-          tc.appendChild(makeMetaRow('Audience (aud)', audVal.slice(0, 1000)));
+          if (audVal !== '') tc.appendChild(makeMetaRow('Audience (aud)', audVal.slice(0, 1000)));
         }
 
         // Timing claims: iat (accept numeric strings too)
@@ -623,11 +623,15 @@ export function initJwtTool() {
       const verifyRun = ++jwtVerifySeq;
       jwtVerifyStatus.appendChild(makeSpinner('Verifying...'));
 
-      // Short HMAC secrets are brute-forceable — warn like hash.js does (<8 chars).
-      if (!normalizedAlg.startsWith('RS') && secret.length < 8) {
+      // Short HMAC secrets are brute-forceable — warn after clearing spinner so
+      // verification completion doesn't erase the warning badge.
+      const isWeakHmac = !normalizedAlg.startsWith('RS') && secret.length < 8;
+      const appendWeakSecretWarning = () => {
+        if (!isWeakHmac) return;
+        jwtVerifyStatus.appendChild(document.createTextNode(' '));
         jwtVerifyStatus.appendChild(makeBadge('warn', 'Weak Secret'));
         jwtVerifyStatus.appendChild(document.createTextNode(' HMAC secret is shorter than 8 characters and can be brute-forced — use a longer, high-entropy secret.'));
-      }
+      };
 
       jwtVerifyBtn.disabled = true;
       if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.remove('is-hidden');
@@ -661,11 +665,13 @@ export function initJwtTool() {
           jwtVerifyStatus.appendChild(makeBadge('err', 'Invalid Signature'));
           jwtVerifyStatus.appendChild(document.createTextNode(' Signature mismatch. Secret key or payload is incorrect.'));
         }
+        appendWeakSecretWarning();
       } catch (err) {
         if (verifyRun !== jwtVerifySeq) return;
         clearChildren(jwtVerifyStatus);
         jwtVerifyStatus.appendChild(makeBadge('err', 'Verification Failed'));
         jwtVerifyStatus.appendChild(document.createTextNode(' ' + err.message));
+        appendWeakSecretWarning();
       } finally {
         if (verifyRun === jwtVerifySeq) {
           jwtVerifyBtn.disabled = false;

@@ -525,14 +525,15 @@ export function initRegexTool() {
         const shown = m.full === '' ? '(empty match)' : (m.full.length > RX_DISPLAY_MAX ? m.full.slice(0, RX_DISPLAY_MAX) + '… [truncated]' : m.full);
         head.textContent = `#${i + 1} ${m.index}–${end}: ${shown}`;
         li.appendChild(head);
-        const gs = (m.groups || []).filter((g) => g !== undefined);
+        const parts = [];
+        (m.groups || []).forEach((g, gi) => {
+          if (g === undefined) return;
+          const gv = String(g);
+          parts.push(`$${gi + 1}=${gv.length > RX_DISPLAY_MAX ? gv.slice(0, RX_DISPLAY_MAX) + '…' : gv}`);
+        });
         const named = m.named && typeof m.named === 'object'
           ? Object.keys(m.named).filter((k) => m.named[k] !== undefined)
           : [];
-        const parts = gs.map((g, gi) => {
-          const gv = String(g);
-          return `$${gi + 1}=${gv.length > RX_DISPLAY_MAX ? gv.slice(0, RX_DISPLAY_MAX) + '…' : gv}`;
-        });
         for (const k of named) {
           const nv = String(m.named[k]);
           parts.push(`${k}=${nv.length > RX_DISPLAY_MAX ? nv.slice(0, RX_DISPLAY_MAX) + '…' : nv}`);

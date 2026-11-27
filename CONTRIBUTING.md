@@ -15,7 +15,7 @@ Before writing code, please understand the non-negotiable architectural principl
 1. **Zero Runtime Dependencies**: No npm packages, CDN imports, or external libraries in production. All tools are built using vanilla modern ECMAScript (ES Modules) and native Web APIs (`SubtleCrypto`, `CanvasRenderingContext2D`, `Intl`, `ServiceWorker`).
 2. **Offline-First & PWA**: Every tool must work 100% offline via the Service Worker cache (`sw.js`). No external API calls are permitted except user-initiated lookups (e.g. IP/DNS queries).
 3. **Strict Content Security Policy (CSP)**: Scripts and styles must strictly adhere to `'self'`. Never introduce inline `<style>` or `<script>` tags, `eval()`, `new Function()`, or `document.write()`.
-4. **Accessible & Responsive**: WCAG 2.1 AA accessible with full keyboard support, visible focus rings, ARIA roles, high-contrast themes, and fluid responsive styling.
+4. **Accessible & Responsive**: WCAG 2.2 AA accessible with full keyboard support, visible focus rings, ARIA roles, high-contrast themes, and fluid responsive styling.
 
 ---
 
