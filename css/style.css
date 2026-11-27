@@ -762,16 +762,14 @@ footer a { color: var(--accent); text-decoration: none; }
 .footer-site-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), 0.06); }
 .footer-site-link svg { flex-shrink: 0; }
 .footer-powered {
-  display: inline-flex; align-items: center; gap: 8px;
+  display: inline-flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--text-dim); margin-top: 2px;
 }
 .footer-powered a {
-  display: inline-flex; align-items: center; gap: 5px;
   font-weight: 700; color: var(--text); text-decoration: none;
   transition: color .15s; font-size: 12px;
 }
 .footer-powered a:hover { color: var(--accent); }
-.footer-powered svg { flex-shrink: 0; }
 
 /* Mobile sidebar overlay */
 .sidebar-overlay { display: none; }

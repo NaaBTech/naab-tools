@@ -301,7 +301,7 @@ _CAT_TO_DATA = {
     "Security & Pentest": "sec",
     "Network": "net",
     "Code & Data": "code",
-    "Generators": "gen",
+    "Formatters & Validators": "format",
     "DevOps & SysAdmin": "devops",
 }
 _tab_cats = dict(re.findall(r"""\{\s*tab:\s*['"](\w+)['"],\s*name:\s*['"][^'"]*['"],\s*cat:\s*['"]([^'"]+)['"]""", _search_js))

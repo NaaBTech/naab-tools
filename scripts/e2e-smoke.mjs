@@ -1143,6 +1143,7 @@ try {
   await load('/', 'home UX');
   ok('home category cards are containers, not whole-card links', await ev(`document.querySelector('.home-cat-card')?.tagName === 'DIV'`));
   ok('home chips navigate directly to each tool', await ev(`!!document.querySelector('.home-cat-card a.home-cat-tool[href="hash/"]') && !!document.querySelector('.home-cat-card a.home-cat-tool[href="jwt/"]')`));
+  ok('home shows 6 categories with Formatters & Validators and updated DevOps/Security chips', await ev(`document.querySelectorAll('.home-cat-card').length === 6 && !document.querySelector('[data-cat="gen"]') && !!document.querySelector('[data-cat="format"] a[data-tab="json"]') && !!document.querySelector('[data-cat="sec"] a[data-tab="pwgen"]') && !!document.querySelector('[data-cat="code"] a[data-tab="uuid"]') && !!document.querySelector('[data-cat="devops"] a[data-tab="crontab"]')`));
   drainErrors('home UX');
 
   await load('/hash/', 'hash UX');
