@@ -86,6 +86,8 @@ a { color: var(--accent); text-decoration: none; }
    images only. Global pointer-events:none would also block right-click
    save/open, so scope it narrowly. */
 .brand .logo, .footer-brand .logo { -webkit-user-drag: none; user-select: none; }
+[data-theme="light"] .brand .logo,
+[data-theme="light"] .footer-brand .logo { filter: brightness(0.6) saturate(1.75); }
 img.logo { -webkit-user-drag: none; }
 .output, .pw-output, .uuid-output, .jwt-part { cursor: text; user-select: text; }
 
