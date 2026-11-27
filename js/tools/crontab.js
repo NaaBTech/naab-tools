@@ -131,6 +131,9 @@ export function parseCron(expr) {
   }
 
   const trimmed = expr.trim();
+  if (trimmed.length > 500) {
+    return { valid: false, error: 'Expression too long (max 500 characters)' };
+  }
   const lower = trimmed.toLowerCase();
   const resolved = CRON_MACROS[lower] || trimmed;
 

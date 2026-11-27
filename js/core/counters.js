@@ -92,22 +92,25 @@ export function initCounters() {
   document.querySelectorAll('[data-count-for]').forEach((out) => {
     const target = document.getElementById(out.dataset.countFor);
     if (!target) return;
-    // rAF-throttled: a multi-MB paste fires input events in bursts, and each
-    // update re-encodes + re-segments the whole value. Trailing-edge only —
-    // the readout always converges to the latest value.
+    // rAF-throttle only large payloads (> 50 KB): normal typing and programmatic
+    // updates (Clear/Undo/Load example) apply synchronously without frame lag.
     let queued = false;
+    const run = () => {
+      queued = false;
+      try {
+        out.textContent = countText(targetValue(target));
+      } catch { /* best-effort */ }
+    };
     const update = () => {
+      const val = targetValue(target);
+      if (val.length <= 50000 || document.hidden || !window.requestAnimationFrame) {
+        run();
+        return;
+      }
       if (queued) return;
       queued = true;
-      const run = () => {
-        queued = false;
-        try {
-          out.textContent = countText(targetValue(target));
-        } catch { /* best-effort */ }
-      };
       try {
-        if (window.requestAnimationFrame) window.requestAnimationFrame(run);
-        else run();
+        window.requestAnimationFrame(run);
       } catch { run(); }
     };
     target.addEventListener('input', update);

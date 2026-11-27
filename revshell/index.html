@@ -293,7 +293,7 @@
               <option value="mkfifo">Named Pipe (mkfifo)</option>
             </select>
           </label>
-          <label class="field"><span>IP / Host</span><input type="text" id="rsIp" placeholder="10.0.0.1 or example.com"></label>
+          <label class="field"><span>IP / Host</span><input type="text" id="rsIp" placeholder="10.0.0.1 or example.com" autocomplete="off" spellcheck="false"></label>
           <label class="field"><span>Port</span><input type="text" id="rsPort" placeholder="4444" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
         </div>
         <p class="field-hint">Target must be an IPv4, IPv6 or hostname; port 1–65535. Classic Perl payloads are IPv4-only — use Python or socat for IPv6 targets.</p>

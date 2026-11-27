@@ -27,7 +27,7 @@ import { hasUnsafeIntegers, findDuplicateKey, findJsonSyntaxError } from '../js/
 import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
-import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii } from '../js/tools/ipdns.js';
+import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields } from '../js/tools/ipdns.js';
 import { tokenizeLine, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 import { formatOneUuid } from '../js/tools/uuid.js';
 import { parseCron, explainCron, getNextCronRuns } from '../js/tools/crontab.js';
@@ -575,6 +575,20 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('public domain', isPrivateIpTarget('naabtools.ir'), false);
   eq('public trailing dot allowed', isPrivateIpTarget('example.com.'), false);
   eq('public IP 8.8.8.8', isPrivateIpTarget('8.8.8.8'), false);
+  // IP geolocation schema extraction across all three fallback providers.
+  {
+    const ipwho = Object.fromEntries(extractIpGeoFields({ ip: '8.8.8.8', country: 'United States', country_code: 'US', connection: { isp: 'Google LLC', org: 'Google', asn: 15169 } }, '8.8.8.8'));
+    eq('ipwho.is ISP', ipwho.ISP, 'Google LLC');
+    eq('ipwho.is AS', ipwho.AS, '15169');
+    const freeip = Object.fromEntries(extractIpGeoFields({ ipAddress: '8.8.8.8', countryName: 'United States of America', countryCode: 'US', regionName: 'California', cityName: 'Mountain View', zipCode: '94043', timeZone: 'America/Los_Angeles', asn: '15169', asnOrganization: 'GOOGLE' }, '8.8.8.8'));
+    eq('freeipapi.com ISP', freeip.ISP, 'GOOGLE');
+    eq('freeipapi.com Organization', freeip.Organization, 'GOOGLE');
+    eq('freeipapi.com AS', freeip.AS, '15169');
+    const ipquery = Object.fromEntries(extractIpGeoFields({ ip: '1.1.1.1', location: { country: 'Australia', country_code: 'AU', state: 'NSW', city: 'Sydney', timezone: 'Australia/Sydney' }, isp: { asn: 'AS13335', org: 'Cloudflare', isp: 'Cloudflare, Inc.' } }, '1.1.1.1'));
+    eq('ipquery.io Country', ipquery.Country, 'Australia (AU)');
+    eq('ipquery.io ISP', ipquery.ISP, 'Cloudflare, Inc.');
+    eq('ipquery.io AS', ipquery.AS, 'AS13335');
+  }
 }
 
 // --- code screenshot: tokenizer, display columns, layout ---
@@ -704,6 +718,7 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('cron ? wildcard in dom restricts to dow only (3 runs)', qMarkRuns.length, 3);
   ok('cron ? wildcard in dom fires only on Mondays', qMarkRuns.every((d) => d.getDay() === 1));
   eq('cron ? wildcard explanation omits ? day-of-month', explainCron('0 0 ? * MON'), 'At 00:00 (12:00 AM), on Monday.');
+  eq('cron rejects > 500 char expression', parseCron('1,'.repeat(300) + '1 * * * *').valid, false);
 }
 
 // --- chmod permissions calculator ---

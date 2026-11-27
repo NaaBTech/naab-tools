@@ -1185,6 +1185,9 @@ try {
   await click('rxTest');
   await waitFor(`document.querySelectorAll('#rxResults .rx-list li').length > 0`, 'regex explicit test');
   ok('regex Copy enables after the explicit test', await ev(`!document.getElementById('rxCopy').disabled`));
+  await click('rxClear');
+  await new Promise((r) => setTimeout(r, 420));
+  ok('regex Clear keeps status empty after debounce', (await text('rxStatus')).trim() === '');
   drainErrors('regex sample');
 
   await load('/json/', 'json UX');
@@ -1442,6 +1445,14 @@ try {
   ok('Escape closes the dropdown', (await ev(`${SEL_OF('shotTheme')}.getAttribute('aria-expanded')`)) === 'false');
   ok('Escape keeps the selection', (await ev(`document.getElementById('shotTheme').value`)) === themeOpen);
   ok('Escape restores focus to the control', await ev(`document.activeElement === ${SEL_OF('shotTheme')}`));
+  // Home/End skip disabled options just like ArrowDown/ArrowUp.
+  await ev(`${SEL_OF('shotLang')}.querySelectorAll('.csel-opt')[0].dataset.disabled = '1'`);
+  await ev(`${SEL_OF('shotLang')}.focus()`);
+  await key('Enter');
+  await key('Home');
+  ok('.csel Home skips disabled first option', (await ev(`${SEL_OF('shotLang')}.querySelectorAll('.csel-opt')[1].classList.contains('focused')`)));
+  await key('Escape');
+  await ev(`delete ${SEL_OF('shotLang')}.querySelectorAll('.csel-opt')[0].dataset.disabled`);
   drainErrors('csel keyboard');
 
   // --- keyboard + ARIA: search combobox (Ctrl+K, arrows, Escape) ---

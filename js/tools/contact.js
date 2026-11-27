@@ -90,7 +90,7 @@ export function initContactTool() {
     const body = `Name: ${name}\nEmail: ${email}\n\nMessage:\n${msg}`;
     let mailto;
     try {
-      mailto = `mailto:tools@naabtech.ir?subject=${encodeURIComponent(subj.replace(/\s+/g, ' '))}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+      mailto = `mailto:tools@naabtech.ir?subject=${encodeURIComponent(subj.replace(/\s+/g, ' '))}&body=${encodeURIComponent(body.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n'))}`;
     } catch {
       clearChildren(status);
       status.appendChild(makeBadge('err', 'Invalid characters'));
@@ -147,11 +147,10 @@ export function initContactTool() {
     });
   }
 
-  const contactCopyBtn = $('contactCopy');
   function syncContactCopy() {
-    if (!contactCopyBtn) return;
+    if (!copyBtn) return;
     const { name, email, subj, msg } = readContactFields();
-    contactCopyBtn.disabled = !(name && email && subj && msg);
+    copyBtn.disabled = !(name && email && subj && msg);
   }
   form.addEventListener('input', syncContactCopy);
   form.addEventListener('reset', () => {

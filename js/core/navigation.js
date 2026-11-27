@@ -232,12 +232,13 @@ export function enhanceSelect(sel) {
         stepFocus(-1);
       } else if (e.key === 'Home') {
         e.preventDefault();
-        focusIdx = 0;
-        updateFocus();
+        const firstIdx = optEls.findIndex((o) => o.dataset.disabled !== '1');
+        if (firstIdx >= 0) { focusIdx = firstIdx; updateFocus(); }
       } else if (e.key === 'End') {
         e.preventDefault();
-        focusIdx = optEls.length - 1;
-        updateFocus();
+        for (let i = optEls.length - 1; i >= 0; i--) {
+          if (optEls[i].dataset.disabled !== '1') { focusIdx = i; updateFocus(); break; }
+        }
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         const li = focusIdx >= 0 ? optEls[focusIdx] : null;
@@ -436,13 +437,7 @@ export function initNavigation() {
       }
       // Fallback for browsers without `inert`: hide from AT + drop from tab order.
       if (hidden) {
-        sidebar.setAttribute('aria-hidden', 'true');
-        sidebar.querySelectorAll('a[href], button').forEach((el) => {
-          try {
-            if (!el.hasAttribute('data-naab-tab')) el.setAttribute('data-naab-tab', el.getAttribute('tabindex') || '');
-            el.setAttribute('tabindex', '-1');
-          } catch { /* ignore */ }
-        });
+        hideSidebarForMobile(sidebar);
       } else {
         sidebar.removeAttribute('aria-hidden');
         sidebar.querySelectorAll('a[href], button').forEach((el) => {
@@ -752,6 +747,18 @@ export function initNavigation() {
   }
 }
 
+function hideSidebarForMobile(sidebar) {
+  if ('inert' in sidebar) sidebar.setAttribute('inert', '');
+  // Fallback for browsers without `inert`: hide from AT + drop from tab order.
+  sidebar.setAttribute('aria-hidden', 'true');
+  sidebar.querySelectorAll('a[href], button').forEach((el) => {
+    try {
+      if (!el.hasAttribute('data-naab-tab')) el.setAttribute('data-naab-tab', el.getAttribute('tabindex') || '');
+      el.setAttribute('tabindex', '-1');
+    } catch { /* ignore */ }
+  });
+}
+
 // Re-applies the hidden-drawer focus guard after late DOM injections
 // (pins.js adds .pin-btn buttons after initNavigation ran). Safe to call
 // any time: it queries the live sidebar and is a no-op on desktop.
@@ -762,13 +769,6 @@ export function resyncSidebarInert() {
     const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
     const hidden = isMobile && !sidebar.classList.contains('open');
     if (!hidden) return;
-    if ('inert' in sidebar) sidebar.setAttribute('inert', '');
-    sidebar.setAttribute('aria-hidden', 'true');
-    sidebar.querySelectorAll('a[href], button').forEach((el) => {
-      try {
-        if (!el.hasAttribute('data-naab-tab')) el.setAttribute('data-naab-tab', el.getAttribute('tabindex') || '');
-        el.setAttribute('tabindex', '-1');
-      } catch { /* ignore */ }
-    });
+    hideSidebarForMobile(sidebar);
   } catch { /* best-effort */ }
 }

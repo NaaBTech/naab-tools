@@ -204,6 +204,46 @@ export function summarizeDohResults(rows) {
   return { outcome: 'partial', totalRecords };
 }
 
+// Pure helper (testable): extract normalized geo/ASN rows across all
+// supported IP lookup providers (ipwho.is, freeipapi.com, api.ipquery.io).
+export function extractIpGeoFields(data, fallbackIp = '') {
+  const d = data && typeof data === 'object' ? data : {};
+  const loc = d.location && typeof d.location === 'object' ? d.location : {};
+  const conn = d.connection && typeof d.connection === 'object'
+    ? d.connection
+    : (d.isp && typeof d.isp === 'object' ? d.isp : {});
+  const strIsp = typeof d.isp === 'string' ? d.isp : '';
+  const tz = typeof d.timezone === 'object' && d.timezone
+    ? (d.timezone.id || '—')
+    : (d.timeZone || loc.timezone || d.timezone || '—');
+  const ipVal = d.ip || d.ipAddress || d.query || fallbackIp;
+  const countryCode = d.country_code || d.countryCode || loc.country_code;
+  const countryName = d.country || d.countryName || loc.country || '—';
+  const countryVal = countryCode ? `${countryName} (${countryCode})` : countryName;
+  const regionVal = d.region || d.regionName || loc.state || '—';
+  const cityVal = d.city || d.cityName || loc.city || '—';
+  const zipVal = d.postal || d.zip || d.zipCode || loc.zipcode || '—';
+  const latVal = d.latitude != null ? String(d.latitude) : (d.lat != null ? String(d.lat) : (loc.latitude != null ? String(loc.latitude) : '—'));
+  const lonVal = d.longitude != null ? String(d.longitude) : (d.lon != null ? String(d.lon) : (loc.longitude != null ? String(loc.longitude) : '—'));
+  const ispVal = conn.isp || conn.org || strIsp || d.org || d.asnOrganization || '—';
+  const orgVal = conn.org || conn.isp || d.org || d.asnOrganization || strIsp || '—';
+  const rawAsn = conn.asn ?? d.asn ?? d.as;
+  const asnVal = rawAsn != null && rawAsn !== '' ? String(rawAsn) : '—';
+  return [
+    ['IP', ipVal],
+    ['Country', countryVal],
+    ['Region', regionVal],
+    ['City', cityVal],
+    ['ZIP', zipVal],
+    ['Latitude', latVal],
+    ['Longitude', lonVal],
+    ['Timezone', tz],
+    ['ISP', ispVal],
+    ['Organization', orgVal],
+    ['AS', asnVal]
+  ];
+}
+
 export function initIpdnsTool() {
   const lookupBtn = $('lookupBtn');
   if (!lookupBtn) return;
@@ -249,6 +289,7 @@ export function initIpdnsTool() {
 
   function renderLookupResults(rows) {
     const el = $('lookupResults');
+    if (!el) return;
     clearChildren(el);
     el.appendChild(renderTableSafe(rows));
     setLookupStale(false);
@@ -368,35 +409,7 @@ async function lookupIp(ip, allowFocus = true) {
 
     try {
       const data = await fetchIpWithFallback();
-      const loc = data.location || {};
-      const conn = data.connection || data.isp || {};
-      const tz = typeof data.timezone === 'object' && data.timezone ? (data.timezone.id || '—') : (data.timeZone || loc.timezone || data.timezone || '—');
-      const ipVal = data.ip || data.ipAddress || data.query || ip;
-      const countryCode = data.country_code || data.countryCode || loc.country_code;
-      const countryName = data.country || data.countryName || loc.country || '—';
-      const countryVal = countryCode ? `${countryName} (${countryCode})` : countryName;
-      const regionVal = data.region || data.regionName || loc.state || '—';
-      const cityVal = data.city || data.cityName || loc.city || '—';
-      const zipVal = data.postal || data.zip || data.zipCode || loc.zipcode || '—';
-      const latVal = data.latitude != null ? String(data.latitude) : (data.lat != null ? String(data.lat) : (loc.latitude != null ? String(loc.latitude) : '—'));
-      const lonVal = data.longitude != null ? String(data.longitude) : (data.lon != null ? String(data.lon) : (loc.longitude != null ? String(loc.longitude) : '—'));
-      const ispVal = typeof conn === 'object' ? (conn.isp || conn.org || '—') : (data.isp || '—');
-      const orgVal = typeof conn === 'object' ? (conn.org || conn.isp || '—') : (data.org || '—');
-      const asnVal = typeof conn === 'object' ? (conn.asn ? String(conn.asn) : '—') : (data.as || data.asn ? String(data.as || data.asn) : '—');
-
-      const rows = [
-        ['IP', ipVal],
-        ['Country', countryVal],
-        ['Region', regionVal],
-        ['City', cityVal],
-        ['ZIP', zipVal],
-        ['Latitude', latVal],
-        ['Longitude', lonVal],
-        ['Timezone', tz],
-        ['ISP', ispVal],
-        ['Organization', orgVal],
-        ['AS', asnVal]
-      ];
+      const rows = extractIpGeoFields(data, ip);
 
       if (mySeq !== lookupSeq) return;
       renderLookupResults(rows);
@@ -574,6 +587,7 @@ async function lookupIp(ip, allowFocus = true) {
 
       const elapsed = Math.round(performance.now() - t0);
       const el = $('lookupResults');
+      if (!el) return;
       clearChildren(el);
 
       const meta = document.createElement('div');

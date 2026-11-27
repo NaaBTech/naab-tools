@@ -653,6 +653,7 @@ export function initRegexTool() {
       if (rxPattern) rxPattern.value = '';
       if (rxText) rxText.value = '';
       if (rxText) rxText.dispatchEvent(new Event('input', { bubbles: true }));
+      clearTimeout(rxTimer);
       for (const f of RX_FLAGS) {
         if (flagEls[f]) flagEls[f].checked = f === 'g';
       }

@@ -221,7 +221,7 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   if (verbose) flags.push('-v');
   const flagStr = flags.length ? `${flags.join(' ')} ` : '';
   const oct = (octalStr || '755').trim();
-  const isQuoted = (p.startsWith('"') && p.endsWith('"')) || (p.startsWith("'") && p.endsWith("'"));
+  const isQuoted = p.length >= 2 && ((p.startsWith('"') && p.endsWith('"')) || (p.startsWith("'") && p.endsWith("'")));
   const target = (/\s/.test(p) && !isQuoted) ? `"${p.replace(/(["\\])/g, '\\$1')}"` : p;
   return `chmod ${flagStr}${oct} ${target}`;
 }

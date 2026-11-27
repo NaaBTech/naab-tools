@@ -404,7 +404,7 @@ export function initJsonTool() {
 
   function keyToPathSegment(key) {
     const safe = JSON.stringify(key).slice(1, -1);
-    return key.includes('.') || key.includes(']') || key.includes('"') ? `["${safe}"]` : `.${key}`;
+    return key.includes('.') || key.includes('[') || key.includes(']') || key.includes('"') ? `["${safe}"]` : `.${key}`;
   }
 
   function formatJsonValue(value, indent, path, depth) {
@@ -513,7 +513,6 @@ export function initJsonTool() {
     if (depth > JSON_MAX_DEPTH) {
       toggle.style.visibility = 'hidden';
       row.style.cursor = 'default';
-      row.setAttribute('aria-expanded', 'false');
       preview.textContent = '[max depth exceeded]';
     } else if (Array.isArray(value)) {
       if (value.length === 0) {

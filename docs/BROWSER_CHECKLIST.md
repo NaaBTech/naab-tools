@@ -123,7 +123,7 @@ origin.
 | **JSON tree** filter + Expand/Collapse all | Matching rows and their ancestors remain visible; clearing the filter restores the full tree |
 | **Undo** bar after Clear on a long/mobile page | Stays above the footer and scroll-to-top control; restoring leaves Copy valid only for real results |
 | **Timestamp** picker | Custom calendar/time picker opens, arrows move the day, Enter picks it; no locale crash |
-| **IP/DNS** lookup (needs network) | Three provider rows resolve; a hostile/filtered network shows the fallback message, never a blank table |
+| **IP/DNS** lookup (needs network) | 8 DNS record rows resolve across Cloudflare, Google and DNS.SB (or HackerTarget fallback); a hostile/filtered network shows the fallback message, never a blank table |
 | **File input** (if the tool has one) | Drag-and-drop and the picker both work |
 
 ## PWA / service worker
