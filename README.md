@@ -102,6 +102,10 @@ NaaBTools/
 │   │   ├── security.yml            # Security scanning: reusable Gitleaks, Trivy & actionlint workflows
 │   │   ├── release-drafter.yml     # Automated draft release notes via Release Drafter
 │   │   └── deploy-verify.yml       # Manual/post-deploy live-origin verification
+│   ├── ISSUE_TEMPLATE/             # GitHub issue forms (bug reports, feature requests, security redirect)
+│   │   ├── config.yml              # Security advisory & contact redirects
+│   │   ├── bug_report.yml          # Bug report issue template
+│   │   └── feature_request.yml     # Feature & new tool request template
 │   ├── CONTRIBUTING.md             # GitHub repository contribution guidelines mirror
 │   ├── dependabot.yml              # GitHub Dependabot automated dependency update configuration
 │   └── release-drafter.yml         # Release Drafter category and label templates

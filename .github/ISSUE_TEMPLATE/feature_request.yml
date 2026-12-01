@@ -1,0 +1,42 @@
+name: Feature or Tool Request
+description: Propose a new client-side tool, UX improvement, or documentation enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **NaaB Tools architectural principles**:
+        All tools run **100% client-side** in the browser with **zero runtime dependencies**, **zero build steps**, and strict `Content-Security-Policy`. See [CONTRIBUTING.md](https://github.com/NaaBTech/naab-tools/blob/main/CONTRIBUTING.md) and [docs/ADDING_A_TOOL.md](https://github.com/NaaBTech/naab-tools/blob/main/docs/ADDING_A_TOOL.md).
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Request Type
+      options:
+        - Enhancement to an existing tool
+        - New browser-native tool proposal
+        - UI / Accessibility / PWA improvement
+        - Documentation / Developer experience
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What developer, security, networking, or DevOps workflow does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the expected inputs, outputs, controls, and edge cases.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Alignment Checklist
+      options:
+        - label: Can operate 100% client-side using Web APIs or zero-dependency JS (or clearly justified external read-only lookup).
+        - label: I checked existing issues and README tool inventory to avoid duplicates.

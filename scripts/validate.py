@@ -48,7 +48,8 @@ def fail(msg: str) -> None:
 def ok(msg: str) -> None:
     print(f"ok: {msg}")
 
-HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if "naab-tools-check" not in p.parts and "node_modules" not in p.parts) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
+SKIP_BUILD_DIRS = {"dist", "node_modules", "naab-tools-check", "__pycache__"}
+HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if not any(part in SKIP_BUILD_DIRS or (part.startswith(".") and part != ".well-known") for part in p.parts)) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
 print(f"Checking {len(HTML_FILES)} HTML files...")
 
 for f in HTML_FILES:
@@ -515,6 +516,8 @@ try:
             fail(f"sw.js precache entry missing: {_u}")
     # Every routable page (all 17 tools + legal pages) must be precached.
     for _idx in sorted(ROOT.glob("*/index.html")):
+        if _idx.parent.name in SKIP_BUILD_DIRS:
+            continue
         _rel = _idx.relative_to(ROOT).as_posix()
         if _rel not in _shell_paths:
             fail(f"sw.js precache omits routable page: {_rel}")
@@ -723,6 +726,8 @@ try:
     _locs = {u.find("s:loc", ns).text for u in tree.getroot().findall("s:url", ns)}
     _routed = {"https://naabtools.ir/"}
     for _idx in ROOT.glob("*/index.html"):
+        if _idx.parent.name in SKIP_BUILD_DIRS:
+            continue
         _routed.add("https://naabtools.ir/" + _idx.parent.name + "/")
     for _u in sorted(_routed - _locs):
         fail(f"sitemap missing routable page: {_u}")
@@ -872,7 +877,7 @@ try:
     }
     # Extensionless payloads still betray themselves by magic bytes.
     PAYLOAD_MAGIC = (b"MZ", b"\x7fELF", b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe")
-    SKIP_PARTS = {".git", "node_modules", "__pycache__"}
+    SKIP_PARTS = {".git"} | SKIP_BUILD_DIRS
     shipped: list[str] = []
     for _p in sorted(ROOT.rglob("*")):
         if not _p.is_file():

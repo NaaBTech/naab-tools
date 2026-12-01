@@ -1,0 +1,75 @@
+name: Bug Report
+description: Report broken tool behavior, UI/accessibility defects, or validation errors.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue with **NaaB Tools**!
+        - **Security issues**: please use a [private security advisory](https://github.com/NaaBTech/naab-tools/security/advisories/new) instead of a public issue.
+        - **Privacy reminder**: never paste real passwords, private keys, tokens, or sensitive payloads into a bug report — use dummy/synthetic test inputs.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Tool or Component
+      options:
+        - Encoder / Decoder (/encoder/)
+        - Hash Generator (/hash/)
+        - AES Encrypt / Decrypt (/aes/)
+        - Reverse Shell (/revshell/)
+        - Google Dork Builder (/dork/)
+        - JWT Debugger (/jwt/)
+        - Password Generator (/pwgen/)
+        - IP / DNS Lookup (/ipdns/)
+        - Subnet / CIDR (/cidr/)
+        - Unix Timestamp Converter (/ts/)
+        - Regex Tester (/regex/)
+        - Text Diff Checker (/diff/)
+        - Code Screenshot (/codeshot/)
+        - UUID Generator (/uuid/)
+        - JSON Parser (/json/)
+        - Crontab Generator (/crontab/)
+        - Chmod Calculator (/chmod/)
+        - Homepage / Search (Ctrl+K) / Theme / Navigation / PWA
+        - Documentation / CI / Build & Scripts
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the bug and what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Exact actions or synthetic inputs that trigger the issue.
+      placeholder: |
+        1. Open /...
+        2. Enter synthetic input ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS & Version
+      placeholder: "e.g., Chrome 131 / Firefox 133 on Windows 11 / macOS / Linux"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console Errors or Additional Context
+      description: Optional browser DevTools console output or screenshots.
+      render: text

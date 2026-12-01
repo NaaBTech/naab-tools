@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🔒 Report a Security Vulnerability
+    url: https://github.com/NaaBTech/naab-tools/security/advisories/new
+    about: Do not report security vulnerabilities publicly. Submit a private advisory or email tools@naabtech.ir (see SECURITY.md).
+  - name: ✉️ Contact NaaB Tech
+    url: https://naabtools.ir/contact/
+    about: General inquiries, licensing questions, or direct outreach to NaaB Tech.

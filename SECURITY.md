@@ -4,6 +4,7 @@
 
 Please report security issues privately — do not open a public issue.
 
+- GitHub Private Security Advisory: https://github.com/NaaBTech/naab-tools/security/advisories/new
 - Contact page: https://naabtools.ir/contact/
 - Email: tools@naabtech.ir / security@naabtech.ir
 - Machine-readable contact: https://naabtools.ir/.well-known/security.txt
