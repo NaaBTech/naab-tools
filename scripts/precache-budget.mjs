@@ -8,7 +8,7 @@
  * baseline and enforces a centrally configured budget:
  *
  *   scripts/precache-budget.json
- *     baselineBytes  measured 2026-11-08 from the shipped APP_SHELL
+ *     baselineBytes  measured 2026-12-01 (v1.0.0) from the shipped APP_SHELL
  *     warningBytes   report growth and its largest contributors
  *     hardBytes      fail CI/release until the growth is justified
  *

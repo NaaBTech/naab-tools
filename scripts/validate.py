@@ -250,7 +250,7 @@ except Exception as e:
     fail(f"tool inventory check failed: {e}")
 
 # Release bookkeeping: VERSION semver + CHANGELOG entry.
-# 1.0.0 is the first (not yet published) release; every later release bumps
+# 1.0.0 is the initial public release; every subsequent release bumps
 # VERSION and adds a dated CHANGELOG section (this check catches a bumped
 # VERSION with no entry).
 # Note: no package.json by project policy (zero-dependency static site) —

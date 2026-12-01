@@ -4,9 +4,9 @@ This checklist keeps a new tool consistent with the other 17 and passing CI
 on the first try. `scripts/validate.py` enforces almost every item below —
 read the failure message it prints; it names the exact file and rule.
 
-> Versioning: pre-launch everything stays `1.0.0` (see `VERSION` +
-> `CHANGELOG.md` + README “Versioning & release process”). A new tool does
-> **not** bump the version by itself; it ships inside the current release.
+> Versioning: follow SemVer in `VERSION` + `CHANGELOG.md`. Adding a new
+> user-facing tool is a `MINOR` release (`1.x.0`) — bump `VERSION`, add a dated
+> section to `CHANGELOG.md`, and bump `SW_VERSION` in `sw.js`.
 
 ## 1. Page shell — copy the closest tool page
 

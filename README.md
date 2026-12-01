@@ -81,7 +81,7 @@ NaaBTools/
 ├── LICENSE                         # GNU Affero General Public License v3.0 (AGPL-3.0-only)
 ├── CONTRIBUTING.md                 # Contribution guidelines & DCO provenance
 ├── SECURITY.md                     # Security reporting and vulnerability disclosure policy
-├── CHANGELOG.md                    # Release notes (Unreleased section + dated versions)
+├── CHANGELOG.md                    # Release notes (Keep a Changelog semantic version history)
 ├── VERSION                         # Released product version (semver, validated against CHANGELOG.md)
 ├── LEGAL/                          # Legal, trademark & open-source policy suite
 │   ├── README.md                   # Legal architecture overview & document map
@@ -289,7 +289,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, currently `naab-v1`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, currently `naab-v2`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -321,10 +321,11 @@ not a deployment defect.
 ### 📦 Offline Precache Budget
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
-shipped JS/CSS module (64 entries today; 60 entries, 1,234,755 uncompressed bytes at the
-2026-11-08 baseline). `scripts/precache-budget.json` records the baseline,
-per-file sizes, a 1,340,000-byte warning threshold and a 1,520,000-byte hard
-limit. `node scripts/precache-budget.mjs` prints totals, categories, largest
+shipped JS/CSS module (`64` APP_SHELL entries covering `63` unique files,
+`1,473,135` uncompressed bytes at the `2026-12-01` `1.0.0` baseline).
+`scripts/precache-budget.json` records the baseline, per-file sizes, a
+`1,600,000`-byte warning threshold and a `1,815,000`-byte hard limit.
+`node scripts/precache-budget.mjs` prints totals, categories, largest
 resources, new entries and the largest increases; CI and `release.mjs` fail
 only at the hard limit. Raising a threshold is a reviewed change, not a
 side-effect of adding an asset. Full offline behavior is asserted in E2E by
@@ -335,20 +336,18 @@ for each of the 17 tools.
 ### 🏷️ Versioning & Release Workflow
 
 - The product version lives in [`VERSION`](./VERSION) — currently
-  **`1.0.0`**, the first release, not yet published (pre-launch). (No
-  `package.json` exists by policy: this is a zero-dependency static site, so
-  there is nothing to keep in sync.)
-- While `1.0.0` is still unreleased, `VERSION` and `SW_VERSION` stay put and the
-  `CHANGELOG.md` section stays `Unreleased`. Publishing turnaround: date that
-  section, then every later release ships as a version update (patch/minor/major
-  per semver) — bump `VERSION`, add a dated `CHANGELOG.md` section above the
-  older ones, bump `SW_VERSION`, and tag the commit (`git tag v1.0.1`).
+  **`1.0.0`**, released `2026-12-01`. (No `package.json` exists by policy: this
+  is a zero-dependency static site, so there is nothing to keep in sync.)
+- Every release ships as a semantic version update (`PATCH` / `MINOR` / `MAJOR`
+  per SemVer) — bump `VERSION`, add a dated section at the top of `CHANGELOG.md`,
+  bump `SW_VERSION` in `sw.js` when static shell assets change (`node scripts/release.mjs --bump-sw`),
+  and tag the commit (`git tag v1.0.1`).
 - `python scripts/validate.py` enforces the bookkeeping: `VERSION` must be
   `MAJOR.MINOR.PATCH` and `CHANGELOG.md` must contain a `## [x.y.z]` entry.
 
 ### 🌐 Static Hosting Deployment
 
-Upload the entire folder directly to your web server document root (`public_html` / `htdocs` / `dist`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making tool pages portable across subfolders or root domains. Two root-absolute exceptions for domain-root installs: `404.html` deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it, and `.htaccess` assumes `RewriteBase /` + `ErrorDocument /404.html` (for a subfolder install e.g. `example.com/tools/`, set `ErrorDocument /tools/404.html` and `RewriteBase /tools/` as noted at the top of `.htaccess`).
+Upload the production runtime files (`dist/` or the shipped root HTML/CSS/JS/assets, `.htaccess`, `_headers`, `robots.txt`, `sitemap.xml`, `sw.js`, `favicon.ico`, and `.well-known/security.txt`) directly to your web server document root (`public_html` / `htdocs`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making tool pages portable across subfolders or root domains. Two root-absolute exceptions for domain-root installs: `404.html` deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it, and `.htaccess` assumes `RewriteBase /` + `ErrorDocument /404.html` (for a subfolder install e.g. `example.com/tools/`, set `ErrorDocument /tools/404.html` and `RewriteBase /tools/` as noted at the top of `.htaccess`).
 
 TLS / apex: HSTS is sent (no redirect in `.htaccess` — terminate TLS at the host/CDN).
 On classic Apache/DirectAdmin without a CDN, uncomment the www→apex block at the top
@@ -364,7 +363,7 @@ The topbar Share button shares the clean canonical page URL (no tool state or in
 ## 🛡️ Security & Privacy Policy
 
 1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, opt-in pinned sidebar tools, and the last five opened tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
-2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On GitHub Pages (the production host) Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js`.
+2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On static hosts without `.htaccess` (such as GitHub Pages), Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js` (or `_headers` on Cloudflare Pages / Netlify).
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.
 
