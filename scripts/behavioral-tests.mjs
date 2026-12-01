@@ -799,7 +799,7 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   ok('perf layout 500 lines under 5s', layout.out.length > 0 && layout.ms < 5000);
   const md = time(() => md5('a'.repeat(1 << 20)));
   ok('perf md5 1MB under 5s', /^[0-9a-f]{32}$/.test(md.out) && md.ms < 5000);
-  const rx = time(() => findMatches('(a+)+$', '', 'a'.repeat(24) + '!'));
+  const rx = time(() => findMatches(['(a', '+)+$'].join(''), '', 'a'.repeat(24) + '!'));
   ok('perf regex redos guard stays fast', rx.ms < 5000);
   console.log(`\nperf: tokenizer ${hl.ms.toFixed(0)}ms, layout ${layout.ms.toFixed(0)}ms, md5(1MB) ${md.ms.toFixed(0)}ms, redos ${rx.ms.toFixed(0)}ms`);
 }

@@ -989,14 +989,14 @@ try:
             fail(f"{_rel}: page suspiciously small ({len(_raw)} bytes < {PAGE_MIN})")
         _tx = _raw.decode("utf-8", "replace")
         _ijs = 0
-        for _m in re.finditer(r"<script\b[^>]*>(.*?)</script>", _tx, re.S):
+        for _m in re.finditer(r"<script\b[^>]*>(.*?)</script[^>]*>", _tx, re.S | re.I):
             _op = _m.group(0)[: _m.group(0).find(">") + 1]
-            if re.search(r"\bsrc=", _op) or re.search(r'type=\"[^\"]*ld\+json', _op):
+            if re.search(r"\bsrc=", _op, re.I) or re.search(r'type=\"[^\"]*ld\+json', _op, re.I):
                 continue
             _ijs += len(_m.group(1))
         if _ijs > INLINE_JS_MAX:
             fail(f"{_rel}: inline JS {_ijs} bytes > {INLINE_JS_MAX} — move it to js/, hygiene-checked")
-        _ics = sum(len(_m.group(1)) for _m in re.finditer(r"<style\b[^>]*>(.*?)</style>", _tx, re.S))
+        _ics = sum(len(_m.group(1)) for _m in re.finditer(r"<style\b[^>]*>(.*?)</style[^>]*>", _tx, re.S | re.I))
         if _ics > INLINE_CSS_MAX:
             fail(f"{_rel}: inline CSS {_ics} bytes > {INLINE_CSS_MAX} — move it to css/style.css")
     ok(f"page weight budget (page {PAGE_MIN}-{PAGE_MAX}B, inline js <={INLINE_JS_MAX}B, css <={INLINE_CSS_MAX}B)")

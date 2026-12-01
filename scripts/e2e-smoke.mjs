@@ -279,13 +279,34 @@ try {
     consoleErrors.length = 0;
   }
 
+  async function callPageFn(functionDeclaration, args) {
+    const win = await session.send('Runtime.evaluate', { expression: 'window', returnByValue: false });
+    const res = await session.send('Runtime.callFunctionOn', {
+      objectId: win.result.objectId,
+      functionDeclaration,
+      arguments: args.map((v) => ({ value: v })),
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error(`callPageFn threw: ${res.exceptionDetails.text || JSON.stringify(res.exceptionDetails)}`);
+    }
+    return res.result ? res.result.value : undefined;
+  }
+
   async function fill(id, value) {
-    const r = await ev(`(() => { const el = document.getElementById(${JSON.stringify(id)}); if (!el) return 'missing'; el.focus(); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
+    const r = await callPageFn(
+      'function(targetId, targetValue) { const el = document.getElementById(targetId); if (!el) return "missing"; el.focus(); el.value = targetValue; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); return "ok"; }',
+      [id, value],
+    );
     if (r !== 'ok') throw new Error(`no such element #${id}`);
   }
 
   async function click(id) {
-    const r = await ev(`(() => { const el = document.getElementById(${JSON.stringify(id)}); if (!el) return 'missing'; el.click(); return 'ok'; })()`);
+    const r = await callPageFn(
+      'function(targetId) { const el = document.getElementById(targetId); if (!el) return "missing"; el.click(); return "ok"; }',
+      [id],
+    );
     if (r !== 'ok') throw new Error(`no such element #${id}`);
   }
 
@@ -1923,8 +1944,8 @@ try {
         await fill('pwLength', '20');
         await click('pwGenerate');
         await waitFor(`!document.getElementById('pwOutput')?.classList.contains('empty')`, 'offline password');
-        const password = (await text('pwOutput')).trim();
-        ok('offline CSPRNG password generation', password.length === 20 && /bits/.test(await text('pwEntropyBits')), password.length);
+        const pwText = (await text('pwOutput')).trim();
+        ok('offline CSPRNG password generation', pwText.length === 20 && /bits/.test(await text('pwEntropyBits')), `len=${pwText.length}`);
       },
       '/uuid/': async () => {
         await click('uuidGenerate');

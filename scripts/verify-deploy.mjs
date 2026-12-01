@@ -257,8 +257,12 @@ await check('security headers', async () => {
   }
   const connect = /connect-src([^;]*)/i.exec(csp);
   if (connect) {
-    const hosts = connect[1].trim().split(/\s+/).filter((s) => s.startsWith('https://'));
-    if (hosts.includes('https://dns.google') && hosts.includes('https://cloudflare-dns.com')) ok('CSP connect-src covers the DNS providers');
+    const origins = new Set(
+      connect[1].trim().split(/\s+/).map((s) => {
+        try { return new URL(s).origin; } catch { return ''; }
+      }),
+    );
+    if (origins.has('https://dns.google') && origins.has('https://cloudflare-dns.com')) ok('CSP connect-src covers the DNS providers');
     else bad('CSP connect-src covers the DNS providers', connect[1].trim().slice(0, 120));
   }
 });
