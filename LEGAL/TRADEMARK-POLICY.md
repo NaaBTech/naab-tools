@@ -26,7 +26,9 @@ The standalone designation **NaaB** is an essential core brand. Protection exten
 > **Statutory Disclaimer**: This policy relies on established principles of unfair competition, commercial trade name protection, and unregistered trademark rights to prevent consumer confusion, deceptive marketing, and false affiliation. NaaB Tech does not assert formal statutory registration certificates in jurisdictions where applications have not yet matured into issued certificates. No claim of worldwide or automatic statutory trademark registration is made without formal registration certificates.
 
 ### 2.1 Jurisdictional Scope & Nature of Brand Assets
+
 Trademark rights, trade names, and domain registrations are governed by distinct legal frameworks and are inherently territorial:
+
 - **Commercial Trade Name**: `NaaB Tech` is the commercial trade name under which software engineering, publishing, and project administration are conducted. Protection is governed by applicable commercial laws in operating jurisdictions.
 - **Unregistered Trademarks**: `NaaB`, `NaaB Tech`, and `NaaB Tools` are used as unregistered marks identifying the software suite and related utilities. Protection is based on actual, continuous commercial use, software release history, and reputation within relevant developer and security utility software markets.
 - **Registered Trademarks**: NaaB Tech does not claim registered trademark rights in any jurisdiction where a formal certificate of registration has not been granted. No worldwide or automatic statutory rights are asserted.
@@ -55,18 +57,22 @@ The following inventory categorizes all brand assets owned, used, or governed by
 You may use the word marks "NaaB" or "NaaB Tools" without prior written permission strictly under the following **nominative fair use** conditions:
 
 ### 3.1 Factual and Descriptive Statements
+
 - You may make truthful, factual statements describing your project's origin or compatibility.
   - **Permitted**: *"This software is a fork of NaaB Tools."*
   - **Permitted**: *"Designed to import configuration profiles compatible with NaaB Tools."*
   - **Permitted**: *"Built using algorithms originally published in NaaB Tools under AGPLv3."*
 
 ### 3.2 Linking and Informational References
+
 - You may use the word mark to link directly to the official NaaB Tech repository or website (`https://naabtools.ir`, `https://naabtech.ir`, or `https://github.com/NaaBTech/naab-tools`).
 
 ### 3.3 Unmodified Distribution
+
 - If you redistribute **verbatim, bit-for-bit identical copies** of the official NaaB Tools repository or package without modifying any code, functionality, or presentation, you may retain the original copyright notices and existing brand references, provided you do not suggest NaaB Tech endorses your hosting platform or redistribution channel.
 
 ### 3.4 Development Forks for Upstream Contribution (Pull Requests)
+
 - If you create a personal development fork of the NaaB Tools repository on GitHub (or another code-hosting platform) for the purpose of developing, testing, and submitting contributions or Pull Requests back to the upstream NaaB Tools project, **the fork rebranding requirements under Section 5 do not apply** to your personal repository while maintaining those upstream contributions.
 - You are actively encouraged to keep all original names, logos, assets, and branding intact within your development fork while preparing contributions for upstream submission.
 - Rebranding is **only** required when you distribute an independent, competing, or altered downstream product, or deploy a modified public network service (SaaS) outside the upstream contribution workflow.

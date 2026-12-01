@@ -1,0 +1,42 @@
+name: Question
+description: Ask a question about using, hosting, or configuring NaaB Tools.
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for questions about using, self-hosting, or configuring **NaaB Tools**.
+
+        - If you found a bug, use the **Bug Report** form. To propose a new tool or improvement, use **Feature or Tool Request**.
+        - **Security issues**: do not post security vulnerabilities publicly — use a [private security advisory](https://github.com/NaaBTech/naab-tools/security/advisories/new) instead.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What would you like to know?
+      placeholder: How do I ...
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you are trying to accomplish
+      description: Optional. Context about your workflow or hosting setup (e.g., Apache, DirectAdmin, Nginx, Cloudflare Pages).
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version or Environment
+      description: Optional. Tag, commit SHA, or browser/server environment.
+      placeholder: v1.0.0
+    validations:
+      required: false
+  - type: textarea
+    id: attempted
+    attributes:
+      label: What you have already checked
+      description: Optional. Docs, console messages, or configuration steps already tried.
+    validations:
+      required: false

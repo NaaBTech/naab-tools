@@ -1,11 +1,13 @@
 # NaaB Tools — Free Developer & Security Tools
 
 [![CI Status](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/NaaBTech/naab-tools/badge)](https://scorecard.dev/viewer/?uri=github.com/NaaBTech/naab-tools)
 [![Version](https://img.shields.io/badge/version-1.0.0-informational.svg)](./VERSION)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
-> **Fast. Private. Browser-native.** 
+> **Fast. Private. Browser-native.**
 > A high-performance collection of 17 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
 ---
@@ -93,21 +95,32 @@ NaaBTools/
 │   ├── ENFORCEMENT-POLICY.md       # 30-day graceful cure & compliance principles
 │   └── LICENSE-FAQ.md              # Frequently asked questions (hosting, forking, SaaS)
 ├── .nojekyll                       # GitHub Pages: disable Jekyll processing
+├── .markdownlint.json              # Markdown lint rules (aligned with NaaBTech/.github)
+├── .markdownlintignore             # Paths excluded from Markdown linting
+├── .yamllint.yml                   # YAML lint rules (aligned with NaaBTech/.github)
 ├── .well-known/                    # Well-known operational discovery directory
 │   └── security.txt                # Contact point for security reports (RFC 9116)
 ├── .github/                        # GitHub community and automation configuration
 │   ├── workflows/                  # GitHub Actions continuous integration workflows
 │   │   ├── ci.yml                  # CI: syntax, behavioral, init, E2E, validate, budget tests
+│   │   ├── codeql.yml              # CodeQL SAST scanning (JavaScript/TypeScript + Python)
+│   │   ├── scorecard.yml           # OpenSSF Scorecard supply-chain security analysis
 │   │   ├── compliance.yml          # Legal compliance audit, SPDX verification & DCO check
 │   │   ├── security.yml            # Security scanning: reusable Gitleaks, Trivy & actionlint workflows
+│   │   ├── docs-lint.yml           # Markdown linting via reusable-markdownlint workflow
+│   │   ├── first-interaction.yml   # Welcome first-time issue and pull request contributors
+│   │   ├── labeler.yml             # Pull request auto-labeling workflow
 │   │   ├── release-drafter.yml     # Automated draft release notes via Release Drafter
 │   │   └── deploy-verify.yml       # Manual/post-deploy live-origin verification
-│   ├── ISSUE_TEMPLATE/             # GitHub issue forms (bug reports, feature requests, security redirect)
-│   │   ├── config.yml              # Security advisory & contact redirects
+│   ├── ISSUE_TEMPLATE/             # GitHub issue forms (bug, feature, question, security redirect)
+│   │   ├── config.yml              # Issue chooser links & private advisory redirect
 │   │   ├── bug_report.yml          # Bug report issue template
-│   │   └── feature_request.yml     # Feature & new tool request template
+│   │   ├── feature_request.yml     # Feature & new tool request template
+│   │   └── question.yml            # Usage & hosting question template
+│   ├── VULNERABILITY_REPORT.yml    # GitHub private vulnerability report form
 │   ├── CONTRIBUTING.md             # GitHub repository contribution guidelines mirror
 │   ├── dependabot.yml              # GitHub Dependabot automated dependency update configuration
+│   ├── labeler.yml                 # Path-based PR labeler rules
 │   └── release-drafter.yml         # Release Drafter category and label templates
 ├── docs/                           # Developer documentation and browser verification guides
 │   ├── A11Y.md                     # Accessibility checklist & screen-reader verification guidelines
@@ -382,9 +395,13 @@ NaaB Tools is genuine free and open-source software. Software source code is lic
 - **Trademark Protection**: The names `NaaB`, `NaaB Tech`, `NaaB Tools`, individual product names, logos, and visual assets are protected brand identities owned by NaaB Tech. Independent downstream forks and derivative services must be rebranded and remove official logos as specified in our [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md) (rebranding rules do not apply to personal development forks maintained for upstream pull request contributions).
 - **Contributor Governance**: Contributions are welcomed under standard open-source inbound=outbound licensing (GNU AGPL-3.0-only). Contributors retain copyright in their own contributions and certify provenance via the Developer Certificate of Origin (DCO sign-off). No CLA or bilateral contract is required.
 
-For full legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
+For full community and legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
+
 - [Software License (GNU AGPLv3)](./LICENSE)
 - [Contribution Guidelines & DCO](./CONTRIBUTING.md)
+- [Code of Conduct](https://github.com/NaaBTech/.github/blob/main/CODE_OF_CONDUCT.md)
+- [Support Guide](https://github.com/NaaBTech/.github/blob/main/SUPPORT.md)
+- [Security Policy](./SECURITY.md)
 - [Trademark Policy & Brand Inventory](./LEGAL/TRADEMARK-POLICY.md)
 - [Brand Asset & Artwork Licensing](./LEGAL/ASSET-LICENSING.md)
 - [Copyright & Section 7 Terms](./LEGAL/COPYRIGHT-POLICY.md)

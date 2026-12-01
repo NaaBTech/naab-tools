@@ -30,7 +30,7 @@ fallbacks**, not verified behavior. Engine-specific assumptions worth
 double-checking by hand:
 
 | Assumption | Fallback if missing | Verify |
-|---|---|---|
+| --- | --- | --- |
 | `dvh` units | `100vh` fallback in the same declaration | Hero/sidebar height on mobile |
 | `:has()` | layout drops to sequential flow | FAQ card position at ≥1024px |
 | `interpolate-size` | FAQ toggles instantly | FAQ animation |
@@ -58,7 +58,7 @@ theme toggle → reload**.
 ## Layout and CSS features
 
 | Check | Expected | Known acceptable degradation |
-|---|---|---|
+| --- | --- | --- |
 | Home hero fills the viewport (`min-height: 100dvh` + `100vh` fallback) | Hero centered, no clipped button | On engines without `dvh` the fallback keeps `100vh`, which is slightly taller than the visible area on mobile |
 | Sticky sidebar height (`calc(100dvh - 68px)`) | Sidebar scrolls independently of the content | `100vh` fallback: the last menu item needs a small scroll on iOS |
 | Breadcrumb + FAQ grid at ≥1024px (`:has(> .breadcrumbs)`) | FAQ card sits in the second row, aligned with the tool panel | Without `:has()` support the FAQ simply flows below — layout is still readable |
@@ -69,7 +69,7 @@ theme toggle → reload**.
 ## Keyboard and assistive tech
 
 | Check | Expected |
-|---|---|
+| --- | --- |
 | `Ctrl+K` opens search, `Escape` closes the list, second `Escape` clears the query | Focus never escapes to the page behind |
 | Search: `↓`/`↑` move the highlight, `Enter` opens the highlighted tool | `aria-activedescendant` follows the highlight (inspect in devtools) |
 | Search with an empty query | Pinned and Recent groups appear; opening a tool records it in Recent; both lists stay local (`naab_pinned`, `naab_recent`) |
@@ -89,7 +89,7 @@ Contrast theme** before shipping forced-colors CSS changes. Emulation does not
 cover OS color mapping or `forced-color-adjust` quirks.
 
 | Check | Expected |
-|---|---|
+| --- | --- |
 | Text, headings, labels under any High Contrast theme | Readable against Canvas; no invisible text |
 | Focus a button, link, select trigger, sidebar item with `Tab` | A 2px Highlight outline is visible (box-shadow rings are expected to disappear) |
 | Open a custom select and arrow through options | Focused and selected options keep a visible outline; the checkmark is not the only cue |
@@ -114,7 +114,7 @@ origin.
 ## Tool behavior that touches browser APIs
 
 | Check | Expected |
-|---|---|
+| --- | --- |
 | **Copy** buttons (any tool) | Works on `https` and `http://127.0.0.1`; on plain `http` the button shows "Copy failed" instead of throwing |
 | **Hash** tool with a 1 MB input | Progress/spinner appears, tab stays responsive (worker-based) |
 | **Code Screenshot**: generate a PNG | Canvas renders and the image copies/downloads; Safari needs a real user gesture. Editing code or options disables image actions until the debounced re-render completes |
@@ -129,7 +129,7 @@ origin.
 ## PWA / service worker
 
 | Check | Expected |
-|---|---|
+| --- | --- |
 | Chrome/Edge: install button appears | Before `beforeinstallprompt` fires it stays hidden — that is correct |
 | Firefox: reload with devtools → Application → Service Workers → "Offline" | Page still renders from the precached shell |
 | All 17 tool routes while offline | Each page opens (precached), not the fallback shell; every local tool executes one real operation offline (see the offline E2E block) |
@@ -139,7 +139,7 @@ origin.
 ## Print and zoom
 
 | Check | Expected |
-|---|---|
+| --- | --- |
 | `Ctrl+P` on a tool page | Chrome/sidebar/buttons hidden, tool output and FAQ printed in black on white |
 | 200% zoom | No horizontal scrolling on the home page or a tool page |
 | `prefers-reduced-motion: reduce` | Drawer/search/FAQ transitions become instant |

@@ -1,0 +1,33 @@
+name: First interaction
+
+on:
+  issues:
+    types:
+      - opened
+  pull_request_target:
+    types:
+      - opened
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  welcome:
+    name: Welcome first-time contributor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Welcome contributor
+        uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d # v3.1.0
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          issue_message: >-
+            Thank you for opening an issue with NaaB Tools! Our maintainers will
+            review your submission. Please ensure you have removed any sensitive
+            data and reviewed our Code of Conduct.
+          pr_message: >-
+            Thank you for your pull request to NaaB Tools! Please ensure all CI
+            checks pass, commits carry a DCO sign-off (`git commit -s`), and your
+            changes follow `CONTRIBUTING.md` (zero runtime dependencies, AGPL-3.0-only).

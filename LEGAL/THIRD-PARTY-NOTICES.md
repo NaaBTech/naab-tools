@@ -46,6 +46,7 @@ These standards are public domain specifications or freely implementable interna
 The following open-source tool is utilized strictly within local development environments and automated Continuous Integration (CI) test harnesses:
 
 ### 3.1 axe-core (Accessibility Testing Engine)
+
 - **Role**: Automated accessibility engine used exclusively within offline testing scripts (`scripts/e2e-smoke.mjs`) to verify WCAG 2.2 AA compliance.
 - **License**: Mozilla Public License 2.0 (MPL-2.0).
 - **Distribution Scope**: **Not bundled or shipped to production.** `axe-core` is never included in the production app shell, service worker precache (`sw.js`), or deployed website files. Its use is confined strictly to headless testing environments.

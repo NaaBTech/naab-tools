@@ -1,0 +1,21 @@
+name: Documentation lint
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown:
+    uses: NaaBTech/.github/.github/workflows/reusable-markdownlint.yml@main

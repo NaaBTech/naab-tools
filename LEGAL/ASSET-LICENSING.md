@@ -16,6 +16,7 @@ All official graphic assets are original artistic works protected under internat
 
 > [!IMPORTANT]
 > **Copyright vs. Trademark Distinction**:
+>
 > - **Trademark Law** protects the names and symbols (`NaaB`, `NaaB Tech`, `NaaB Tools`) against consumer confusion, deceptive affiliation, and unauthorized commercial branding.
 > - **Copyright Law** protects the visual artwork and underlying SVG/PNG/ICO files against unauthorized copying, adaptation, distribution, and display.
 > Both frameworks independently govern official brand assets.
@@ -44,6 +45,7 @@ The following visual assets are expressly excluded from the AGPLv3 software lice
 NaaB Tech grants a limited copyright license to reproduce and display the excluded graphic assets strictly under the following conditions:
 
 ### 3.1 Permitted Uses
+
 1. **Unmodified Verbatim Software Distribution**:
    - If you distribute or host unmodified, verbatim copies of the official NaaB Tools application without altering the source code, functionality, or user interface, you are granted permission to display and distribute these bundled graphic assets as part of that verbatim package.
 2. **Upstream Development & Pull Request Forks**:
@@ -52,6 +54,7 @@ NaaB Tech grants a limited copyright license to reproduce and display the exclud
    - Authors, journalists, and educators may reproduce unaltered logos in articles, tutorials, and reviews specifically discussing the official NaaB Tools project, subject to nominative fair use principles.
 
 ### 3.2 Prohibited Uses (Mandatory Asset Replacement)
+
 1. **Independent Downstream Forks & Derivative Works**:
    - If you modify the codebase, fork the project to create an independent distribution, or deploy an independent public network service (SaaS), you are **NOT** licensed to use, reproduce, modify, or distribute these official graphic assets.
    - You **MUST** remove and replace all official logos, favicons, PWA icons, and social preview banners with your own original graphics before distributing your fork or offering it to network users.

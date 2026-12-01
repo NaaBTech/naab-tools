@@ -8,7 +8,7 @@ body:
       value: |
         Thank you for reporting an issue with **NaaB Tools**!
         - **Security issues**: please use a [private security advisory](https://github.com/NaaBTech/naab-tools/security/advisories/new) instead of a public issue.
-        - **Privacy reminder**: never paste real passwords, private keys, tokens, or sensitive payloads into a bug report — use dummy/synthetic test inputs.
+        - **Privacy reminder**: never paste real passwords, private keys, tokens, or sensitive payloads into a bug report — use synthetic test inputs.
   - type: dropdown
     id: component
     attributes:
@@ -73,3 +73,11 @@ body:
       label: Console Errors or Additional Context
       description: Optional browser DevTools console output or screenshots.
       render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed all real credentials, keys, and sensitive inputs from the report above.
+        - label: I have read and agree to follow the [Code of Conduct](https://github.com/NaaBTech/.github/blob/main/CODE_OF_CONDUCT.md).
+          required: true

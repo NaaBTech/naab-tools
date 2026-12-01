@@ -1,8 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
   - name: 🔒 Report a Security Vulnerability
     url: https://github.com/NaaBTech/naab-tools/security/advisories/new
-    about: Do not report security vulnerabilities publicly. Submit a private advisory or email tools@naabtech.ir (see SECURITY.md).
-  - name: ✉️ Contact NaaB Tech
+    about: Do not report security vulnerabilities publicly. Submit a private advisory or follow SECURITY.md.
+  - name: 📖 Code of Conduct
+    url: https://github.com/NaaBTech/.github/blob/main/CODE_OF_CONDUCT.md
+    about: Expectations that apply to everyone participating in NaaB Tech repositories.
+  - name: ✉️ Support & Contact NaaB Tech
     url: https://naabtools.ir/contact/
     about: General inquiries, licensing questions, or direct outreach to NaaB Tech.

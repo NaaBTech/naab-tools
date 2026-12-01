@@ -26,6 +26,7 @@ Under **AGPLv3 Section 8**, termination of license permissions occurs pursuant t
 Instead, as an expression of good faith and constructive community stewardship, NaaB Tech adopts the following enforcement practice:
 
 ### 2.1 First-Time Inadvertent Non-Compliance
+
 If an individual or organization inadvertently violates the terms of the AGPLv3 or NaaB Legal Policies (for example, by failing to provide a source-code download link on a hosted network service, omitting copyright notices, or failing to rebrand an independent downstream fork):
 
 1. **Written Notice**: NaaB Tech will provide written notice specifying the exact nature of the non-compliance.
@@ -33,6 +34,7 @@ If an individual or organization inadvertently violates the terms of the AGPLv3 
 3. **Voluntary Reinstatement**: If the user fully cures the non-compliance within the 30-day window, NaaB Tech agrees to voluntarily reinstate their license permissions and waive retroactive claims for the cured violation.
 
 ### 2.2 Repeat or Willful Violations
+
 This voluntary cure commitment applies strictly to first-time, good-faith compliance oversights. It does not apply to repeat offenders, willful misappropriation, deceptive trademark counterfeiting, or bad-faith commercial infringement.
 
 ---

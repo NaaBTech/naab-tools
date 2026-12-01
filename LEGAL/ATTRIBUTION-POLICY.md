@@ -29,7 +29,9 @@ Under **AGPLv3 Section 4** and **Section 5**:
 Pursuant to **AGPLv3 Section 7(b)**, which authorizes requiring preservation of specified reasonable legal notices or author attributions in that material or in the Appropriate Legal Notices displayed by works containing it:
 
 ### 3.1 Interactive User Interface Notice Preservation
+
 The original NaaB Tools web application displays *Appropriate Legal Notices* (as defined in AGPLv3 Section 0) in its page footers and legal dialogs:
+
 - A copyright notice identifying NaaB Tech.
 - A statement that the software is licensed under the GNU AGPLv3 with no warranty.
 - A functional link to view the license and access the source code.
@@ -38,6 +40,7 @@ Downstream redistributors and operators of modified versions that present an int
 > *"Contains material from [NaaB Tools](https://github.com/NaaBTech/naab-tools) &copy; 2026 NaaB Tech, licensed under AGPL-3.0-only."*
 
 ### 3.2 Marking of Modified Versions (Section 7(c))
+
 In accordance with AGPLv3 Section 5(a) and Section 7(c), modified versions must be marked in reasonable ways as different from the original version. Downstream distributors must not misrepresent the origin of the software or obscure the distinction between their derivative work and the official upstream release.
 
 ---

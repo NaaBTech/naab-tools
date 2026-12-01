@@ -15,6 +15,7 @@ DevOps utilities built with Vanilla ES Modules, HTML5, and CSS3.
 ### Added
 
 #### Developer & Security Tools (17 Tools across 6 Categories)
+
 - **Crypto & Encoding**
   - **Encoder / Decoder** (`/encoder/`): Encode and decode Base64, Base64URL, URL, Hex, HTML Entities, ROT13, Binary, Octal, and Decimal with full UTF-8 support, auto-detected format hints with one-click apply, line-by-line batch mode, 5 MB file drag-and-drop, and an ASCII & HTML entity cheatsheet.
   - **Hash Generator** (`/hash/`): Generate MD5, SHA-1, SHA-256, SHA-512, pure-JS FIPS 202 Keccak-f[1600] SHA3-256 / SHA3-512, and HMAC digests for text or files up to 100 MB (with a cancellable background Web Worker and constant-time hash comparison).
@@ -40,12 +41,14 @@ DevOps utilities built with Vanilla ES Modules, HTML5, and CSS3.
   - **Chmod Calculator** (`/chmod/`): Interactive 9-bit and special-bit (`setuid`, `setgid`, `sticky`) Linux permissions matrix with bidirectional octal and symbolic (`rwxr-xr-x`) conversion plus `chmod` command builder.
 
 #### Privacy, Security & Architecture
+
 - **Zero-Dependency Vanilla Architecture**: Built purely with Vanilla ES Modules (`31` modules under `js/` plus `sw.js`), semantic HTML5, and modular CSS3 custom design tokens — zero npm runtime packages and zero build step.
 - **Strict Content Security Policy**: Three-way synced CSP (`HTML meta`, Apache `.htaccess`, and Cloudflare/Netlify `_headers`) locking scripts, styles, workers, fonts, and manifests to `'self'`, forbidding `unsafe-inline`, blocking frames (`frame-ancestors 'none'` + synchronous frame-bust in `js/core/init.js`), and isolating `connect-src` to `'self'` on 22 of 23 pages (with only the documented lookup providers allowed on `/ipdns/`).
 - **Zero URL-Hash State Leakage & XSS Hygiene**: Tool inputs and outputs stay strictly in memory and DOM (`textContent` / `createTextNode` / `escapeHtml`), never entering URL fragments or history.
 - **Policy & Disclosure Pages**: Standalone `/privacy/`, `/terms/`, `/contact/`, and `/disclaimer/` pages plus RFC 9116 `/.well-known/security.txt`.
 
 #### UX, Accessibility, PWA & SEO
+
 - **Themes & Navigation**: Dark and light themes with View Transitions and zero-FOUC pre-hydration (`js/core/init.js`), responsive mobile drawer navigation, injected `BreadcrumbList` navigation, accessible custom dropdowns (`.csel`), and numeric input steppers.
 - **Keyboard-First Productivity**: `Ctrl+K` / `Cmd+K` quick switcher with opt-in local pinned tools (`naab_pinned`) and recent tools (`naab_recent`), `Ctrl+Enter` primary execution across interactive tools, focus movement to results, live `chars · size` counters, example presets, in-memory 8-second Undo after destructive clears, and native Web Share + fallback menu.
 - **Offline PWA Support**: Cache-first offline Service Worker (`sw.js`, precaching `64` app-shell entries / `63` unique files), `beforeinstallprompt` install button handling, and bundled SVG/PNG/maskable/Apple touch icons via `assets/manifest.webmanifest`.
@@ -53,5 +56,6 @@ DevOps utilities built with Vanilla ES Modules, HTML5, and CSS3.
 - **Search Engine & Social Metadata**: Canonical URLs, Open Graph / X social cards (`assets/og-image.png`), JSON-LD structured data (`WebSite`, `WebApplication`, `ItemList`, `FAQPage`, `BreadcrumbList`), XML `sitemap.xml`, `robots.txt`, and branded `404.html`.
 
 #### Licensing, Governance & Verification Tooling
+
 - **Open-Source Licensing & Provenance**: Released under GNU `AGPL-3.0-only` with statutory Section 7 terms (`LICENSE`, `LEGAL/` policy suite), Developer Certificate of Origin (`CONTRIBUTING.md`, `Signed-off-by:`), and proprietary brand asset terms (`LEGAL/ASSET-LICENSING.md`).
 - **Automated Verification & Release Engineering**: Zero-dependency scripts (`validate.py`, `compliance-check.py`, `behavioral-tests.mjs`, `init-smoke.mjs`, `e2e-smoke.mjs` over real Chrome CDP + `axe-core`, `bump-sitemap.cjs`, `precache-budget.mjs`, `release.mjs`, `verify-deploy.mjs`, `check-providers.mjs`) and GitHub Actions CI, compliance, security scanning, and deployment verification workflows.

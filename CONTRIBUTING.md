@@ -35,7 +35,9 @@ Signed-off-by: Your Full Name <you@example.com>"
 ```
 
 ### The Developer Certificate of Origin (DCO)
+
 By adding a `Signed-off-by` trailer to your commit, you certify the standard [Developer Certificate of Origin 1.1](https://developercertificate.org/):
+
 1. The contribution was created in whole or in part by you, and you have the right to submit it under the project's open-source license (`AGPL-3.0-only`); or
 2. The contribution is based upon previous work covered under an appropriate open-source license that allows submission under the same license; or
 3. The contribution was provided directly to you by someone who certified (1) or (2) and you have not modified it.
@@ -48,26 +50,34 @@ By adding a `Signed-off-by` trailer to your commit, you certify the standard [De
 ## 3. Contribution Workflow
 
 ### Step 1: Discuss
+
 - For non-trivial features, bug fixes, or new tools, please open an issue first to discuss the approach with the maintainers.
 
 ### Step 2: Set Up Local Environment
+
 - Clone the repository:
+
   ```bash
   git clone https://github.com/NaaBTech/naab-tools.git
   cd naab-tools
   ```
+
 - Because there are zero runtime dependencies, no `npm install` is required!
 - Run a simple local HTTP server:
+
   ```bash
   python -m http.server 8123
   ```
+
 - Open `http://localhost:8123` in your browser.
 
 ### Step 3: Implement Changes
+
 - Follow existing patterns in `js/tools/` and `js/core/`.
 - If adding a new tool, follow the comprehensive checklist in [docs/ADDING_A_TOOL.md](./docs/ADDING_A_TOOL.md).
 
 ### Step 4: Run Offline Verification Suites
+
 All changes must pass our automated quality gates:
 
 ```bash
@@ -88,6 +98,7 @@ node scripts/precache-budget.mjs
 ```
 
 ### Step 5: Submit Pull Request
+
 - Create a feature branch (`git checkout -b feat/my-improvement`).
 - Commit with clear, descriptive commit messages following Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`).
 - Remember to include `-s` to sign off under the Developer Certificate of Origin (DCO).

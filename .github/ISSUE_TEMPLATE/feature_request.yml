@@ -7,7 +7,10 @@ body:
     attributes:
       value: |
         **NaaB Tools architectural principles**:
-        All tools run **100% client-side** in the browser with **zero runtime dependencies**, **zero build steps**, and strict `Content-Security-Policy`. See [CONTRIBUTING.md](https://github.com/NaaBTech/naab-tools/blob/main/CONTRIBUTING.md) and [docs/ADDING_A_TOOL.md](https://github.com/NaaBTech/naab-tools/blob/main/docs/ADDING_A_TOOL.md).
+        All tools run **100% client-side** in the browser with **zero runtime dependencies**,
+        **zero build steps**, and strict `Content-Security-Policy`.
+        See [CONTRIBUTING.md](https://github.com/NaaBTech/naab-tools/blob/main/CONTRIBUTING.md)
+        and [docs/ADDING_A_TOOL.md](https://github.com/NaaBTech/naab-tools/blob/main/docs/ADDING_A_TOOL.md).
   - type: dropdown
     id: scope
     attributes:
@@ -40,3 +43,5 @@ body:
       options:
         - label: Can operate 100% client-side using Web APIs or zero-dependency JS (or clearly justified external read-only lookup).
         - label: I checked existing issues and README tool inventory to avoid duplicates.
+        - label: I have read and agree to follow the [Code of Conduct](https://github.com/NaaBTech/.github/blob/main/CODE_OF_CONDUCT.md).
+          required: true
