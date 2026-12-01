@@ -410,7 +410,10 @@ For full community and legal documentation, visit the [LEGAL/](./LEGAL/README.md
 - [Enforcement & Cure Policy](./LEGAL/ENFORCEMENT-POLICY.md)
 - [License FAQ](./LEGAL/LICENSE-FAQ.md)
 
-&copy; 2026 **NaaB Tech** <tools@naabtech.ir>. All rights reserved.  
-Official Website: [https://naabtech.ir](https://naabtech.ir) · Telegram: [@NaaBTech](https://t.me/NaaBTech)
+---
+
+&copy; 2026 **NaaB Tech** (<tools@naabtech.ir>) — Licensed under [GNU AGPL-3.0-only](./LICENSE).
+
+Website: [https://naabtools.ir](https://naabtools.ir) · Company: [https://naabtech.ir](https://naabtech.ir) · Organization Channels: [github.com/NaaBTech](https://github.com/NaaBTech)
 
 Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).
