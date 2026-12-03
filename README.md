@@ -1,6 +1,8 @@
 # NaaB Tools — Free Developer & Security Tools
 
-[![CI Status](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml)
+[![CI Status](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml)
+[![Security](https://github.com/NaaBTech/naab-tools/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/security.yml)
+[![Documentation lint](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml)
 [![CodeQL](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/NaaBTech/naab-tools/badge)](https://scorecard.dev/viewer/?uri=github.com/NaaBTech/naab-tools)
 [![Version](https://img.shields.io/badge/version-1.0.0-informational.svg)](./VERSION)
