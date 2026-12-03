@@ -662,6 +662,56 @@ export function initNavigation() {
     backToTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }));
   }
 
+  const topbar = document.querySelector('header.topbar');
+  let lastScrollY = Math.max(window.scrollY || 0, 0);
+  const isCompactTopbarViewport = () => {
+    try {
+      return window.matchMedia ? window.matchMedia('(max-width: 900px)').matches : (window.innerWidth <= 900);
+    } catch {
+      return window.innerWidth <= 900;
+    }
+  };
+  const syncTopbarOnScroll = () => {
+    const y = Math.max(window.scrollY || 0, 0);
+    if (!topbar) { lastScrollY = y; return; }
+    if (!isCompactTopbarViewport()) {
+      topbar.classList.remove('topbar-hidden', 'topbar-scrolled');
+      lastScrollY = y;
+      return;
+    }
+    topbar.classList.toggle('topbar-scrolled', y > 8);
+    const active = document.activeElement;
+    const searchWrap = topbar.querySelector('.tool-search');
+    const searchFocused = !!(active && searchWrap && searchWrap.contains(active));
+    const keepVisible =
+      y <= 16 ||
+      (sidebar && sidebar.classList.contains('open')) ||
+      topbar.classList.contains('search-open') ||
+      searchFocused ||
+      !!document.querySelector('.share-menu');
+    if (keepVisible) {
+      topbar.classList.remove('topbar-hidden');
+      lastScrollY = y;
+      return;
+    }
+    const delta = y - lastScrollY;
+    const hideThreshold = Math.max((topbar.offsetHeight || 56) + 16, 72);
+    if (delta > 6 && y > hideThreshold) {
+      topbar.classList.add('topbar-hidden');
+      lastScrollY = y;
+    } else if (delta < -6) {
+      topbar.classList.remove('topbar-hidden');
+      lastScrollY = y;
+    }
+  };
+  if (topbar && !topbar.dataset.scrollBound) {
+    topbar.dataset.scrollBound = '1';
+    topbar.addEventListener('focusin', () => topbar.classList.remove('topbar-hidden'));
+    window.addEventListener('resize', () => {
+      if (!isCompactTopbarViewport()) topbar.classList.remove('topbar-hidden', 'topbar-scrolled');
+    }, { passive: true });
+  }
+
   let scrollTicking = false;
   const raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (fn) => setTimeout(fn, 16);
   window.addEventListener('scroll', () => {
@@ -669,6 +719,7 @@ export function initNavigation() {
       scrollTicking = true;
       raf(() => {
         backToTopBtn.classList.toggle('visible', window.scrollY > 400);
+        syncTopbarOnScroll();
         scrollTicking = false;
       });
     }
