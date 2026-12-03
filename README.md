@@ -12,6 +12,16 @@
 > **Fast. Private. Browser-native.**
 > A high-performance collection of 17 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
+<div align="center">
+
+<a href="https://naabtools.ir/">
+  <img src="./assets/og-image.png" alt="NaaB Tools — Fast. Private. Browser-native. Free developer and security tools running 100% client-side." width="760">
+</a>
+
+**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.0.0](https://github.com/NaaBTech/naab-tools/releases/tag/v1.0.0)** · **[Security Policy](./SECURITY.md)**
+
+</div>
+
 ---
 
 ## ✨ Key Highlights
@@ -41,6 +51,18 @@
 - **Built-in cheatsheets**: In-page quick reference cards for CIDR subnets & RFC 1918 private scopes, DNS record types & common service ports, and ASCII & HTML entities.
 - **Code screenshots**: Any snippet becomes a themed PNG with a dedicated editor surface, window chrome, right-aligned line numbers, syntax colors, social media aspect ratio presets (Auto, 16:9 for X/LinkedIn, 1:1 Square, 4:3), code-footer branding and 2x retina output — rendered on Canvas, no libraries.
 - **Keyboard-first workflow**: Ctrl+Enter runs the primary action in Encoder, Hash, AES, Google Dork, JSON, Regex, Diff, Code Screenshot, and JWT; explicit runs move focus to the result region for fast keyboard flow, with ARIA live announcements preserved.
+
+---
+
+## 📸 Interface Preview
+
+| Dark Theme — Home | Light Theme — Home |
+| :---: | :---: |
+| ![NaaB Tools home page in dark theme](./docs/screenshots/home-dark.png) | ![NaaB Tools home page in light theme](./docs/screenshots/home-light.png) |
+
+| JSON Parser & Validator | Code Screenshot Generator |
+| :---: | :---: |
+| ![JSON Parser formatting and validating JSON locally in the browser](./docs/screenshots/json-parser.png) | ![Code Screenshot Generator rendering a 2x Canvas PNG snippet preview](./docs/screenshots/code-screenshot.png) |
 
 ---
 
@@ -124,7 +146,12 @@ NaaBTools/
 │   ├── dependabot.yml              # GitHub Dependabot automated dependency update configuration
 │   ├── labeler.yml                 # Path-based PR labeler rules
 │   └── release-drafter.yml         # Release Drafter category and label templates
-├── docs/                           # Developer documentation and browser verification guides
+├── docs/                           # Developer documentation, previews, and checklists
+│   ├── screenshots/                # UI screenshots showcased in README.md
+│   │   ├── home-dark.png           # Homepage in dark theme
+│   │   ├── home-light.png          # Homepage in light theme
+│   │   ├── json-parser.png         # JSON Parser tool interface
+│   │   └── code-screenshot.png     # Code Screenshot generator interface
 │   ├── A11Y.md                     # Accessibility checklist & screen-reader verification guidelines
 │   ├── ADDING_A_TOOL.md            # Checklist for wiring a new tool (route, search, SW, tests)
 │   └── BROWSER_CHECKLIST.md        # Manual Firefox/Safari coverage for css/ and js/core/ changes
