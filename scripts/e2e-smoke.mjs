@@ -124,9 +124,13 @@ class Cdp {
   }
 }
 
-async function httpJson(url, { tries = 50, gap = 200 } = {}) {
+async function httpJson(url, { tries = 150, gap = 200, onAbort = null } = {}) {
   let last = null;
   for (let i = 0; i < tries; i++) {
+    if (onAbort) {
+      const reason = onAbort();
+      if (reason) throw new Error(reason);
+    }
     try {
       const res = await fetch(url);
       if (res.ok) return await res.json();
@@ -165,14 +169,30 @@ const child = spawn(chromeBin, [
   '--no-default-browser-check',
   '--mute-audio',
   '--remote-allow-origins=*',
+  '--remote-debugging-address=127.0.0.1',
   `--user-data-dir=${profile}`,
   `--remote-debugging-port=${CDP_PORT}`,
   'about:blank',
-], { stdio: 'ignore' });
+], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+let chromeStderr = '';
+let chromeExit = null;
+child.stderr?.on('data', (chunk) => {
+  chromeStderr = (chromeStderr + String(chunk)).slice(-4096);
+});
+child.on('exit', (code, signal) => {
+  chromeExit = { code, signal };
+});
 
 let session = null;
 try {
-  const targets = await httpJson(`http://127.0.0.1:${CDP_PORT}/json/list`);
+  const targets = await httpJson(`http://127.0.0.1:${CDP_PORT}/json/list`, {
+    onAbort: () => (chromeExit ? `Chrome exited early (code=${chromeExit.code}, signal=${chromeExit.signal})\n${chromeStderr.trim()}` : null),
+  }).catch((err) => {
+    const exitNote = chromeExit ? ` (exit code=${chromeExit.code}, signal=${chromeExit.signal})` : ' (still running)';
+    const stderrNote = chromeStderr.trim() ? `\nChrome stderr:\n${chromeStderr.trim()}` : '';
+    throw new Error(`${err.message}${exitNote}${stderrNote}`, { cause: err });
+  });
   const pg = targets.find((t) => t.type === 'page') || targets[0];
   if (!pg || !pg.webSocketDebuggerUrl) throw new Error('no debuggable page target');
   session = new Cdp(pg.webSocketDebuggerUrl);
@@ -2031,6 +2051,7 @@ try {
     if (session) session.close();
   } catch { /* ignore */ }
   try {
+    child.stderr?.destroy();
     child.kill();
   } catch { /* ignore */ }
   try {
