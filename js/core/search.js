@@ -46,6 +46,30 @@ export function initSearch() {
   const searchResults = $('searchResults');
   if (!searchInput || !searchResults) return;
 
+  const topbar = searchInput.closest('header.topbar');
+  const topbarRight = topbar ? topbar.querySelector('.topbar-right') : null;
+  let mobileSearchBtn = $('mobileSearchBtn');
+  if (topbar && topbarRight && !mobileSearchBtn) {
+    mobileSearchBtn = document.createElement('button');
+    mobileSearchBtn.type = 'button';
+    mobileSearchBtn.className = 'topbar-btn mobile-search-btn';
+    mobileSearchBtn.id = 'mobileSearchBtn';
+    mobileSearchBtn.setAttribute('aria-label', 'Search tools');
+    mobileSearchBtn.setAttribute('aria-expanded', 'false');
+    mobileSearchBtn.setAttribute('aria-controls', 'toolSearchWrap');
+    mobileSearchBtn.title = 'Search tools';
+    mobileSearchBtn.innerHTML = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg>';
+    topbarRight.insertBefore(mobileSearchBtn, topbarRight.firstChild);
+  }
+
+  function setMobileSearchOpen(open) {
+    if (!topbar) return;
+    const next = Boolean(open);
+    topbar.classList.toggle('search-open', next);
+    if (next) topbar.classList.remove('topbar-hidden');
+    if (mobileSearchBtn) mobileSearchBtn.setAttribute('aria-expanded', String(next));
+  }
+
   // The listbox is rendered by JS on every page, so its accessible name is
   // assigned here instead of duplicating it across all HTML files.
   try { searchResults.setAttribute('aria-label', 'Tool suggestions'); } catch { /* best-effort */ }
@@ -172,6 +196,7 @@ export function initSearch() {
   }
 
   function openSearchInternal() {
+    setMobileSearchOpen(true);
     try {
       searchInput.focus({ preventScroll: true });
     } catch {
@@ -258,7 +283,16 @@ export function initSearch() {
       e.stopPropagation();
       // Two-step Escape: first closes the list, second clears the query
       if (isOpen) closeSearch(false);
-      else { closeSearch(true); searchInput.blur(); }
+      else {
+        const wasCompact = !!(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);
+        closeSearch(true);
+        setMobileSearchOpen(false);
+        if (wasCompact && mobileSearchBtn) {
+          try { mobileSearchBtn.focus({ preventScroll: true }); } catch { searchInput.blur(); }
+        } else {
+          searchInput.blur();
+        }
+      }
     } else if (e.key === 'Tab') {
       closeSearch();
     }
@@ -273,6 +307,25 @@ export function initSearch() {
     });
   }
 
+  if (mobileSearchBtn) {
+    mobileSearchBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (topbar && topbar.classList.contains('search-open')) {
+        closeSearch(false);
+        setMobileSearchOpen(false);
+      } else {
+        openSearchInternal();
+      }
+    });
+  }
+
+  try {
+    const mqDesktopSearch = window.matchMedia('(min-width: 701px)');
+    const syncMobileSearch = () => { if (mqDesktopSearch.matches) setMobileSearchOpen(false); };
+    if (typeof mqDesktopSearch.addEventListener === 'function') mqDesktopSearch.addEventListener('change', syncMobileSearch);
+    else if (typeof mqDesktopSearch.addListener === 'function') mqDesktopSearch.addListener(syncMobileSearch);
+  } catch { /* matchMedia unavailable */ }
+
   document.addEventListener('click', (e) => {
     const focusBtn = e.target.closest('[data-action="focus-search"]');
     if (focusBtn) {
@@ -280,8 +333,9 @@ export function initSearch() {
       openSearchInternal();
       return;
     }
-    if (!e.target.closest('.tool-search')) {
+    if (!e.target.closest('.tool-search') && !e.target.closest('#mobileSearchBtn')) {
       closeSearch(false);
+      setMobileSearchOpen(false);
     }
   });
 

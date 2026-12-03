@@ -1676,6 +1676,58 @@ try {
     })()`);
     ok('mobile JSON toolbar/filter stay inside the viewport', jsonMobile.barRight <= jsonMobile.innerW + 1 && jsonMobile.filterW >= 150, JSON.stringify(jsonMobile));
     ok('mobile JSON Copy action is sticky', jsonMobile.stickyCopy, JSON.stringify(jsonMobile));
+
+    // Mobile compact topbar + expandable search + scroll auto-hide
+    await load('/', 'responsive compact topbar');
+    const compactTopbar = await ev(`(() => {
+      const topbar = document.querySelector('header.topbar');
+      const btn = document.getElementById('mobileSearchBtn');
+      const wrap = document.getElementById('toolSearchWrap');
+      return {
+        height: topbar ? topbar.getBoundingClientRect().height : 999,
+        btnW: btn ? btn.getBoundingClientRect().width : 0,
+        wrapDisplay: wrap ? getComputedStyle(wrap).display : '',
+        subDisplay: getComputedStyle(document.querySelector('.brand .sub')).display,
+        themeLabelDisplay: getComputedStyle(document.getElementById('themeLabel')).display,
+      };
+    })()`);
+    ok('mobile topbar is single-row compact (<= 64px)', compactTopbar.height > 0 && compactTopbar.height <= 64 && compactTopbar.btnW > 0 && compactTopbar.wrapDisplay === 'none' && compactTopbar.subDisplay === 'none' && compactTopbar.themeLabelDisplay === 'none', JSON.stringify(compactTopbar));
+    await click('mobileSearchBtn');
+    const mobileSearchOpen = await ev(`(() => {
+      const topbar = document.querySelector('header.topbar');
+      const wrap = document.getElementById('toolSearchWrap');
+      return {
+        open: topbar.classList.contains('search-open'),
+        expanded: document.getElementById('mobileSearchBtn').getAttribute('aria-expanded'),
+        wrapW: wrap.getBoundingClientRect().width,
+        focused: document.activeElement === document.getElementById('toolSearch'),
+        scrollW: document.documentElement.scrollWidth,
+        clientW: document.documentElement.clientWidth,
+      };
+    })()`);
+    ok('mobile search toggle expands and focuses input', mobileSearchOpen.open && mobileSearchOpen.expanded === 'true' && mobileSearchOpen.wrapW > 150 && mobileSearchOpen.focused && mobileSearchOpen.scrollW <= mobileSearchOpen.clientW + 1, JSON.stringify(mobileSearchOpen));
+    await key('Escape');
+    await key('Escape');
+    const mobileSearchClosed = await ev(`({
+      open: document.querySelector('header.topbar').classList.contains('search-open'),
+      restored: document.activeElement === document.getElementById('mobileSearchBtn'),
+    })`);
+    ok('mobile search closes on Escape and restores focus', !mobileSearchClosed.open && mobileSearchClosed.restored, JSON.stringify(mobileSearchClosed));
+    await ev(`window.scrollTo({ top: 320, behavior: 'instant' })`);
+    await new Promise((r) => setTimeout(r, 320));
+    const hiddenScroll = await ev(`({
+      hidden: document.querySelector('header.topbar').classList.contains('topbar-hidden'),
+      bottom: document.querySelector('header.topbar').getBoundingClientRect().bottom,
+    })`);
+    ok('mobile topbar hides on downward scroll', hiddenScroll.hidden && hiddenScroll.bottom <= 2, JSON.stringify(hiddenScroll));
+    await ev(`window.scrollTo({ top: 120, behavior: 'instant' })`);
+    await new Promise((r) => setTimeout(r, 320));
+    const shownScroll = await ev(`({
+      hidden: document.querySelector('header.topbar').classList.contains('topbar-hidden'),
+      top: document.querySelector('header.topbar').getBoundingClientRect().top,
+    })`);
+    ok('mobile topbar reappears on upward scroll', !shownScroll.hidden && shownScroll.top >= -1, JSON.stringify(shownScroll));
+
     drainErrors('responsive detail');
     await session.send('Emulation.clearDeviceMetricsOverride');
   }
