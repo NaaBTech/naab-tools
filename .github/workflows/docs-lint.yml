@@ -14,8 +14,8 @@ permissions:
 
 concurrency:
   group: docs-lint-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   markdown:
-    uses: NaaBTech/.github/.github/workflows/reusable-markdownlint.yml@4f0922d9f09acbb7640732198af0d69d0dd534c2 # main
+    uses: NaaBTech/.github/.github/workflows/reusable-markdownlint.yml@5f786b782dd9d4d8a2b340199bc7a44825fc5809  # main
