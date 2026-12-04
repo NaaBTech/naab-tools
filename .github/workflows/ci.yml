@@ -14,7 +14,7 @@ on:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # The workflow only reads the repository. It needs no write
 # access and no secrets.
@@ -33,18 +33,18 @@ jobs:
       # Third-party actions pinned to full commit SHAs (verified against the
       # upstream tags) so a moved tag cannot inject code into the pipeline.
       # Bump by re-resolving the tag -> commit and updating both lines.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           # Exact patch pin: the e2e suite uses the global WebSocket client
           # (Node >= 22) and must not float semver-minor behavior silently.
           # 22.x is the selected compatibility branch; keep it on the newest
           # patch in that line (currently 22.23.4, last updated 2026-10-21).
           node-version: "22.23.4"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           # 3.12 is the selected branch; 3.12.16 is its newest security release
           # (2026-10-25) and is present in actions/python-versions' manifest.
@@ -142,10 +142,10 @@ jobs:
       contents: read
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22.23.4"
       - name: Live DNS-over-HTTPS provider check (shape regression = fail)
@@ -172,4 +172,3 @@ jobs:
             echo "provider check crashed with exit $code"
             exit 1
           fi
-

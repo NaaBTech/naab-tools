@@ -14,14 +14,14 @@ permissions:
 
 concurrency:
   group: security-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   secrets:
-    uses: NaaBTech/.github/.github/workflows/reusable-gitleaks.yml@4f0922d9f09acbb7640732198af0d69d0dd534c2 # main
+    uses: NaaBTech/.github/.github/workflows/reusable-gitleaks.yml@5f786b782dd9d4d8a2b340199bc7a44825fc5809  # main
 
   vulnerabilities:
-    uses: NaaBTech/.github/.github/workflows/reusable-trivy.yml@4f0922d9f09acbb7640732198af0d69d0dd534c2 # main
+    uses: NaaBTech/.github/.github/workflows/reusable-trivy.yml@5f786b782dd9d4d8a2b340199bc7a44825fc5809  # main
 
   workflow_lint:
-    uses: NaaBTech/.github/.github/workflows/reusable-actionlint.yml@4f0922d9f09acbb7640732198af0d69d0dd534c2 # main
+    uses: NaaBTech/.github/.github/workflows/reusable-actionlint.yml@5f786b782dd9d4d8a2b340199bc7a44825fc5809  # main
