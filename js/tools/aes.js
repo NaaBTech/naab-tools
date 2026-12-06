@@ -127,6 +127,7 @@ export function initAesTool() {
   // output the user has already cleared or re-scoped.
   let aesRunSeq = 0;
   let aesLastSnapshot = null;
+  let lastAesMeta = null;
   const aesStaleEl = $('aesStale');
   const aesCopyBtn = $('aesCopy');
   const aesCancelBtn = $('aesCancel');
@@ -225,6 +226,7 @@ export function initAesTool() {
   function renderAesMeta(saltBytes, ivBytes, formatLabel) {
     const meta = $('aesMeta');
     if (!meta) return;
+    lastAesMeta = { salt: saltBytes, iv: ivBytes, label: formatLabel };
     clearChildren(meta);
     const pairs = [
       ['Format', formatLabel, false],
@@ -260,6 +262,7 @@ export function initAesTool() {
   }
 
   function clearAesMeta() {
+    lastAesMeta = null;
     const meta = $('aesMeta');
     if (meta) clearChildren(meta);
   }
@@ -469,7 +472,7 @@ export function initAesTool() {
         out: outEl.textContent,
         outClass: outEl.className,
         status: $('aesStatus') ? $('aesStatus').innerHTML : '',
-        meta: $('aesMeta') ? $('aesMeta').innerHTML : '',
+        metaData: lastAesMeta,
       };
       invalidateAesRun();
       aesLastSnapshot = null;
@@ -488,7 +491,11 @@ export function initAesTool() {
       setAesStale(false);
       if (snapshot.input || snapshot.pass) {
         showUndo('AES fields cleared', () => {
-          if ($('aesMode')) $('aesMode').value = snapshot.mode;
+          const modeEl = $('aesMode');
+          if (modeEl && modeEl.value !== snapshot.mode) {
+            modeEl.value = snapshot.mode;
+            modeEl.dispatchEvent(new Event('change', { bubbles: true }));
+          }
           inEl.value = snapshot.input;
           if ($('aesPass')) $('aesPass').value = snapshot.pass;
           if (wasBusy) {
@@ -503,7 +510,11 @@ export function initAesTool() {
             outEl.textContent = snapshot.out;
             outEl.className = snapshot.outClass || 'output';
             if ($('aesStatus')) $('aesStatus').innerHTML = snapshot.status;
-            if ($('aesMeta')) $('aesMeta').innerHTML = snapshot.meta;
+            if (snapshot.metaData) {
+              renderAesMeta(snapshot.metaData.salt, snapshot.metaData.iv, snapshot.metaData.label);
+            } else {
+              clearAesMeta();
+            }
             aesLastSnapshot = { mode: snapshot.mode, pass: snapshot.pass, input: snapshot.input };
           }
           setAesStale(false);

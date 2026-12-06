@@ -452,7 +452,10 @@ export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024 } =
     e.preventDefault();
     el.classList.add('dragover');
   });
-  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+  el.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+    el.classList.remove('dragover');
+  });
   el.addEventListener('drop', (e) => {
     e.preventDefault();
     el.classList.remove('dragover');

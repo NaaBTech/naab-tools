@@ -829,6 +829,27 @@ try {
       !document.querySelector('#aesMeta .meta-row');
   })()`));
   await ev(`window.__aesRestoreCrypto()`);
+  // Undo after Clear must sync the .csel dropdown label AND keep Salt/IV Copy buttons alive.
+  await ev(`(() => { const el = document.getElementById('aesMode'); el.value = 'encrypt'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await fill('aesInput', 'undo salt copy');
+  await fill('aesPass', 'undo-passphrase-123');
+  await click('aesGo');
+  await waitFor(`!!document.querySelector('#aesMeta button')`, 'aes salt copy seed');
+  const saltBefore = await ev(`document.querySelector('#aesMeta .meta-row:nth-child(2) .meta-val')?.textContent || ''`);
+  await click('aesClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'aes salt undo bar');
+  await ev(`(() => { const el = document.getElementById('aesMode'); el.value = 'decrypt'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  ok('aes undo restores mode dropdown label', await ev(`document.getElementById('aesMode').value === 'encrypt' && document.querySelector('.csel .csel-label')?.textContent === 'Encrypt'`));
+  await ev(`(() => {
+    window.__naabCopied = null;
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__naabCopied = t; } } });
+    } catch { /* best-effort */ }
+    document.querySelector('#aesMeta .meta-row:nth-child(2) button')?.click();
+  })()`);
+  await waitFor(`window.__naabCopied !== null`, 'aes salt undo copy');
+  ok('aes undo preserves Salt copy button handler', (await ev(`window.__naabCopied`)) === saltBefore && saltBefore.length > 0);
   drainErrors('aes interact');
   await a11y('aes');
 
@@ -1223,6 +1244,7 @@ try {
   ok('regex starts with Copy and Clear disabled', await ev(`document.getElementById('rxCopy').disabled && document.getElementById('rxClear').disabled`));
   await click('rxSample');
   ok('regex sample only fills the fields', await ev(`document.getElementById('rxPattern').value.length > 5 && !document.querySelector('#rxResults .rx-list li') && document.getElementById('rxCopy').disabled`));
+  ok('regex sample updates char counter without running live match', await ev(`!/^0 chars/.test(document.querySelector('[data-count-for="rxText"]')?.textContent || '')`));
   await click('rxTest');
   await waitFor(`document.querySelectorAll('#rxResults .rx-list li').length > 0`, 'regex explicit test');
   ok('regex Copy enables after the explicit test', await ev(`!document.getElementById('rxCopy').disabled`));
