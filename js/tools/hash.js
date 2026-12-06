@@ -487,6 +487,7 @@ export function initHashTool() {
                 const el = $(id);
                 if (el) { el.textContent = '—'; el.classList.add('muted'); }
               }
+              setHashStatus(makeMuted('Hashing cancelled.'));
               toast('Hashing cancelled');
             } else {
               // Worker unavailable/failed: compute inline. The transferred
@@ -779,6 +780,7 @@ export function initHashTool() {
           // User abort: reset rows and stop — never run the main-thread
           // fallback after an explicit cancel (the outer finally clears busy).
           resetRows();
+          setHashStatus(makeMuted('Hashing cancelled.'));
           toast('File hashing cancelled');
           return;
         }
@@ -786,18 +788,20 @@ export function initHashTool() {
         // runs at a few MB/s, so it is skipped for large files to avoid
         // freezing the tab for tens of seconds. MD5 builds a full in-memory
         // string copy, so it is skipped for very large files to avoid OOM.
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (isStale()) return;
-        if (bytes.length > 10 * 1024 * 1024) {
+        if (file.size > 25 * 1024 * 1024) {
           setBg('h-sha3_256', 'Skipped for files > 10 MB to keep the page responsive.');
           setBg('h-sha3_512', 'Skipped for files > 10 MB to keep the page responsive.');
-        } else {
-          setDone('h-sha3_256', sha3_pure(256, bytes));
-          setDone('h-sha3_512', sha3_pure(512, bytes));
-        }
-        if (bytes.length > 25 * 1024 * 1024) {
           setBg('h-md5', 'Skipped for files > 25 MB to keep the page responsive.');
         } else {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (isStale()) return;
+          if (bytes.length > 10 * 1024 * 1024) {
+            setBg('h-sha3_256', 'Skipped for files > 10 MB to keep the page responsive.');
+            setBg('h-sha3_512', 'Skipped for files > 10 MB to keep the page responsive.');
+          } else {
+            setDone('h-sha3_256', sha3_pure(256, bytes));
+            setDone('h-sha3_512', sha3_pure(512, bytes));
+          }
           setDone('h-md5', md5RawBytes(bytes));
         }
       }
@@ -835,6 +839,7 @@ export function initHashTool() {
     hashDropZone.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
+        if (hashFile._busy) { toast('Already hashing — please wait'); return; }
         hashFileInput.click();
       }
     });
@@ -842,7 +847,10 @@ export function initHashTool() {
       e.preventDefault();
       hashDropZone.classList.add('dragover');
     });
-    hashDropZone.addEventListener('dragleave', () => hashDropZone.classList.remove('dragover'));
+    hashDropZone.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget && hashDropZone.contains(e.relatedTarget)) return;
+      hashDropZone.classList.remove('dragover');
+    });
     hashDropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       hashDropZone.classList.remove('dragover');

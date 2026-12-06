@@ -566,6 +566,7 @@ export function initRegexTool() {
   }
 
   let rxTimer = null;
+  let rxSuppressLive = false;
 
   // skipFocus=true keeps programmatic runs from stealing focus
   function runRegex(skipFocus = false) {
@@ -614,8 +615,13 @@ export function initRegexTool() {
     $('rxSample').addEventListener('click', () => {
       // Load only: keep the current flags and wait for Test Regex.
       clearTimeout(rxTimer);
+      rxSuppressLive = true;
       if (rxPattern) rxPattern.value = '\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b';
-      if (rxText) rxText.value = 'Contact support@naabtools.ir or security@example.com for help.';
+      if (rxText) {
+        rxText.value = 'Contact support@naabtools.ir or security@example.com for help.';
+        rxText.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      rxSuppressLive = false;
       clearChildren(rxStatus);
       clearChildren(rxError);
       if (rxCount) rxCount.textContent = '';
@@ -628,6 +634,7 @@ export function initRegexTool() {
 
   // Live re-test while typing (debounced) + on flag toggles
   const scheduleLive = () => {
+    if (rxSuppressLive) return;
     clearTimeout(rxTimer);
     rxTimer = setTimeout(() => runRegex(true), 300);
   };

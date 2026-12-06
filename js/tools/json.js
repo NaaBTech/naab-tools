@@ -993,7 +993,10 @@ export function initJsonTool() {
 
   // Drag and Drop files
   if (jsonInput) {
-    attachFileDrop(jsonInput, (_text, file) => loadJsonFile(file));
+    attachFileDrop(jsonInput, (text) => {
+      const seq = ++jsonFileReadSeq;
+      applyLoadedJsonText(text, seq);
+    });
   }
   if (jsonDropZone && jsonFileInput) {
     jsonDropZone.addEventListener('click', () => jsonFileInput.click());
@@ -1007,7 +1010,10 @@ export function initJsonTool() {
       e.preventDefault();
       jsonDropZone.classList.add('dragover');
     });
-    jsonDropZone.addEventListener('dragleave', () => jsonDropZone.classList.remove('dragover'));
+    jsonDropZone.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget && jsonDropZone.contains(e.relatedTarget)) return;
+      jsonDropZone.classList.remove('dragover');
+    });
     jsonDropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       jsonDropZone.classList.remove('dragover');
@@ -1022,6 +1028,15 @@ export function initJsonTool() {
     });
   }
 
+  function applyLoadedJsonText(text, seq) {
+    if (seq !== jsonFileReadSeq) return;
+    jsonInput.value = String(text);
+    // The input listener above bumps the sequence; the read has already
+    // completed and this value is the newest input, so that is intentional.
+    jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
+    parseAndDisplay(jsonInput.value);
+  }
+
   function loadJsonFile(file) {
     if (!file) return;
     // A newer selection always supersedes the previous read, including when
@@ -1034,11 +1049,7 @@ export function initJsonTool() {
     const reader = new FileReader();
     reader.onload = (e) => {
       if (seq !== jsonFileReadSeq) return;
-      jsonInput.value = String(e.target.result);
-      // The input listener above bumps the sequence; the read has already
-      // completed and this value is the newest input, so that is intentional.
-      jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
-      parseAndDisplay(jsonInput.value);
+      applyLoadedJsonText(e.target.result, seq);
       toast('Loaded ' + file.name);
     };
     reader.onerror = () => {

@@ -19,7 +19,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v3';
+const SW_VERSION = 'naab-v4';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the
@@ -160,18 +160,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // Static assets: cache-first, revalidate in background.
-  event.respondWith(
-    caches.match(req).then((hit) => {
-      const net = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(SW_VERSION).then((c) => c.put(req, copy).catch(() => {})).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => hit);
-      return hit || net;
-    })
-  );
+  const cached = caches.match(req);
+  const revalidated = cached.then((hit) => {
+    const net = fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          return caches.open(SW_VERSION)
+            .then((c) => c.put(req, copy).catch(() => {}))
+            .then(() => res, () => res);
+        }
+        return res;
+      })
+      .catch(() => hit || Response.error());
+    return { hit, net };
+  });
+  event.respondWith(revalidated.then(({ hit, net }) => hit || net));
+  event.waitUntil(revalidated.then(({ net }) => net).catch(() => {}));
 });
