@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="manifest" href="../assets/manifest.webmanifest">
 <title>JWT Debugger — Decode, Validate &amp; Verify Signatures | NaaB Tools</title>
-<meta name="description" content="Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS256/HS384/HS512 and RS256/RS384/RS512 signatures locally.">
+<meta name="description" content="Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS/RS/PS/ES256-512 signatures locally with secret, PEM, or JWK.">
 <meta name="author" content="NaaB Tech">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="dark light">
@@ -22,7 +22,7 @@
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="JWT Debugger — Decode, Validate &amp; Verify Signatures | NaaB Tools">
-<meta property="og:description" content="Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS256/HS384/HS512 and RS256/RS384/RS512 signatures locally.">
+<meta property="og:description" content="Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS/RS/PS/ES256-512 signatures locally with secret, PEM, or JWK.">
 <meta property="og:site_name" content="NaaB Tools">
 <meta property="og:url" content="https://naabtools.ir/jwt/">
 <meta property="og:locale" content="en_US">
@@ -36,7 +36,7 @@
 <meta name="twitter:site" content="@naabtech">
 <meta name="twitter:creator" content="@naabtech">
 <meta name="twitter:title" content="JWT Debugger — Decode, Validate &amp; Verify Signatures | NaaB Tools">
-<meta name="twitter:description" content="Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS256/HS384/HS512 and RS256/RS384/RS512 signatures locally.">
+<meta name="twitter:description" content="Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS/RS/PS/ES256-512 signatures locally with secret, PEM, or JWK.">
 <meta name="twitter:image" content="https://naabtools.ir/assets/og-image.png">
 <meta name="twitter:image:alt" content="NaaB Tools — Privacy-First Developer and Security Tools">
 <link rel="stylesheet" href="../css/style.css">
@@ -47,7 +47,7 @@
   "name": "JWT Debugger — Decode, Validate & Verify Signatures | NaaB Tools",
   "url": "https://naabtools.ir/jwt/",
   "image": "https://naabtools.ir/assets/og-image.png",
-  "description": "Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS256/HS384/HS512 and RS256/RS384/RS512 signatures locally.",
+  "description": "Decode JWTs with claims analysis, expiry countdown, and alg:none checks — verify HS/RS/PS/ES256-512 signatures locally with secret, PEM, or JWK.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
   "browserRequirements": "Requires JavaScript",
@@ -97,15 +97,15 @@
       "name": "How do I verify a signature?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Enter the HMAC shared secret or an RSA public key in PEM format, then click Verify Cryptographic Signature — entirely in your browser."
+        "text": "Enter the HMAC shared secret or an RSA/EC public key in SPKI PEM or JWK format, then click Verify Cryptographic Signature — entirely in your browser."
       }
     },
     {
       "@type": "Question",
-      "name": "What key format does RSA verification need?",
+      "name": "What key format does asymmetric verification need?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "An RSA public key in PEM (SPKI) format; HMAC algorithms need the shared secret as plain text instead."
+        "text": "A public key in SPKI PEM (-----BEGIN PUBLIC KEY-----) or JWK JSON format for RS256-512, PS256-512, and ES256-512; HMAC algorithms need the shared secret as plain text instead."
       }
     },
     {
@@ -271,7 +271,7 @@
       </div>
       <div class="card">
         <h1>JWT Debugger</h1>
-        <p class="desc">Decodes the header and payload, analyzes registered claims with a live expiry countdown, flags <code>alg:none</code> tokens and algorithm-confusion risks, and can cryptographically verify HS256 / HS384 / HS512 and RS256 / RS384 / RS512 signatures below.</p>
+        <p class="desc">Decodes the header and payload, analyzes registered claims with a live expiry countdown, flags <code>alg:none</code> tokens and algorithm-confusion risks, and cryptographically verifies HS256/384/512, RS256/384/512, PS256/384/512, and ES256/384/512 signatures below.</p>
         <label class="field">
           <span>Paste JWT token</span>
           <textarea id="jwtInput" dir="auto" placeholder="Paste your JWT here (header.payload.signature)..." autocomplete="off" spellcheck="false"></textarea>
@@ -302,9 +302,9 @@
           <h2>Verify Cryptographic Signature</h2>
           <div class="card verify-card">
             <label class="field u-mb8">
-              <span>HMAC Secret (HS256 / HS384 / HS512) or RSA Public Key PEM (RS256 / RS384 / RS512)</span>
-              <input type="password" id="jwtSecretKey" autocomplete="new-password" placeholder="Enter secret key or PEM public key...">
-              <span class="field-hint">How to test manually: 1) paste the token — the algorithm is read automatically (Decode shows details), 2) paste the HMAC secret (or a <code>-----BEGIN PUBLIC KEY-----</code> PEM for RS256/RS384/RS512), 3) click <strong>Verify Cryptographic Signature</strong>. Tokens over 102,400 chars (100 KiB) and keys over 20,000 chars are rejected. No token or key ever leaves your browser. Need a sample? Use <strong>Load sample HS256 token</strong> below.</span>
+              <span>HMAC Secret (HS*) or Public Key PEM / JWK (RS* / PS* / ES*)</span>
+              <input type="password" id="jwtSecretKey" autocomplete="new-password" placeholder="Enter HMAC secret, SPKI PEM, or JWK JSON...">
+              <span class="field-hint">How to test manually: 1) paste the token — the algorithm is read automatically (Decode shows details), 2) paste the HMAC secret or a public key (<code>-----BEGIN PUBLIC KEY-----</code> SPKI PEM or JWK JSON for RS*/PS*/ES*), 3) click <strong>Verify Cryptographic Signature</strong>. Tokens over 102,400 chars (100 KiB) and keys over 20,000 chars are rejected. No token or key ever leaves your browser. Need a sample? Use <strong>Load sample HS256 token</strong> below.</span>
             </label>
             <div class="btn-row btn-row-tight">
               <button class="btn primary" type="button" id="jwtVerifyBtn">Verify Cryptographic Signature</button>
@@ -341,11 +341,11 @@
         </details>
         <details class="faq">
           <summary>How do I verify a signature?</summary>
-          <p>Enter the HMAC shared secret or an RSA public key in PEM format, then click Verify Cryptographic Signature — entirely in your browser.</p>
+          <p>Enter the HMAC shared secret or an RSA/EC public key in SPKI PEM or JWK format, then click Verify Cryptographic Signature — entirely in your browser.</p>
         </details>
         <details class="faq">
-          <summary>What key format does RSA verification need?</summary>
-          <p>An RSA public key in PEM (SPKI) format; HMAC algorithms need the shared secret as plain text instead.</p>
+          <summary>What key format does asymmetric verification need?</summary>
+          <p>A public key in SPKI PEM (<code>-----BEGIN PUBLIC KEY-----</code>) or JWK JSON format for RS256-512, PS256-512, and ES256-512; HMAC algorithms need the shared secret as plain text instead.</p>
         </details>
         <details class="faq">
           <summary>What does the alg:none warning mean?</summary>

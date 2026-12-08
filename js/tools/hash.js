@@ -107,17 +107,18 @@ export function hmacMd5(key, data) {
 }
 
 // ---- NIST-Compliant Pure-JS SHA-3 (FIPS 202 Keccak-f[1600]) ----
-export function sha3_pure(bits, dataBytes) {
+function sha3RawBytes(bits, dataBytes) {
   if (bits !== 256 && bits !== 512) {
     throw new Error('Unsupported SHA-3 output size (only 256 and 512 are supported)');
   }
+  const bytes = dataBytes instanceof Uint8Array ? dataBytes : new Uint8Array(dataBytes);
   const rate = (1600 - bits * 2) / 8;
   const state = new BigUint64Array(25);
 
-  const totalLen = dataBytes.length;
+  const totalLen = bytes.length;
   const padLen = rate - (totalLen % rate);
   const padded = new Uint8Array(totalLen + padLen);
-  padded.set(dataBytes, 0);
+  padded.set(bytes, 0);
   if (padLen === 1) {
     padded[totalLen] = 0x86;
   } else {
@@ -146,7 +147,6 @@ export function sha3_pure(bits, dataBytes) {
     const B = new BigUint64Array(25);
 
     for (let round = 0; round < 24; round++) {
-      // Theta
       for (let x = 0; x < 5; x++) {
         C[x] = state[x] ^ state[x + 5] ^ state[x + 10] ^ state[x + 15] ^ state[x + 20];
       }
@@ -159,7 +159,6 @@ export function sha3_pure(bits, dataBytes) {
         }
       }
 
-      // Rho and Pi
       B[0] = state[0];
       let x = 1, y = 0;
       let current = state[1];
@@ -174,30 +173,25 @@ export function sha3_pure(bits, dataBytes) {
         y = Y;
       }
 
-      // Chi
       for (let x = 0; x < 5; x++) {
         for (let y = 0; y < 5; y++) {
           state[x + 5 * y] = B[x + 5 * y] ^ ((~B[((x + 1) % 5) + 5 * y]) & B[((x + 2) % 5) + 5 * y]);
         }
       }
 
-      // Iota
       state[0] ^= RC[round];
     }
   }
 
-  // Absorb
   const rateWords = rate / 8;
   const view = new DataView(padded.buffer, padded.byteOffset, padded.byteLength);
   for (let b = 0; b < padded.length; b += rate) {
     for (let i = 0; i < rateWords; i++) {
-      const w = view.getBigUint64(b + i * 8, true);
-      state[i] ^= w;
+      state[i] ^= view.getBigUint64(b + i * 8, true);
     }
     keccakF();
   }
 
-  // Squeeze
   const outBytes = new Uint8Array(bits / 8);
   let pos = 0;
   for (let i = 0; i < 25 && pos < outBytes.length; i++) {
@@ -206,7 +200,33 @@ export function sha3_pure(bits, dataBytes) {
       outBytes[pos++] = Number((w >> BigInt(j * 8)) & 0xffn);
     }
   }
-  return Array.from(outBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  return outBytes;
+}
+
+export function sha3_pure(bits, dataBytes) {
+  return Array.from(sha3RawBytes(bits, dataBytes)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// RFC 2104 HMAC over Keccak sponge block rate (136 B for SHA3-256, 72 B for SHA3-512).
+export function hmacSha3(bits, key, data) {
+  if (bits !== 256 && bits !== 512) {
+    throw new Error('Unsupported HMAC-SHA3 output size (only 256 and 512 are supported)');
+  }
+  const blockSize = (1600 - bits * 2) / 8;
+  const enc = new TextEncoder();
+  let keyBytes = key instanceof Uint8Array ? key : enc.encode(String(key));
+  const msgBytes = data instanceof Uint8Array ? data : enc.encode(String(data));
+  if (keyBytes.length > blockSize) keyBytes = sha3RawBytes(bits, keyBytes);
+  const inner = new Uint8Array(blockSize + msgBytes.length);
+  const outer = new Uint8Array(blockSize + bits / 8);
+  for (let i = 0; i < blockSize; i++) {
+    const k = i < keyBytes.length ? keyBytes[i] : 0;
+    inner[i] = k ^ 0x36;
+    outer[i] = k ^ 0x5c;
+  }
+  inner.set(msgBytes, blockSize);
+  outer.set(sha3RawBytes(bits, inner), blockSize);
+  return Array.from(sha3RawBytes(bits, outer)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function initHashTool() {
@@ -451,10 +471,8 @@ export function initHashTool() {
           if (!isActiveHashRun(run)) return;
           setHash(id, v, false);
         }
-        // HMAC-SHA3 is intentionally not implemented (no standard test vectors
-        // in this tool) — decode still works, verification stays SHA-2/MD5 only.
-        setHash('h-sha3_256', 'Unsupported in HMAC mode (HMAC-SHA3 not implemented)', true);
-        setHash('h-sha3_512', 'Unsupported in HMAC mode (HMAC-SHA3 not implemented)', true);
+        setHash('h-sha3_256', hmacSha3(256, key, inputBytes), false);
+        setHash('h-sha3_512', hmacSha3(512, key, inputBytes), false);
       } else {
         for (const id in shaAlgos) {
           const v = await sha(shaAlgos[id], input);

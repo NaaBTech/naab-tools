@@ -23,10 +23,98 @@ export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
   HS256: { type: 'HMAC', hash: 'SHA-256' },
   HS384: { type: 'HMAC', hash: 'SHA-384' },
   HS512: { type: 'HMAC', hash: 'SHA-512' },
-  RS256: { type: 'RSA', hash: 'SHA-256' },
-  RS384: { type: 'RSA', hash: 'SHA-384' },
-  RS512: { type: 'RSA', hash: 'SHA-512' }
+  RS256: { type: 'RSA', name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+  RS384: { type: 'RSA', name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-384' },
+  RS512: { type: 'RSA', name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-512' },
+  PS256: { type: 'RSA', name: 'RSA-PSS', hash: 'SHA-256', saltLength: 32 },
+  PS384: { type: 'RSA', name: 'RSA-PSS', hash: 'SHA-384', saltLength: 48 },
+  PS512: { type: 'RSA', name: 'RSA-PSS', hash: 'SHA-512', saltLength: 64 },
+  ES256: { type: 'ECDSA', hash: 'SHA-256', namedCurve: 'P-256', coordBytes: 32 },
+  ES384: { type: 'ECDSA', hash: 'SHA-384', namedCurve: 'P-384', coordBytes: 48 },
+  ES512: { type: 'ECDSA', hash: 'SHA-512', namedCurve: 'P-521', coordBytes: 66 }
 });
+
+const SUPPORTED_ALG_LIST = Object.keys(SUPPORTED_JWT_ALGORITHMS).join(', ');
+
+async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
+  const trimmed = String(secretOrKey).trim();
+  const importAlg = spec.type === 'ECDSA'
+    ? { name: 'ECDSA', namedCurve: spec.namedCurve }
+    : { name: spec.name, hash: spec.hash };
+  const label = spec.type === 'ECDSA' ? `ECDSA (${spec.namedCurve})` : 'RSA';
+
+  if (trimmed.startsWith('{')) {
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      throw new Error(`Invalid JWK public key for ${normalizedAlg}: could not parse JSON.`);
+    }
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.keys)) {
+      if (parsed.keys.length !== 1) {
+        throw new Error('JWK Set must contain exactly 1 key for single-token verification — paste the matching JWK object.');
+      }
+      parsed = parsed.keys[0];
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`Invalid JWK public key for ${normalizedAlg}: expected a JSON object.`);
+    }
+    if (Array.isArray(parsed.key_ops) && !parsed.key_ops.includes('verify')) {
+      throw new Error(`JWK key_ops [${parsed.key_ops.join(', ')}] does not permit "verify".`);
+    }
+    if (parsed.alg && String(parsed.alg).toUpperCase().trim() !== normalizedAlg) {
+      throw new Error(`JWK alg "${parsed.alg}" does not match token algorithm ${normalizedAlg}.`);
+    }
+    const kty = String(parsed.kty || '').toUpperCase();
+    let publicJwk;
+    if (spec.type === 'RSA') {
+      if (kty !== 'RSA' || typeof parsed.n !== 'string' || !parsed.n || typeof parsed.e !== 'string' || !parsed.e) {
+        throw new Error(`${normalizedAlg} requires an RSA JWK with "kty": "RSA", "n", and "e".`);
+      }
+      publicJwk = { kty: 'RSA', n: parsed.n, e: parsed.e, ext: true };
+    } else {
+      if (kty !== 'EC' || typeof parsed.x !== 'string' || !parsed.x || typeof parsed.y !== 'string' || !parsed.y) {
+        throw new Error(`${normalizedAlg} requires an EC JWK with "kty": "EC", "crv": "${spec.namedCurve}", "x", and "y".`);
+      }
+      if (parsed.crv !== spec.namedCurve) {
+        throw new Error(`EC JWK curve "${parsed.crv || 'missing'}" does not match ${normalizedAlg} (expected ${spec.namedCurve}).`);
+      }
+      publicJwk = { kty: 'EC', crv: spec.namedCurve, x: parsed.x, y: parsed.y, ext: true };
+    }
+    try {
+      return await crypto.subtle.importKey('jwk', publicJwk, importAlg, false, ['verify']);
+    } catch (importErr) {
+      throw new Error(`Failed to import ${label} JWK for ${normalizedAlg}. (${importErr.message})`);
+    }
+  }
+
+  if (/-----BEGIN\s+[A-Z\s]*PRIVATE KEY-----/i.test(trimmed)) {
+    throw new Error(`Public key required for signature verification — paste a public SPKI PEM (-----BEGIN PUBLIC KEY-----) or JWK instead of a private key.`);
+  }
+
+  const cleanKey = trimmed.replace(/-----[^\n]+-----/g, '').replace(/\s+/g, '');
+  if (!cleanKey) {
+    throw new Error(`${normalizedAlg} verification requires a ${label} public key in SPKI PEM (-----BEGIN PUBLIC KEY-----) or JWK JSON format.`);
+  }
+
+  let binaryDer;
+  try {
+    binaryDer = atob(cleanKey);
+  } catch {
+    throw new Error(`Invalid ${label} Public Key: Key data is not valid Base64/PEM or JWK JSON.`);
+  }
+
+  const keyBytes = new Uint8Array(binaryDer.length);
+  for (let i = 0; i < binaryDer.length; i++) {
+    keyBytes[i] = binaryDer.charCodeAt(i);
+  }
+
+  try {
+    return await crypto.subtle.importKey('spki', keyBytes.buffer, importAlg, false, ['verify']);
+  } catch (importErr) {
+    throw new Error(`Failed to import ${label} Public Key for ${normalizedAlg}: Ensure the key is a valid SPKI SubjectPublicKeyInfo PEM or JWK. (${importErr.message})`);
+  }
+}
 
 export async function verifyJwtSignature(token, secretOrKey, alg) {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
@@ -48,19 +136,30 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   const normalizedAlg = String(alg || '').toUpperCase().trim();
   const spec = SUPPORTED_JWT_ALGORITHMS[normalizedAlg];
   if (!spec) {
-    throw new Error(`Unsupported or unrecognized algorithm "${alg}". Supported: HS256, HS384, HS512, RS256, RS384, RS512.`);
+    throw new Error(`Unsupported or unrecognized algorithm "${alg}". Supported: ${SUPPORTED_ALG_LIST}.`);
   }
 
   const signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);
   const signatureBytes = b64urlToBytes(parts[2]);
 
   if (spec.type === 'HMAC') {
-    // Prevent Algorithm Confusion: user supplies an asymmetric PEM public key for a symmetric HMAC algorithm.
+    // Prevent Algorithm Confusion: user supplies an asymmetric PEM or JWK public key for a symmetric HMAC algorithm.
     // Also catches raw base64 SPKI/DER keys (no PEM armor) that would otherwise bypass the PEM check.
     if (typeof secretOrKey === 'string') {
       const trimmed = secretOrKey.trim();
       if (/-----BEGIN\s+([A-Z\s]+)KEY/i.test(trimmed)) {
         throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key. Symmetric verification with a public key is a known security vulnerability.`);
+      }
+      if (trimmed.startsWith('{')) {
+        try {
+          const maybeJwk = JSON.parse(trimmed);
+          const kty = maybeJwk && typeof maybeJwk === 'object' ? String(maybeJwk.kty || '').toUpperCase() : '';
+          if (kty && kty !== 'OCT') {
+            throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key is an asymmetric "${maybeJwk.kty}" JWK. Symmetric verification with a public key is a known security vulnerability.`);
+          }
+        } catch (e) {
+          if (e && /Algorithm Confusion Protection/.test(e.message)) throw e;
+        }
       }
       // Heuristic (tight): only flag long base64 blobs that actually decode
       // to ASN.1 DER (first byte 0x30 SEQUENCE). A 200-char alphanumeric
@@ -94,37 +193,16 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
 
     return await crypto.subtle.verify('HMAC', cryptoKey, signatureBytes, signingInput);
   } else if (spec.type === 'RSA') {
-    const cleanKey = String(secretOrKey).replace(/-----[^\n]+-----/g, '').replace(/\s+/g, '');
-    if (!cleanKey) {
-      throw new Error(`RSA verification requires an RSA Public Key in PEM format (-----BEGIN PUBLIC KEY-----).`);
-    }
-
-    let binaryDer;
-    try {
-      binaryDer = atob(cleanKey);
-    } catch {
-      throw new Error('Invalid RSA Public Key: Key data is not valid Base64/PEM format.');
-    }
-
-    const keyBytes = new Uint8Array(binaryDer.length);
-    for (let i = 0; i < binaryDer.length; i++) {
-      keyBytes[i] = binaryDer.charCodeAt(i);
-    }
-
-    let cryptoKey;
-    try {
-      cryptoKey = await crypto.subtle.importKey(
-        'spki',
-        keyBytes.buffer,
-        { name: 'RSASSA-PKCS1-v1_5', hash: spec.hash },
-        false,
-        ['verify']
-      );
-    } catch (importErr) {
-      throw new Error(`Failed to import RSA Public Key for ${normalizedAlg}: Ensure the key is a valid SPKI SubjectPublicKeyInfo PEM. (${importErr.message})`);
-    }
-
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', cryptoKey, signatureBytes, signingInput);
+    const cryptoKey = await importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg);
+    const verifyAlg = spec.name === 'RSA-PSS'
+      ? { name: 'RSA-PSS', saltLength: spec.saltLength }
+      : 'RSASSA-PKCS1-v1_5';
+    return await crypto.subtle.verify(verifyAlg, cryptoKey, signatureBytes, signingInput);
+  } else if (spec.type === 'ECDSA') {
+    const cryptoKey = await importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg);
+    // JWS ES256/ES384/ES512 uses fixed-width IEEE P1363 (r || s) signatures.
+    if (signatureBytes.length !== spec.coordBytes * 2) return false;
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: spec.hash }, cryptoKey, signatureBytes, signingInput);
   }
 }
 
@@ -415,8 +493,8 @@ export function initJwtTool() {
           warn.textContent = 'Unsupported HMAC variant: this tool verifies HS256/HS384/HS512 only. Algorithm confusion risk — ensure backends never accept public keys as HMAC secrets.';
           aw.appendChild(warn);
         } else {
-          const hint = /^(ES256|ES384|ES512|EdDSA|Ed25519|PS256|PS384|PS512)$/i.test(rawAlg)
-            ? ' Elliptic-curve / EdDSA / PSS verification is not supported by this tool (decode-only).'
+          const hint = /^(EdDSA|Ed25519|Ed448)$/i.test(rawAlg)
+            ? ' EdDSA verification is not supported by this tool (decode-only).'
             : ' This tool can decode it, but signature verification is not supported.';
           aw.appendChild(makeBadge('warn', 'Unknown algorithm ' + (rawAlg || 'Unknown')));
           aw.appendChild(document.createTextNode(hint));
@@ -603,19 +681,20 @@ export function initJwtTool() {
         return;
       }
 
-      if (!SUPPORTED_JWT_ALGORITHMS[normalizedAlg]) {
+      const spec = SUPPORTED_JWT_ALGORITHMS[normalizedAlg];
+      if (!spec) {
         jwtVerifyStatus.appendChild(makeBadge('err', 'Unsupported Algorithm'));
-        const extra = /^(ES256|ES384|ES512|EdDSA|Ed25519|PS256|PS384|PS512)$/i.test(String(rawAlg))
-          ? ` Algorithm "${rawAlg}" needs EC/EdDSA/PSS verification, which this tool does not support (decode-only). Supported: HS256, HS384, HS512, RS256, RS384, RS512.`
-          : ` Algorithm "${rawAlg}" is not supported. Supported: HS256, HS384, HS512, RS256, RS384, RS512.`;
+        const extra = /^(EdDSA|Ed25519|Ed448)$/i.test(String(rawAlg))
+          ? ` Algorithm "${rawAlg}" needs EdDSA verification, which this tool does not support (decode-only). Supported: ${SUPPORTED_ALG_LIST}.`
+          : ` Algorithm "${rawAlg}" is not supported. Supported: ${SUPPORTED_ALG_LIST}.`;
         jwtVerifyStatus.appendChild(document.createTextNode(extra));
         return;
       }
 
       if (!secret) {
-        const isRsa = normalizedAlg.startsWith('RS');
-        jwtVerifyStatus.appendChild(makeBadge('warn', isRsa ? 'RSA Public Key Required' : 'Secret Required'));
-        jwtVerifyStatus.appendChild(document.createTextNode(isRsa ? ` Enter RSA Public Key (PEM format) above to verify ${normalizedAlg}.` : ` Enter HMAC shared secret above to verify ${normalizedAlg}.`));
+        const isAsym = spec.type !== 'HMAC';
+        jwtVerifyStatus.appendChild(makeBadge('warn', isAsym ? 'Public Key Required' : 'Secret Required'));
+        jwtVerifyStatus.appendChild(document.createTextNode(isAsym ? ` Enter a public key (SPKI PEM or JWK JSON) above to verify ${normalizedAlg}.` : ` Enter HMAC shared secret above to verify ${normalizedAlg}.`));
         if (jwtSecretKey) jwtSecretKey.focus();
         return;
       }
@@ -625,7 +704,7 @@ export function initJwtTool() {
 
       // Short HMAC secrets are brute-forceable — warn after clearing spinner so
       // verification completion doesn't erase the warning badge.
-      const isWeakHmac = !normalizedAlg.startsWith('RS') && secret.length < 8;
+      const isWeakHmac = spec.type === 'HMAC' && secret.length < 8;
       const appendWeakSecretWarning = () => {
         if (!isWeakHmac) return;
         jwtVerifyStatus.appendChild(document.createTextNode(' '));

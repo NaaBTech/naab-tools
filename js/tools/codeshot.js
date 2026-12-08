@@ -94,7 +94,7 @@ function rr(ctx, x, y, w, h, r) {
 // languages degrade to plain text, never throw. Lines past 2000 chars
 // (minified blobs) skip pattern work entirely — highlighting them is
 // pointless and unanchored scans could go quadratic.
-export function tokenizeLine(line, lang) {
+export function tokenizeLine(line, lang, state = null) {
   const src = String(line == null ? '' : line);
   if (src.length > 2000) return [{ text: src, cls: 'plain' }];
   const out = [];
@@ -104,37 +104,65 @@ export function tokenizeLine(line, lang) {
     if (last && last.cls === cls) last.text += text;
     else out.push({ text, cls });
   };
-  // HTML: tags vs comments vs text. The tag pattern is quote-aware so a
-  // `>` inside an attribute value (e.g. <div title="a>b">) never splits
-  // the tag early and spills markup into plain text. Each repetition consumes
-  // either bare attribute text or one full quoted value, so multi-attribute
-  // tags (e.g. <div class="a" id="b">) match as one keyword token.
   if (lang === 'html') {
-    const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/g;
     let pos = 0;
-    let m;
-    while ((m = re.exec(src)) !== null) {
-      if (m.index > pos) push(src.slice(pos, m.index), 'plain');
-      push(m[0], m[0].startsWith('<!--') ? 'comment' : 'keyword');
-      pos = m.index + m[0].length;
+    const n = src.length;
+    if (state && state.inComment) {
+      const end = src.indexOf('-->');
+      if (end === -1) return [{ text: src, cls: 'comment' }];
+      push(src.slice(0, end + 3), 'comment');
+      state.inComment = false;
+      pos = end + 3;
     }
-    push(src.slice(pos), 'plain');
+    while (pos < n) {
+      if (src.startsWith('<!--', pos)) {
+        const end = src.indexOf('-->', pos + 4);
+        if (end === -1) {
+          push(src.slice(pos), 'comment');
+          if (state) state.inComment = true;
+          break;
+        }
+        push(src.slice(pos, end + 3), 'comment');
+        pos = end + 3;
+        continue;
+      }
+      if (src[pos] === '<') {
+        const m = src.slice(pos).match(/^<\/?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/);
+        if (m) {
+          push(m[0], 'keyword');
+          pos += m[0].length;
+          continue;
+        }
+      }
+      const nextComment = src.indexOf('<!--', pos);
+      const nextTag = src.indexOf('<', pos + (src[pos] === '<' ? 1 : 0));
+      let next = n;
+      if (nextComment !== -1) next = Math.min(next, nextComment);
+      if (nextTag !== -1) next = Math.min(next, nextTag);
+      push(src.slice(pos, next), 'plain');
+      pos = next;
+    }
     return out.length ? out : [{ text: src, cls: 'plain' }];
   }
-  if (lang === 'css') return tokenizeCss(src);
+  if (lang === 'css') return tokenizeCss(src, state);
   // Plain text is never code: return it unhighlighted so prose containing
   // "//" is not tinted as a comment.
   if (!lang || lang === 'plain' || !KEYWORDS[lang]) return [{ text: src, cls: 'plain' }];
   const kws = KEYWORDS[lang] || [];
-  if (lang === 'sql') return tokenizeGeneric(src, { kws, ci: true, slash: false, hash: false, dashdash: true, dblQuote: true });
-  if (lang === 'python' || lang === 'bash') return tokenizeGeneric(src, { kws, ci: false, slash: false, hash: true, dashdash: false, dblQuote: false });
-  return tokenizeGeneric(src, { kws, ci: false, slash: true, hash: false, dashdash: false, dblQuote: false });
+  if (lang === 'sql') return tokenizeGeneric(src, { kws, ci: true, slash: false, hash: false, dashdash: true, dblQuote: true, state });
+  if (lang === 'python' || lang === 'bash') return tokenizeGeneric(src, { kws, ci: false, slash: false, hash: true, dashdash: false, dblQuote: false, state: null });
+  return tokenizeGeneric(src, { kws, ci: false, slash: true, hash: false, dashdash: false, dblQuote: false, state });
+}
+
+export function tokenizeLines(lines, lang) {
+  const state = { inComment: false };
+  return (Array.isArray(lines) ? lines : []).map((l) => tokenizeLine(l, lang, state));
 }
 
 // CSS never highlighted (keywords were hard-coded to []): at-rules,
 // !important, hex colors and numbers now get colors; selectors and
 // property names stay plain (a full CSS grammar is out of scope).
-function tokenizeCss(src) {
+function tokenizeCss(src, state) {
   const out = [];
   const push = (text, cls) => {
     if (!text) return;
@@ -144,11 +172,22 @@ function tokenizeCss(src) {
   };
   let i = 0;
   const n = src.length;
+  if (state && state.inComment) {
+    const end = src.indexOf('*/');
+    if (end === -1) return [{ text: src, cls: 'comment' }];
+    push(src.slice(0, end + 2), 'comment');
+    state.inComment = false;
+    i = end + 2;
+  }
   while (i < n) {
     const rest = src.slice(i);
     if (rest.startsWith('/*')) {
       const end = src.indexOf('*/', i + 2);
-      if (end === -1) { push(rest, 'comment'); break; }
+      if (end === -1) {
+        push(rest, 'comment');
+        if (state) state.inComment = true;
+        break;
+      }
       push(src.slice(i, end + 2), 'comment');
       i = end + 2;
       continue;
@@ -178,7 +217,7 @@ function tokenizeCss(src) {
   return out.length ? out : [{ text: src, cls: 'plain' }];
 }
 
-function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote }) {
+function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote, state }) {
   const out = [];
   const push = (text, cls) => {
     if (!text) return;
@@ -189,6 +228,13 @@ function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote }) {
   const kwset = new Set(ci ? kws.map((k) => k.toLowerCase()) : kws);
   let i = 0;
   const n = src.length;
+  if (state && state.inComment) {
+    const end = src.indexOf('*/');
+    if (end === -1) return [{ text: src, cls: 'comment' }];
+    push(src.slice(0, end + 2), 'comment');
+    state.inComment = false;
+    i = end + 2;
+  }
   while (i < n) {
     const rest = src.slice(i);
     if (slash && rest.startsWith('//')) { push(rest, 'comment'); break; }
@@ -196,7 +242,11 @@ function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote }) {
     if (dashdash && rest.startsWith('--')) { push(rest, 'comment'); break; }
     if (rest.startsWith('/*')) {
       const end = src.indexOf('*/', i + 2);
-      if (end === -1) { push(rest, 'comment'); break; }
+      if (end === -1) {
+        push(rest, 'comment');
+        if (state) state.inComment = true;
+        break;
+      }
       push(src.slice(i, end + 2), 'comment');
       i = end + 2;
       continue;
@@ -410,7 +460,7 @@ export function initCodeshotTool() {
     const pad = Math.round(fontPx * 1.4);
     const gutterW = opts.gutterOn ? Math.round(String(lines.length).length * charW + 28) : 0;
     const maxChars = Math.max(20, Math.floor((SHOT_MAX_WIDTH - pad * 4 - gutterW) / charW));
-    const rows = layoutShot(lines.map((l) => tokenizeLine(l, opts.lang)), maxChars);
+    const rows = layoutShot(tokenizeLines(lines, opts.lang), maxChars);
     // Row-count guard: 200 source lines can wrap far beyond 200 rows and
     // OOM the tab even at scale=1.
     let rowsCapped = rows;
@@ -750,6 +800,7 @@ export function initCodeshotTool() {
 
   if (shotClearBtn) {
     shotClearBtn.addEventListener('click', () => {
+      if (shotFile) shotFile.value = '';
       if (shotCode) {
         shotCode.value = '';
         shotCode.dispatchEvent(new Event('input', { bubbles: true }));

@@ -15,7 +15,7 @@
  * NaaB Tools — Google Dork Builder Tool Module
  */
 
-import { $, escapeHtml, toast, copyText, clearChildren, onCtrlEnter } from '../core/utils.js';
+import { $, escapeHtml, toast, copyText, clearChildren, showUndo, onCtrlEnter } from '../core/utils.js';
 
 export const DORK_OPS = ['site', 'intitle', 'inurl', 'intext', 'filetype'];
 
@@ -344,8 +344,13 @@ export function initDorkTool() {
 
   if ($('dorkClearBtn')) {
     $('dorkClearBtn').addEventListener('click', () => {
-      dorkFields.forEach(id => { if ($(id)) $(id).value = ''; });
       const ff = $('dorkFreeform');
+      const snapshot = {
+        fields: Object.fromEntries(dorkFields.map((id) => [id, $(id) ? $(id).value : ''])),
+        freeform: ff ? ff.value : ''
+      };
+      const hadContent = Boolean(snapshot.freeform || Object.values(snapshot.fields).some(Boolean));
+      dorkFields.forEach(id => { if ($(id)) $(id).value = ''; });
       if (ff) {
         ff.value = '';
         ff.dispatchEvent(new Event('input', { bubbles: true }));
@@ -353,6 +358,22 @@ export function initDorkTool() {
       const pv = $('dorkPreview');
       if (pv) pv.textContent = '(empty query)';
       syncDorkActions();
+      if (hadContent) {
+        showUndo('Dork query cleared', () => {
+          dorkFromFields = true;
+          dorkFields.forEach((id) => {
+            if ($(id)) $(id).value = snapshot.fields[id] || '';
+          });
+          if (ff) {
+            ff.value = snapshot.freeform;
+            ff.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          dorkFromFields = false;
+          if (!snapshot.freeform) dorkUpdateFromFields();
+          else dorkUpdateFromFree();
+          (ff || $(dorkFields[0]))?.focus();
+        });
+      }
     });
   }
 

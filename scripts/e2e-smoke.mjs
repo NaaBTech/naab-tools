@@ -35,6 +35,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const BASE = (process.env.E2E_BASE || 'http://127.0.0.1:8123').replace(/\/+$/, '');
+const FILTER_ARG = process.argv.find((a) => a.startsWith('--filter='))?.slice(9)
+  ?? (() => { const i = process.argv.indexOf('--filter'); return i >= 0 ? process.argv[i + 1] : undefined; })()
+  ?? process.env.E2E_FILTER
+  ?? '';
+const FILTER_TERMS = FILTER_ARG.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const wantSection = (name) => !FILTER_TERMS.length || FILTER_TERMS.some((t) => String(name).toLowerCase().includes(t));
 const NAV_TIMEOUT = 20000;
 const ACT_TIMEOUT = 10000;
 const WS_TIMEOUT = 20000;
@@ -502,7 +508,8 @@ try {
     consoleErrors.length = 0;
   }
 
-  // --- home ---
+  // --- home + scroll-through + focus indicators ---
+  if (wantSection('home')) {
   await load('/', 'home');
   drainErrors('home');
   await a11y('home');
@@ -563,8 +570,10 @@ try {
   })()`);
   ok('keyboard focus paints a visible indicator', ring === null, String(ring));
   drainErrors('focus indicators');
+  }
 
   // --- encoder: b64 constant (native select is .csel-enhanced/hidden — set programmatically) ---
+  if (wantSection('encoder')) {
   await load('/encoder/', 'encoder');
   await ev(`(() => { const el = document.getElementById('encFormat'); el.value = 'b64'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await fill('encInput', 'hello world');
@@ -573,9 +582,17 @@ try {
   ok('encoder b64 output', (await text('encOutput')).trim() === 'aGVsbG8gd29ybGQ=');
   drainErrors('encoder interact');
   await a11y('encoder');
+  }
 
-  // --- hash: MD5('abc') known vector (pure-JS, no network) ---
+  // --- hash: MD5('abc') + HMAC-SHA3 known vectors (pure-JS, no network) ---
+  if (wantSection('hash')) {
   await load('/hash/', 'hash');
+  await fill('hashInput', 'abc');
+  await fill('hmacKey', 'secret-key');
+  await click('hashGenBtn');
+  await waitFor(`document.getElementById('h-sha3_256') && /^[0-9a-f]{64}$/.test((document.getElementById('h-sha3_256').textContent || '').trim())`, 'hmac-sha3 rows');
+  ok('hash computes HMAC-SHA3-256 and HMAC-SHA3-512', /^[0-9a-f]{64}$/.test((await text('h-sha3_256')).trim()) && /^[0-9a-f]{128}$/.test((await text('h-sha3_512')).trim()));
+  await fill('hmacKey', '');
   await fill('hashInput', 'abc');
   await click('hashGenBtn');
   await waitFor(`document.getElementById('h-md5') && !document.getElementById('h-md5').classList.contains('muted')`, 'hash rows');
@@ -746,24 +763,43 @@ try {
     return opened;
   })()`));
   await a11y('hash');
+  }
 
-  // --- aes: encrypt roundtrip stays in-page ---
+  // --- aes: encrypt roundtrip + worker cancellation stay in-page ---
+  if (wantSection('aes')) {
   await load('/aes/', 'aes');
   await fill('aesInput', 'hello aes');
   await fill('aesPass', 'correct-horse-battery-staple-123');
   await click('aesGo');
   await waitFor(`!document.getElementById('aesOutput')?.classList.contains('empty')`, 'aes output');
   ok('aes encrypt output', (await text('aesOutput')).trim().length > 0);
-  // Cancellation: delay key derivation so Clear and a mode switch happen
-  // while the operation is genuinely in flight, then prove the late result
-  // cannot repopulate cleared output.
+  // Clear / Mode-switch / Edit during a slow run must immediately cancel
+  // and terminate the active Worker (or abort fallback deriveKey).
   await ev(`(() => {
-    const orig = crypto.subtle.deriveKey.bind(crypto.subtle);
+    const origDerive = crypto.subtle.deriveKey.bind(crypto.subtle);
+    const OrigWorker = window.Worker;
     crypto.subtle.deriveKey = async (...args) => {
       await new Promise((r) => setTimeout(r, 800));
-      return orig(...args);
+      return origDerive(...args);
     };
-    window.__aesRestoreCrypto = () => { crypto.subtle.deriveKey = orig; };
+    if (OrigWorker) {
+      window.Worker = class SlowAesWorker extends OrigWorker {
+        postMessage(...args) {
+          this.__slowTimers = this.__slowTimers || [];
+          const t = setTimeout(() => { if (!this.__terminated) super.postMessage(...args); }, 800);
+          this.__slowTimers.push(t);
+        }
+        terminate() {
+          this.__terminated = true;
+          if (this.__slowTimers) this.__slowTimers.forEach(clearTimeout);
+          super.terminate();
+        }
+      };
+    }
+    window.__aesRestoreCrypto = () => {
+      crypto.subtle.deriveKey = origDerive;
+      if (OrigWorker) window.Worker = OrigWorker;
+    };
   })()`);
   await fill('aesInput', 'clear-race probe');
   await fill('aesPass', 'clear-race-passphrase-123');
@@ -852,8 +888,10 @@ try {
   ok('aes undo preserves Salt copy button handler', (await ev(`window.__naabCopied`)) === saltBefore && saltBefore.length > 0);
   drainErrors('aes interact');
   await a11y('aes');
+  }
 
   // --- revshell: template renders target ---
+  if (wantSection('revshell')) {
   await load('/revshell/', 'revshell');
   await fill('rsIp', '8.8.8.8');
   await fill('rsPort', '4444');
@@ -862,16 +900,24 @@ try {
   ok('revshell renders target', (await text('rsOutput')).includes('8.8.8.8'));
   drainErrors('revshell interact');
   await a11y('revshell');
+  }
 
-  // --- dork: keyword flows into preview (no Google navigation) ---
+  // --- dork: keyword flows into preview & Undo after Clear ---
+  if (wantSection('dork')) {
   await load('/dork/', 'dork');
   await fill('dorkKeyword', 'e2e-probe-123');
   await waitFor(`(document.getElementById('dorkPreview')?.textContent || '').includes('e2e-probe-123')`, 'dork preview');
   ok('dork preview sync', true);
+  await click('dorkClearBtn');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'dork clear undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  ok('dork Undo restores cleared keyword', (await ev(`document.getElementById('dorkKeyword')?.value || ''`)) === 'e2e-probe-123');
   drainErrors('dork interact');
   await a11y('dork');
+  }
 
-  // --- jwt: sample decodes, signature verifies with the known secret ---
+  // --- jwt: sample decodes, HS256 & ES256 JWK signature verification ---
+  if (wantSection('jwt')) {
   await load('/jwt/', 'jwt');
   await click('jwtSampleBtn');
   await click('jwtDecodeBtn');
@@ -928,9 +974,30 @@ try {
       (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
   })()`));
   await ev(`window.__jwtRestoreCrypto()`);
+  // Verify ES256 JWT using JWK JSON directly in the browser UI
+  const esJwkToken = await ev(`(async () => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    const te = new TextEncoder();
+    const hdr = b64u(te.encode(JSON.stringify({ alg: 'ES256', typ: 'JWT' })));
+    const pay = b64u(te.encode(JSON.stringify({ sub: 'e2e-es256' })));
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, te.encode(hdr + '.' + pay));
+    return { token: hdr + '.' + pay + '.' + b64u(sig), jwk: JSON.stringify(jwk) };
+  })()`);
+  await fill('jwtInput', esJwkToken.token);
+  await click('jwtDecodeBtn');
+  await waitFor(`(document.getElementById('jwtHeader')?.textContent || '').includes('"ES256"')`, 'jwt ES256 decode');
+  await fill('jwtSecretKey', esJwkToken.jwk);
+  await click('jwtVerifyBtn');
+  await waitFor(`/Valid ES256 signature/.test(document.getElementById('jwtVerifyStatus')?.textContent || '')`, 'jwt ES256 verify');
+  ok('jwt verifies ES256 with JWK public key', true);
   drainErrors('jwt interact');
   await a11y('jwt');
+  }
 
+  // --- ipdns / cidr / json / ts ---
+  if (wantSection('ipdns') || wantSection('cidr') || wantSection('json') || wantSection('ts')) {
   // --- ipdns: lookups are stubbed locally; no metered provider is called ---
   await load('/ipdns/', 'ipdns');
   drainErrors('ipdns load');
@@ -1155,8 +1222,10 @@ try {
   ok('Enter selects the focused day and closes', (await ev(`!document.getElementById('tsDtp').classList.contains('open')`)) && /^\d+$/.test((await text('tsFromdate')).trim()), String(await text('tsFromdate')));
   ok('picker text reflects the selection', !(await ev(`document.getElementById('tsDtpText').classList.contains('empty')`)));
   drainErrors('date picker keys');
+  }
 
-  // --- regex: live match ---
+  // --- regex: live match & Undo after Clear ---
+  if (wantSection('regex')) {
   await load('/regex/', 'regex');
   await fill('rxPattern', '\\d+');
   await fill('rxText', 'abc123');
@@ -1168,10 +1237,16 @@ try {
   await click('rxTest');
   await waitFor(`(document.getElementById('rxResults')?.textContent || '').includes('$2=beta')`, 'regex sparse capture group');
   ok('regex preserves capture group index when earlier group is unmatched', (await text('rxResults')).includes('$2=beta') && !(await text('rxResults')).includes('$1=beta'));
+  await click('rxClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'regex clear undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  ok('regex Undo restores pattern and text', (await ev(`document.getElementById('rxPattern')?.value || ''`)) === '(alpha)|(beta)' && (await ev(`document.getElementById('rxText')?.value || ''`)) === 'beta');
   drainErrors('regex interact');
   await a11y('regex');
+  }
 
   // --- diff: two texts produce rows ---
+  if (wantSection('diff')) {
   await load('/diff/', 'diff');
   await fill('diffA', 'alpha');
   await fill('diffB', 'beta');
@@ -1200,8 +1275,10 @@ try {
   // visual toast pill is hidden from the a11y tree while hidden.
   ok('diff copy announcement reaches #srStatus', (await ev(`(document.getElementById('srStatus')?.textContent || '').length > 0`)));
   drainErrors('diff copy');
+  }
 
   // --- UX pass: home chips, stale guards, undo, tree controls, side-by-side ---
+  if (wantSection('ux')) {
   await load('/', 'home UX');
   ok('home category cards are containers, not whole-card links', await ev(`document.querySelector('.home-cat-card')?.tagName === 'DIV'`));
   ok('home chips navigate directly to each tool', await ev(`!!document.querySelector('.home-cat-card a.home-cat-tool[href="hash/"]') && !!document.querySelector('.home-cat-card a.home-cat-tool[href="jwt/"]')`));
@@ -1368,8 +1445,10 @@ try {
   ok('opening a tool directly records it in Recent', await ev(`JSON.parse(localStorage.getItem('naab_recent') || '[]').includes('uuid')`));
   await ev(`localStorage.removeItem('naab_recent')`);
   drainErrors('search UX');
+  }
 
   // --- codeshot: canvas renders and export actions follow preview state ---
+  if (wantSection('codeshot')) {
   await load('/codeshot/', 'codeshot');
   ok('codeshot starts with image, code and render actions disabled', await ev(`document.getElementById('shotGo').disabled && document.getElementById('shotDownload').disabled && document.getElementById('shotCopyPng').disabled && document.getElementById('shotCopy').disabled && document.getElementById('shotClear').disabled`));
   await fill('shotCode', 'console.log(1)');
@@ -1386,7 +1465,10 @@ try {
   ok('codeshot Clear resets all actions', await ev(`document.getElementById('shotCode').value === '' && document.getElementById('shotGo').disabled && document.getElementById('shotDownload').disabled && document.getElementById('shotClear').disabled`));
   drainErrors('codeshot interact');
   await a11y('codeshot');
+  }
 
+  // --- remaining tools, keyboard/ARIA, responsive, full-theme WCAG, motion, forced-colors ---
+  if (wantSection('ui') || wantSection('a11y') || wantSection('pwgen') || wantSection('uuid') || wantSection('crontab') || wantSection('chmod')) {
   // --- initial action states on the remaining tools ---
   await load('/uuid/', 'uuid initial');
   ok('uuid starts with Copy disabled', await ev(`document.getElementById('uuidCopy').disabled`));
@@ -1854,8 +1936,10 @@ try {
     await session.send('Emulation.setEmulatedMedia', { features: [] });
     ok('forced-colors emulation resets', !(await ev("window.matchMedia('(forced-colors: active)').matches")));
   }
+  }
 
   // --- service worker: offline app shell + version purge ---
+  if (wantSection('sw')) {
   {
     // Capture the current version from the live registration instead of
     // hard-coding it: the test must keep working across SW_VERSION bumps.
@@ -2110,8 +2194,10 @@ try {
     ok('activate purges the stale cache and keeps the current one', purged, `current=${currentCache} keys=${JSON.stringify(await ev('caches.keys()'))}`);
     drainErrors('service worker');
   }
+  }
 
   // --- missing URL: bare static servers answer 404 (production serves 404.html) ---
+  if (wantSection('404')) {
   {
     await session.send('Page.navigate', { url: `${BASE}/does-not-exist-xyz/` });
     await new Promise((r) => setTimeout(r, 1500));
@@ -2119,6 +2205,7 @@ try {
     consoleErrors.length = 0;
     ok('404 probe completes', true);
     drainErrors('404 load');
+  }
   }
 } finally {
   try {

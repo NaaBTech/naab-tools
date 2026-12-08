@@ -89,15 +89,15 @@
       "name": "When do I need HMAC mode?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Enter a key to get keyed digests that prove integrity and authenticity together. SHA-3 is unavailable in HMAC mode."
+        "text": "Enter a key to get keyed digests for MD5, SHA-1, SHA-256, SHA-512, SHA3-256, and SHA3-512 that prove integrity and authenticity together."
       }
     },
     {
       "@type": "Question",
-      "name": "Why is SHA-3 unavailable with an HMAC key?",
+      "name": "How is HMAC-SHA3 computed?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "HMAC mode currently covers MD5 and the SHA-2 family only, so the SHA-3 cells report unsupported when a key is entered."
+        "text": "It follows RFC 2104 over the Keccak sponge block rate (136 bytes for SHA3-256, 72 bytes for SHA3-512) using the built-in pure-JavaScript FIPS 202 engine."
       }
     },
     {
@@ -332,11 +332,11 @@
         </details>
         <details class="faq">
           <summary>When do I need HMAC mode?</summary>
-          <p>Enter a key to get keyed digests that prove integrity and authenticity together. SHA-3 is unavailable in HMAC mode.</p>
+          <p>Enter a key to get keyed digests for MD5, SHA-1, SHA-256, SHA-512, SHA3-256, and SHA3-512 that prove integrity and authenticity together.</p>
         </details>
         <details class="faq">
-          <summary>Why is SHA-3 unavailable with an HMAC key?</summary>
-          <p>HMAC mode currently covers MD5 and the SHA-2 family only, so the SHA-3 cells report unsupported when a key is entered.</p>
+          <summary>How is HMAC-SHA3 computed?</summary>
+          <p>It follows RFC 2104 over the Keccak sponge block rate (136 bytes for SHA3-256, 72 bytes for SHA3-512) using the built-in pure-JavaScript FIPS 202 engine.</p>
         </details>
         <details class="faq">
           <summary>How do I compare two hashes?</summary>

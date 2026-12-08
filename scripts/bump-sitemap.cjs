@@ -59,7 +59,7 @@ const PAGES = [
   { url: '/', file: 'index.html' },
   { url: '/encoder/', file: 'encoder/index.html', tool: 'js/tools/encoder.js' },
   { url: '/hash/', file: 'hash/index.html', tool: 'js/tools/hash.js', extra: ['js/workers/hash-worker.js'] },
-  { url: '/aes/', file: 'aes/index.html', tool: 'js/tools/aes.js' },
+  { url: '/aes/', file: 'aes/index.html', tool: 'js/tools/aes.js', extra: ['js/workers/aes-worker.js'] },
   { url: '/revshell/', file: 'revshell/index.html', tool: 'js/tools/revshell.js' },
   { url: '/dork/', file: 'dork/index.html', tool: 'js/tools/dork.js' },
   { url: '/jwt/', file: 'jwt/index.html', tool: 'js/tools/jwt.js' },

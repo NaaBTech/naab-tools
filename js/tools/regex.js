@@ -22,7 +22,7 @@
  * including via crafted multi-megabyte pastes).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, onCtrlEnter, attachFileDrop } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 export const RX_MAX_PATTERN = 500;
 export const RX_MAX_TEXT = 100000;
@@ -657,6 +657,11 @@ export function initRegexTool() {
   if ($('rxClear')) {
     $('rxClear').addEventListener('click', () => {
       clearTimeout(rxTimer);
+      const snapshot = {
+        pattern: rxPattern ? rxPattern.value : '',
+        text: rxText ? rxText.value : '',
+        flags: Object.fromEntries(RX_FLAGS.map((f) => [f, !!(flagEls[f] && flagEls[f].checked)]))
+      };
       if (rxPattern) rxPattern.value = '';
       if (rxText) rxText.value = '';
       if (rxText) rxText.dispatchEvent(new Event('input', { bubbles: true }));
@@ -669,6 +674,31 @@ export function initRegexTool() {
       if (rxCount) rxCount.textContent = '';
       renderHighlight('', []);
       syncRxActions();
+      const hadFlags = RX_FLAGS.some((f) => snapshot.flags[f] !== (f === 'g'));
+      if (snapshot.pattern || snapshot.text || hadFlags) {
+        showUndo('Regex fields cleared', () => {
+          rxSuppressLive = true;
+          try {
+            if (rxPattern) {
+              rxPattern.value = snapshot.pattern;
+              rxPattern.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            if (rxText) {
+              rxText.value = snapshot.text;
+              rxText.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          } finally {
+            rxSuppressLive = false;
+          }
+          clearTimeout(rxTimer);
+          for (const f of RX_FLAGS) {
+            if (flagEls[f]) flagEls[f].checked = !!snapshot.flags[f];
+          }
+          if (snapshot.pattern) runRegex(true);
+          else syncRxActions();
+          (rxPattern || rxText)?.focus();
+        });
+      }
       if (rxPattern) rxPattern.focus();
     });
   }
