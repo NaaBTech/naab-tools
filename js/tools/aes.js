@@ -128,10 +128,57 @@ export function initAesTool() {
   let aesRunSeq = 0;
   let aesLastSnapshot = null;
   let lastAesMeta = null;
+  let activeAesWorker = null;
   const aesStaleEl = $('aesStale');
   const aesCopyBtn = $('aesCopy');
   const aesCancelBtn = $('aesCancel');
   const aesClearBtn = $('aesClear');
+
+  function terminateAesWorker() {
+    if (activeAesWorker) {
+      try { activeAesWorker.terminate(); } catch { /* ignore */ }
+      activeAesWorker = null;
+    }
+  }
+
+  function runAesWorkerTask(task, transfers, onPhase, runId) {
+    if (typeof Worker === 'undefined') return Promise.resolve(null);
+    let worker;
+    try {
+      worker = new Worker(new URL('../workers/aes-worker.js', import.meta.url), { type: 'module' });
+    } catch {
+      return Promise.resolve(null);
+    }
+    terminateAesWorker();
+    activeAesWorker = worker;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (activeAesWorker === worker) activeAesWorker = null;
+        try { worker.terminate(); } catch { /* ignore */ }
+      };
+      worker.onmessage = (ev) => {
+        if (settled) return;
+        const msg = ev && ev.data;
+        if (!msg || msg.id !== runId) return;
+        if (msg.phase) {
+          if (runId === aesRunSeq && typeof onPhase === 'function') onPhase(msg.phase);
+          return;
+        }
+        settled = true;
+        cleanup();
+        if (msg.ok) resolve(new Uint8Array(msg.buffer));
+        else reject(new Error(msg.error || 'AES worker failed'));
+      };
+      worker.onerror = (ev) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error((ev && ev.message) || 'AES background worker failed'));
+      };
+      worker.postMessage({ ...task, id: runId }, transfers);
+    });
+  }
 
   function syncAesActions() {
     const out = $('aesOutput');
@@ -172,6 +219,7 @@ export function initAesTool() {
 
   function invalidateAesRun() {
     aesRunSeq++;
+    terminateAesWorker();
     aesGoBtn.disabled = false;
     setAesBusy(false);
   }
@@ -350,17 +398,32 @@ export function initAesTool() {
       if (mode === 'encrypt') {
         const salt = crypto.getRandomValues(new Uint8Array(AES_SALT_LEN));
         const iv = crypto.getRandomValues(new Uint8Array(AES_IV_LEN));
-        const key = await deriveAesKey(pass, salt, AES_DEFAULT_ITERATIONS);
-        if (runId !== aesRunSeq) return;
-        clearChildren(status);
-        status.appendChild(makeSpinner('Encrypting…'));
-        const ct = await crypto.subtle.encrypt(
-          { name: 'AES-GCM', iv, tagLength: AES_TAG_LEN * 8 },
-          key,
-          new TextEncoder().encode(input)
+        const inputBytes = new TextEncoder().encode(input);
+        let combined = await runAesWorkerTask(
+          { mode: 'encrypt', pass, salt, iv, iterations: AES_DEFAULT_ITERATIONS, inputBuffer: inputBytes.buffer },
+          [inputBytes.buffer],
+          (phase) => {
+            if (phase === 'encrypting') {
+              clearChildren(status);
+              status.appendChild(makeSpinner('Encrypting…'));
+            }
+          },
+          runId
         );
         if (runId !== aesRunSeq) return;
-        const combined = buildV1Payload(salt, iv, new Uint8Array(ct), AES_DEFAULT_ITERATIONS);
+        if (!combined) {
+          const key = await deriveAesKey(pass, salt, AES_DEFAULT_ITERATIONS);
+          if (runId !== aesRunSeq) return;
+          clearChildren(status);
+          status.appendChild(makeSpinner('Encrypting…'));
+          const ct = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv, tagLength: AES_TAG_LEN * 8 },
+            key,
+            new TextEncoder().encode(input)
+          );
+          if (runId !== aesRunSeq) return;
+          combined = buildV1Payload(salt, iv, new Uint8Array(ct), AES_DEFAULT_ITERATIONS);
+        }
         out.textContent = bufToB64(combined);
         out.classList.remove('empty');
         clearChildren(status);
@@ -397,15 +460,30 @@ export function initAesTool() {
         clearChildren(status);
         appendKdfNote(status);
         status.appendChild(makeSpinner(' Deriving key…'));
-        const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
+        const ctCopy = new Uint8Array(parsed.ct);
+        let pt = await runAesWorkerTask(
+          { mode: 'decrypt', pass, salt: parsed.salt, iv: parsed.iv, iterations: parsed.iterations, ctBuffer: ctCopy.buffer },
+          [ctCopy.buffer],
+          (phase) => {
+            if (phase === 'decrypting') {
+              clearChildren(status);
+              status.appendChild(makeSpinner('Decrypting…'));
+            }
+          },
+          runId
+        );
         if (runId !== aesRunSeq) return;
-        clearChildren(status);
-        status.appendChild(makeSpinner('Decrypting…'));
-        let pt;
-        try {
-          pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
-        } catch {
-          throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
+        if (!pt) {
+          const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
+          if (runId !== aesRunSeq) return;
+          clearChildren(status);
+          status.appendChild(makeSpinner('Decrypting…'));
+          try {
+            const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
+            pt = new Uint8Array(buf);
+          } catch {
+            throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
+          }
         }
         if (runId !== aesRunSeq) return;
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.

@@ -19,7 +19,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v4';
+const SW_VERSION = 'naab-v5';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the
@@ -58,6 +58,7 @@ const APP_SHELL = [
   './js/tools/chmod.js',
   './js/tools/contact.js',
   './js/workers/hash-worker.js',
+  './js/workers/aes-worker.js',
   './assets/manifest.webmanifest',
   './assets/logo.svg',
   './assets/favicon.svg',

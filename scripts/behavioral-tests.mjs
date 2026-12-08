@@ -18,7 +18,7 @@ if (typeof globalThis.crypto === 'undefined') {
 import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
 import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode } from '../js/tools/encoder.js';
-import { md5, hmacMd5, sha3_pure } from '../js/tools/hash.js';
+import { md5, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
@@ -28,7 +28,7 @@ import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, RX_MAX_M
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
 import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields } from '../js/tools/ipdns.js';
-import { tokenizeLine, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
+import { tokenizeLine, tokenizeLines, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 import { formatOneUuid } from '../js/tools/uuid.js';
 import { parseCron, explainCron, getNextCronRuns } from '../js/tools/crontab.js';
 import { octalToSymbolic, symbolicToOctal, matrixToOctal, octalToMatrix, describePermissions, buildChmodCommand } from '../js/tools/chmod.js';
@@ -215,6 +215,12 @@ eq('hmac-md5 RFC2202', hmacMd5('key', 'The quick brown fox jumps over the lazy d
   eq('sha3-256("abc")', h(te.encode('abc')), '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532');
   eq('sha3-256("hello")', h(te.encode('hello')), '3338be694f50c5f338814986cdf0686453a888b84f424d792af4b9202398f392');
   eq('sha3-256(fox)', h(te.encode('The quick brown fox jumps over the lazy dog')), '69070dda01975c8c120c3aada1b282394e7f032fa9cf32f4cb2259a0897dfc04');
+  const nodeCrypto = await import('node:crypto');
+  eq('hmac-sha3-256 short key', hmacSha3(256, 'secret-key', 'hello'), nodeCrypto.createHmac('sha3-256', 'secret-key').update('hello').digest('hex'));
+  eq('hmac-sha3-512 short key', hmacSha3(512, 'secret-key', 'hello'), nodeCrypto.createHmac('sha3-512', 'secret-key').update('hello').digest('hex'));
+  const longSha3Key = 'k'.repeat(200);
+  eq('hmac-sha3-256 >136B key', hmacSha3(256, longSha3Key, 'msg'), nodeCrypto.createHmac('sha3-256', longSha3Key).update('msg').digest('hex'));
+  eq('hmac-sha3-512 >72B key', hmacSha3(512, longSha3Key, 'msg'), nodeCrypto.createHmac('sha3-512', longSha3Key).update('msg').digest('hex'));
 }
 
 // --- AES-GCM live roundtrips (WebCrypto) ---
@@ -261,7 +267,7 @@ eq('hmac-md5 RFC2202', hmacMd5('key', 'The quick brown fox jumps over the lazy d
 eq('tsToUtc(0)', tsToUtc(0), 'Thu, 01 Jan 1970 00:00:00 GMT');
 eq('tsToMs(1)', tsToMs(1), 1000);
 eq('tsToUtc absurd null', tsToUtc(99999999999999), null);
-ok('6 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 6);
+ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
 {
   const nodeCrypto = await import('node:crypto');
   const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -272,6 +278,42 @@ ok('6 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 6);
   eq('HS256 self-verify', await verifyJwtSignature(token, 'test-secret-123', 'HS256'), true);
   eq('HS256 wrong secret', await verifyJwtSignature(token, 'wrong-secret', 'HS256'), false);
   eq('HS256 whitespace-wrapped', await verifyJwtSignature(token.slice(0, 20) + '\n' + token.slice(20), 'test-secret-123', 'HS256'), true);
+
+  // ES256 / ES384 (PEM + JWK)
+  const ec256 = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const ecHeader = b64u(JSON.stringify({ alg: 'ES256', typ: 'JWT' }));
+  const ecSig = nodeCrypto.sign('sha256', Buffer.from(`${ecHeader}.${payload}`), { key: ec256.privateKey, dsaEncoding: 'ieee-p1363' });
+  const ecToken = `${ecHeader}.${payload}.${b64u(ecSig)}`;
+  const ecPubPem = ec256.publicKey.export({ type: 'spki', format: 'pem' });
+  const ecPubJwk = JSON.stringify(ec256.publicKey.export({ format: 'jwk' }));
+  const ecPrivJwk = JSON.stringify(ec256.privateKey.export({ format: 'jwk' }));
+  eq('ES256 PEM self-verify', await verifyJwtSignature(ecToken, ecPubPem, 'ES256'), true);
+  eq('ES256 JWK self-verify', await verifyJwtSignature(ecToken, ecPubJwk, 'ES256'), true);
+  eq('ES256 private JWK strips d cleanly', await verifyJwtSignature(ecToken, ecPrivJwk, 'ES256'), true);
+  let confErr = false;
+  try { await verifyJwtSignature(token, ecPubJwk, 'HS256'); } catch (e) { confErr = /Algorithm Confusion Protection/.test(e.message); }
+  ok('HMAC rejects asymmetric EC JWK (alg confusion)', confErr);
+
+  const ec384 = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+  const ec384Hdr = b64u(JSON.stringify({ alg: 'ES384', typ: 'JWT' }));
+  const ec384Sig = nodeCrypto.sign('sha384', Buffer.from(`${ec384Hdr}.${payload}`), { key: ec384.privateKey, dsaEncoding: 'ieee-p1363' });
+  const ec384Token = `${ec384Hdr}.${payload}.${b64u(ec384Sig)}`;
+  eq('ES384 JWK self-verify', await verifyJwtSignature(ec384Token, JSON.stringify(ec384.publicKey.export({ format: 'jwk' })), 'ES384'), true);
+  let curveMismatch = false;
+  try { await verifyJwtSignature(ec384Token, ecPubJwk, 'ES384'); } catch (e) { curveMismatch = /curve/i.test(e.message); }
+  ok('ES384 rejects P-256 JWK curve mismatch', curveMismatch);
+
+  // PS256 (RSA-PSS PEM + JWK)
+  const rsa = nodeCrypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicExponent: 0x10001 });
+  const psHeader = b64u(JSON.stringify({ alg: 'PS256', typ: 'JWT' }));
+  const psSig = nodeCrypto.sign('sha256', Buffer.from(`${psHeader}.${payload}`), {
+    key: rsa.privateKey,
+    padding: nodeCrypto.constants.RSA_PKCS1_PSS_PADDING,
+    saltLength: 32
+  });
+  const psToken = `${psHeader}.${payload}.${b64u(psSig)}`;
+  eq('PS256 PEM self-verify', await verifyJwtSignature(psToken, rsa.publicKey.export({ type: 'spki', format: 'pem' }), 'PS256'), true);
+  eq('PS256 JWK self-verify', await verifyJwtSignature(psToken, JSON.stringify(rsa.publicKey.export({ format: 'jwk' })), 'PS256'), true);
 }
 
 // --- base64 strictness ---
@@ -622,6 +664,16 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('tok plain has no keywords', tokenizeLine('const x', 'plain').length, 1);
   eq('tok unknown lang degrades', tokenizeLine('const x', 'cobol').length, 1);
   eq('tok long line unpainted', tokenizeLine('x'.repeat(2001), 'js').length, 1);
+  // Multi-line block comment state across lines
+  const mlJs = tokenizeLines(['/* start', '   middle */ const x = 1;'], 'js');
+  eq('tokLines js line1 comment', mlJs[0][0].cls, 'comment');
+  eq('tokLines js line2 close comment', mlJs[1][0].cls, 'comment');
+  eq('tokLines js line2 keyword after close', mlJs[1].find((t) => t.text === 'const').cls, 'keyword');
+  const mlCss = tokenizeLines(['/* banner', 'color: #fff */ body'], 'css');
+  eq('tokLines css multiline comment', mlCss[1][0].cls, 'comment');
+  const mlHtml = tokenizeLines(['<!-- open', 'mid --> <div>'], 'html');
+  eq('tokLines html line1 comment', mlHtml[0][0].cls, 'comment');
+  eq('tokLines html line2 close + tag', mlHtml[1].find((t) => t.text === '<div>').cls, 'keyword');
   ok('plain lang supported', SHOT_LANGS.includes('plain'));
   // Layout: cap is clamped to a 20-column floor, wrapping marks continuation rows.
   const wrap = layoutShot([[{ text: 'a'.repeat(25), cls: 'plain' }]], 20);
@@ -766,6 +818,8 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
 
   eq('chmod build command quotes spaced path', buildChmodCommand('644', { path: '/var/my app/index.html' }), 'chmod 644 "/var/my app/index.html"');
   eq('chmod build command preserves quoted spaced path', buildChmodCommand('644', { path: '"/var/my app/index.html"' }), 'chmod 644 "/var/my app/index.html"');
+  eq('chmod build command quotes semicolon injection path', buildChmodCommand('755', { path: '/tmp/a;whoami' }), 'chmod 755 "/tmp/a;whoami"');
+  eq('chmod build command escapes $ and backticks', buildChmodCommand('755', { path: '/tmp/$HOME/`id`' }), 'chmod 755 "/tmp/\\$HOME/\\`id\\`"');
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---

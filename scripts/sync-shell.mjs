@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+/**
+ * NaaB Tools — Shared shell synchronizer (zero dependencies).
+ * Keeps <header class="topbar">, <aside class="sidebar" id="sidebar">, and
+ * <footer> identical across 404.html and all subpages using index.html as the
+ * canonical source, adjusting relative path prefixes and sidebar active state.
+ *
+ * Usage:
+ *   node scripts/sync-shell.mjs --check   # exit 1 on drift
+ *   node scripts/sync-shell.mjs --write   # sync drifted files (preserving EOL)
+ */
+import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const args = new Set(process.argv.slice(2));
+const mode = args.has('--write') ? 'write' : 'check';
+
+const TOOL_TABS = new Set([
+  'encoder', 'hash', 'aes', 'revshell', 'dork', 'jwt', 'pwgen',
+  'ipdns', 'cidr', 'ts', 'regex', 'diff', 'codeshot', 'uuid',
+  'json', 'crontab', 'chmod'
+]);
+
+const SKIP_DIRS = new Set(['.git', '.github', '.freebuff', 'assets', 'css', 'dist', 'docs', 'js', 'LEGAL', 'scripts', '.well-known']);
+
+function extractBlock(html, openRe, closeTag) {
+  const m = openRe.exec(html);
+  if (!m) throw new Error(`Missing opening block ${openRe}`);
+  const start = m.index;
+  const endIdx = html.indexOf(closeTag, start);
+  if (endIdx < 0) throw new Error(`Missing closing tag ${closeTag}`);
+  return html.slice(start, endIdx + closeTag.length);
+}
+
+function replaceBlock(html, openRe, closeTag, nextBlock) {
+  const m = openRe.exec(html);
+  if (!m) throw new Error(`Target missing opening block ${openRe}`);
+  const start = m.index;
+  const endIdx = html.indexOf(closeTag, start);
+  if (endIdx < 0) throw new Error(`Target missing closing tag ${closeTag}`);
+  return html.slice(0, start) + nextBlock + html.slice(endIdx + closeTag.length);
+}
+
+function rewriteRelativeUrls(block, prefix) {
+  let out = block
+    .replace(/href="\.\/"/g, `href="${prefix}"`)
+    .replace(/src="(?!https?:|\/)([^"]+)"/g, `src="${prefix}$1"`)
+    .replace(/href="(?!https?:|\/|#|\.\.\/)([a-z0-9-]+\/)"/g, `href="${prefix}$1"`);
+  return out;
+}
+
+function adaptSidebar(baseSidebar, prefix, activeTab) {
+  let out = baseSidebar
+    .replace('<div class="cat has-active" data-cat="overview">', '<div class="cat" data-cat="overview">')
+    .replace(' href="./" class="active" id="sidebarHome" data-tab="home" aria-current="page"', ' href="./" id="sidebarHome" data-tab="home"');
+  out = rewriteRelativeUrls(out, prefix);
+  if (activeTab) {
+    const escaped = activeTab.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const linkRe = new RegExp(`<a (href="[^"]+") data-tab="${escaped}">`);
+    if (!linkRe.test(out)) {
+      throw new Error(`Active tab "${activeTab}" not found in canonical sidebar`);
+    }
+    out = out.replace(linkRe, `<a $1 class="active" data-tab="${activeTab}" aria-current="page">`);
+    const parts = out.split('<div class="cat"');
+    out = parts.map((seg, idx) => {
+      if (idx === 0) return seg;
+      if (seg.includes(`data-tab="${activeTab}"`)) return '<div class="cat has-active"' + seg;
+      return '<div class="cat"' + seg;
+    }).join('');
+  }
+  return out;
+}
+
+function collectTargets() {
+  const targets = [{ file: '404.html', prefix: '/', activeTab: null }];
+  for (const name of readdirSync(ROOT).sort()) {
+    if (SKIP_DIRS.has(name) || name.startsWith('.')) continue;
+    const p = join(ROOT, name);
+    if (!statSync(p).isDirectory()) continue;
+    const htmlPath = join(p, 'index.html');
+    try {
+      statSync(htmlPath);
+      targets.push({
+        file: `${name}/index.html`,
+        prefix: '../',
+        activeTab: TOOL_TABS.has(name) ? name : null
+      });
+    } catch { /* ignore non-page dir */ }
+  }
+  return targets;
+}
+
+const indexRaw = readFileSync(join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const canonHeader = extractBlock(indexRaw, /<header class="topbar">/, '</header>');
+const canonSidebar = extractBlock(indexRaw, /<aside class="sidebar" id="sidebar">/, '</aside>');
+const canonFooter = extractBlock(indexRaw, /<footer>/, '</footer>');
+
+const targets = collectTargets();
+const drifted = [];
+let updated = 0;
+
+for (const { file, prefix, activeTab } of targets) {
+  const fullPath = join(ROOT, file);
+  const raw = readFileSync(fullPath, 'utf8');
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const norm = raw.replace(/\r\n/g, '\n');
+
+  const expectedHeader = rewriteRelativeUrls(canonHeader, prefix);
+  const expectedSidebar = adaptSidebar(canonSidebar, prefix, activeTab);
+  const expectedFooter = rewriteRelativeUrls(canonFooter, prefix);
+
+  let next = replaceBlock(norm, /<header class="topbar">/, '</header>', expectedHeader);
+  next = replaceBlock(next, /<aside class="sidebar" id="sidebar">/, '</aside>', expectedSidebar);
+  next = replaceBlock(next, /<footer>/, '</footer>', expectedFooter);
+
+  if (next !== norm) {
+    drifted.push(file);
+    if (mode === 'write') {
+      writeFileSync(fullPath, eol === '\r\n' ? next.replace(/\n/g, '\r\n') : next, 'utf8');
+      updated++;
+    }
+  }
+}
+
+if (drifted.length === 0) {
+  console.log(`sync-shell: all ${targets.length} pages match index.html`);
+  process.exit(0);
+}
+
+if (mode === 'write') {
+  console.log(`sync-shell: synced ${updated} file(s): ${drifted.join(', ')}`);
+  process.exit(0);
+}
+
+console.error(`sync-shell: ${drifted.length} drifted file(s): ${drifted.join(', ')}`);
+console.error('Run "node scripts/sync-shell.mjs --write" to sync shared header/sidebar/footer.');
+process.exit(1);
