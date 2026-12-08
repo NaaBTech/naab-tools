@@ -26,5 +26,5 @@ jobs:
       contents: write
       pull-requests: write
       checks: read
-    uses: NaaBTech/.github/.github/workflows/reusable-auto-merge.yml@d3945a9f9cbe4995989bc475cbedde3a149390d3  # main
+    uses: NaaBTech/.github/.github/workflows/reusable-auto-merge.yml@8e17d76864da17c8aab885d95f6cd80323c03a1e  # main
     secrets: inherit
