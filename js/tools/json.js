@@ -646,6 +646,59 @@ export function initJsonTool() {
     if (entry.row) entry.row.classList.add('json-hl');
   }
 
+  /** Render syntax error location (including V8 fallback scan) and reset stale outputs. */
+  function renderJsonParseError(src, err) {
+    const msg = (err && err.message) || String(err || 'Check syntax and try again.');
+    // V8: "... at position 12" — Firefox: "... at line 2 column 5 ..."
+    const posMatch = msg.match(/position\s+(\d+)/i);
+    let errorLoc = '';
+    let errorDetail = '';
+    if (posMatch) {
+      const pos = parseInt(posMatch[1], 10);
+      const { line, col } = getLineColFromPosition(src, pos);
+      errorLoc = ` [Line ${line}, Col ${col}]`;
+      errorDetail = `Line ${line}, Column ${col} (offset ${pos})`;
+    } else {
+      const ffMatch = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+      if (ffMatch) {
+        const line = parseInt(ffMatch[1], 10);
+        const col = parseInt(ffMatch[2], 10);
+        errorLoc = ` [Line ${line}, Col ${col}]`;
+        errorDetail = `Line ${line}, Column ${col}`;
+      }
+    }
+    // Current V8 reports only "Unexpected token '}'" with no position, so
+    // locate the first structural error ourselves rather than showing an
+    // error with no line/column at all.
+    if (!errorDetail) {
+      const located = findJsonSyntaxError(src);
+      if (located) {
+        const { line, col } = getLineColFromPosition(src, located.index);
+        errorLoc = ` [Line ${line}, Col ${col}]`;
+        errorDetail = `Line ${line}, Column ${col} — ${located.message}`;
+      }
+    }
+    resetJsonResultViews(null, 'Tree view is unavailable while the JSON contains syntax errors.');
+    const errBox = document.createElement('div');
+    errBox.className = 'json-error';
+    const strong = document.createElement('strong');
+    strong.textContent = 'JSON Syntax Error: ';
+    errBox.appendChild(strong);
+    errBox.appendChild(document.createTextNode(msg));
+    // errorDetail is built only from parsed integers (line/col), never raw input
+    if (errorDetail) {
+      errBox.appendChild(document.createElement('br'));
+      const locStrong = document.createElement('strong');
+      locStrong.textContent = 'Location: ';
+      errBox.appendChild(locStrong);
+      errBox.appendChild(document.createTextNode(errorDetail));
+    }
+    jsonFormatted.appendChild(errBox);
+    clearChildren(jsonStatus);
+    jsonStatus.appendChild(makeBadge('err', 'Invalid JSON' + errorLoc));
+    jsonStatus.appendChild(document.createTextNode(' ' + msg));
+  }
+
   // skipFocus=true keeps programmatic parses from stealing focus
   function parseAndDisplay(raw, skipFocus = false) {
     clearChildren(jsonStatus);
@@ -697,69 +750,7 @@ export function initJsonTool() {
     try {
       parsed = JSON.parse(src);
     } catch (e) {
-      const msg = e.message || String(e);
-      // V8: "... at position 12" — Firefox: "... at line 2 column 5 ..."
-      let posMatch = msg.match(/position\s+(\d+)/i);
-      let errorLoc = '';
-      let errorDetail = '';
-      if (posMatch) {
-        const pos = parseInt(posMatch[1], 10);
-        const { line, col } = getLineColFromPosition(src, pos);
-        errorLoc = ` [Line ${line}, Col ${col}]`;
-        errorDetail = `Line ${line}, Column ${col} (offset ${pos})`;
-      } else {
-        const ffMatch = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
-        if (ffMatch) {
-          const line = parseInt(ffMatch[1], 10);
-          const col = parseInt(ffMatch[2], 10);
-          errorLoc = ` [Line ${line}, Col ${col}]`;
-          errorDetail = `Line ${line}, Column ${col}`;
-        }
-      }
-      // Current V8 reports only "Unexpected token '}'" with no position, so
-      // locate the first structural error ourselves rather than showing an
-      // error with no line/column at all.
-      if (!errorDetail) {
-        const located = findJsonSyntaxError(src);
-        if (located) {
-          const { line, col } = getLineColFromPosition(src, located.index);
-          errorLoc = ` [Line ${line}, Col ${col}]`;
-          errorDetail = `Line ${line}, Column ${col} — ${located.message}`;
-        }
-      }
-      lastValidJsonText = '';
-      jsonLastSnapshot = null;
-      setJsonStale(false);
-      clearPathState();
-      clearChildren(jsonFormatted);
-      setFormattedViewLabel(false);
-      {
-        const errBox = document.createElement('div');
-        errBox.className = 'json-error';
-        const strong = document.createElement('strong');
-        strong.textContent = 'JSON Syntax Error: ';
-        errBox.appendChild(strong);
-        errBox.appendChild(document.createTextNode(msg));
-        // errorDetail is built only from parsed integers (line/col), never raw input
-        if (errorDetail) {
-          errBox.appendChild(document.createElement('br'));
-          const locStrong = document.createElement('strong');
-          locStrong.textContent = 'Location: ';
-          errBox.appendChild(locStrong);
-          errBox.appendChild(document.createTextNode(errorDetail));
-        }
-        jsonFormatted.appendChild(errBox);
-      }
-      clearChildren(jsonTree);
-      const h = document.createElement('div');
-      h.className = 'field-hint';
-      h.textContent = 'Tree view is unavailable while the JSON contains syntax errors.';
-      jsonTree.appendChild(h);
-      jsonStatus.appendChild(makeBadge('err', 'Invalid JSON' + errorLoc));
-      jsonStatus.appendChild(document.createTextNode(' ' + msg));
-      setFormattedViewLabel(false);
-      setJsonView('formatted');
-      syncJsonActions();
+      renderJsonParseError(src, e);
       return;
     }
 
@@ -853,90 +844,86 @@ export function initJsonTool() {
     });
   }
 
+  function minifyAndDisplay(raw, skipFocus = false) {
+    if (!raw.trim()) {
+      resetJsonResultViews(
+        'Paste JSON above and click Minify — the minified result appears here.',
+        'Tree view will appear here after successful parsing.',
+      );
+      clearChildren(jsonStatus);
+      jsonStatus.appendChild(makeBadge('warn', 'Empty input'));
+      jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Minify.'));
+      toast('Nothing to minify');
+      return;
+    }
+    // Same 5 MB budget as parseAndDisplay: minify builds the full object
+    // model plus a second rendered tree, so unbounded input would freeze
+    // the tab exactly like an oversized Format would.
+    if (raw.length > 5 * 1024 * 1024) {
+      resetJsonResultViews(
+        'Pasted JSON is too large to display. Split the document or load a smaller file.',
+        'Tree view is unavailable for oversized input.',
+      );
+      clearChildren(jsonStatus);
+      jsonStatus.appendChild(makeBadge('err', 'Input too large'));
+      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
+      toast('JSON too large (max 5,000,000 characters)');
+      return;
+    }
+    // Strip UTF-8 BOM (same as parseAndDisplay) so pasted/file content minifies consistently
+    const src = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
+    try {
+      const parsed = JSON.parse(src);
+      const minified = JSON.stringify(parsed);
+      lastValidJsonText = minified;
+      jsonLastSnapshot = { input: raw };
+      setJsonStale(false);
+      resetJsonFilter();
+      clearPathState();
+      resetNodeBudget();
+      // Show the minified document on one line, exactly as produced
+      jsonFormatted.textContent = minified;
+      jsonFormatted.style.whiteSpace = 'pre-wrap';
+      setFormattedViewLabel(true);
+      clearChildren(jsonTree);
+      resetNodeBudget();
+      jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
+      syncJsonActions();
+      clearChildren(jsonStatus);
+      jsonStatus.appendChild(makeBadge('ok', 'Minified'));
+      jsonStatus.appendChild(document.createTextNode(` (${minified.length} chars)`));
+      if (hasUnsafeIntegers(src)) {
+        jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
+        jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output.'));
+      }
+      const dupKeyMin = findDuplicateKey(src);
+      if (dupKeyMin !== null) {
+        jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
+        jsonStatus.appendChild(document.createTextNode(` Key "${dupKeyMin}" appears more than once — the last value wins.`));
+      }
+      if (!skipFocus) focusResult(jsonFormatted);
+      toast('JSON minified!');
+    } catch (e) {
+      renderJsonParseError(src, e);
+      toast('Invalid JSON — fix the syntax and try again');
+    }
+  }
+
   if ($('jsonMinify')) {
-    $('jsonMinify').addEventListener('click', () => {
-      const raw = jsonInput.value;
-      if (!raw.trim()) {
-        resetJsonResultViews(
-          'Paste JSON above and click Minify — the minified result appears here.',
-          'Tree view will appear here after successful parsing.',
-        );
-        clearChildren(jsonStatus);
-        jsonStatus.appendChild(makeBadge('warn', 'Empty input'));
-        jsonStatus.appendChild(document.createTextNode(' Paste JSON and click Minify.'));
-        toast('Nothing to minify');
-        return;
-      }
-      // Same 5 MB budget as parseAndDisplay: minify builds the full object
-      // model plus a second rendered tree, so unbounded input would freeze
-      // the tab exactly like an oversized Format would.
-      if (raw.length > 5 * 1024 * 1024) {
-        resetJsonResultViews(
-          'Pasted JSON is too large to display. Split the document or load a smaller file.',
-          'Tree view is unavailable for oversized input.',
-        );
-        clearChildren(jsonStatus);
-        jsonStatus.appendChild(makeBadge('err', 'Input too large'));
-        jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
-        toast('JSON too large (max 5,000,000 characters)');
-        return;
-      }
-      try {
-        // Strip UTF-8 BOM (same as parseAndDisplay) so pasted/file content minifies consistently
-        const src = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
-        const parsed = JSON.parse(src);
-        const minified = JSON.stringify(parsed);
-        lastValidJsonText = minified;
-        jsonLastSnapshot = { input: raw };
-        setJsonStale(false);
-        resetJsonFilter();
-        clearPathState();
-        resetNodeBudget();
-        // Show the minified document on one line, exactly as produced
-        jsonFormatted.textContent = minified;
-        jsonFormatted.style.whiteSpace = 'pre-wrap';
-        setFormattedViewLabel(true);
-        clearChildren(jsonTree);
-        resetNodeBudget();
-        jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
-        syncJsonActions();
-        clearChildren(jsonStatus);
-        jsonStatus.appendChild(makeBadge('ok', 'Minified'));
-        jsonStatus.appendChild(document.createTextNode(` (${minified.length} chars)`));
-        if (hasUnsafeIntegers(src)) {
-          jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
-          jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output.'));
-        }
-        const dupKeyMin = findDuplicateKey(src);
-        if (dupKeyMin !== null) {
-          jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
-          jsonStatus.appendChild(document.createTextNode(` Key "${dupKeyMin}" appears more than once — the last value wins.`));
-        }
-        focusResult(jsonFormatted);
-        toast('JSON minified!');
-      } catch (e) {
-        resetJsonResultViews(null, 'Tree view is unavailable while the JSON contains syntax errors.');
-        {
-          const errBox = document.createElement('div');
-          errBox.className = 'json-error';
-          const strong = document.createElement('strong');
-          strong.textContent = 'JSON Syntax Error: ';
-          errBox.appendChild(strong);
-          errBox.appendChild(document.createTextNode((e && e.message) || 'Check syntax and try again.'));
-          jsonFormatted.appendChild(errBox);
-        }
-        clearChildren(jsonStatus);
-        jsonStatus.appendChild(makeBadge('err', 'Invalid JSON'));
-        jsonStatus.appendChild(document.createTextNode(' ' + ((e && e.message) || 'Check syntax and try again.')));
-        toast('Invalid JSON — fix the syntax and try again');
-      }
-    });
+    $('jsonMinify').addEventListener('click', () => minifyAndDisplay(jsonInput.value));
   }
 
   if ($('jsonClear')) {
     $('jsonClear').addEventListener('click', () => {
       const hadContent = !!jsonInput.value || !!lastValidJsonText;
-      const snapshot = jsonInput.value;
+      const snapshot = {
+        input: jsonInput.value,
+        hadResult: !!lastValidJsonText,
+        wasMinified: jsonMinified,
+        wasTree: jsonActiveView === 'tree',
+        wasStale: jsonIsStale(),
+        lastSnapshot: jsonLastSnapshot ? { ...jsonLastSnapshot } : null,
+      };
       // Invalidate a pending file read before clearing, so it cannot refill
       // the editor after the user has explicitly reset the tool.
       jsonFileReadSeq++;
@@ -955,11 +942,19 @@ export function initJsonTool() {
       setJsonView('formatted');
       syncJsonActions();
       jsonInput.focus();
-      if (hadContent && snapshot) {
+      if (hadContent && (snapshot.input || snapshot.hadResult)) {
         showUndo('JSON input cleared', () => {
-          jsonInput.value = snapshot;
+          if (snapshot.hadResult) {
+            const sourceInput = (snapshot.wasStale && snapshot.lastSnapshot) ? snapshot.lastSnapshot.input : snapshot.input;
+            jsonInput.value = sourceInput;
+            if (snapshot.wasMinified) minifyAndDisplay(sourceInput, true);
+            else parseAndDisplay(sourceInput, true);
+            if (snapshot.wasTree && !snapshot.wasMinified) setJsonView('tree');
+          }
+          jsonInput.value = snapshot.input;
           jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
-          parseAndDisplay(snapshot);
+          syncJsonStale();
+          syncJsonActions();
           jsonInput.focus();
         });
       }

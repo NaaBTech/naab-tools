@@ -30,6 +30,10 @@ export const AES_MAX_ITERATIONS = 1000000;
 export const AES_SALT_LEN = 16;
 export const AES_IV_LEN = 12;
 export const AES_TAG_LEN = 16;
+export const AES_MAX_PLAIN_BYTES = 1024 * 1024;
+// Envelope ceiling matches a max-size plaintext plus v1 header + salt + IV + GCM tag (52 B)
+// so a valid 1 MB encrypted payload always decrypts cleanly.
+export const AES_MAX_CIPHER_BYTES = AES_MAX_PLAIN_BYTES + 8 + AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN;
 
 export async function deriveAesKey(passphrase, salt, iterations = AES_DEFAULT_ITERATIONS) {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
@@ -170,11 +174,12 @@ export function initAesTool() {
         if (msg.ok) resolve(new Uint8Array(msg.buffer));
         else reject(new Error(msg.error || 'AES worker failed'));
       };
-      worker.onerror = (ev) => {
+      worker.onerror = () => {
         if (settled) return;
         settled = true;
         cleanup();
-        reject(new Error((ev && ev.message) || 'AES background worker failed'));
+        // Fall back to main-thread Web Crypto when the module worker cannot load/compile.
+        resolve(null);
       };
       worker.postMessage({ ...task, id: runId }, transfers);
     });
@@ -366,7 +371,7 @@ export function initAesTool() {
     // (Base64 inflates ~33%, so a raw-text cap would reject payloads this
     // tool itself produced near the boundary).
     const inputBytesLen = new TextEncoder().encode(input).length;
-    if (mode === 'encrypt' && inputBytesLen > 1024 * 1024) {
+    if (mode === 'encrypt' && inputBytesLen > AES_MAX_PLAIN_BYTES) {
       failOut();
       status.appendChild(makeBadge('err', 'Input too large'));
       status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again.'));
@@ -441,8 +446,8 @@ export function initAesTool() {
         } catch {
           throw new Error('Invalid Base64 ciphertext — check the pasted payload.');
         }
-        if (rawBytes.length > 1024 * 1024) {
-          throw new Error('Decoded payload exceeds 1 MB — split it and try again.');
+        if (rawBytes.length > AES_MAX_CIPHER_BYTES) {
+          throw new Error('Decoded payload exceeds the 1 MB plaintext limit — split it and try again.');
         }
         const parsed = parseAesPayload(rawBytes);
         // Same rebuild problem as the passphrase warning: this note must be
@@ -551,6 +556,8 @@ export function initAesTool() {
         outClass: outEl.className,
         status: $('aesStatus') ? $('aesStatus').innerHTML : '',
         metaData: lastAesMeta,
+        wasEmpty: outEl.classList.contains('empty'),
+        lastSnapshot: aesLastSnapshot ? { ...aesLastSnapshot } : null,
       };
       invalidateAesRun();
       aesLastSnapshot = null;
@@ -584,6 +591,7 @@ export function initAesTool() {
             if ($('aesStatus')) clearChildren($('aesStatus'));
             clearAesMeta();
             aesLastSnapshot = null;
+            setAesStale(false);
           } else {
             outEl.textContent = snapshot.out;
             outEl.className = snapshot.outClass || 'output';
@@ -593,9 +601,8 @@ export function initAesTool() {
             } else {
               clearAesMeta();
             }
-            aesLastSnapshot = { mode: snapshot.mode, pass: snapshot.pass, input: snapshot.input };
+            aesLastSnapshot = snapshot.wasEmpty ? null : snapshot.lastSnapshot;
           }
-          setAesStale(false);
           setAesBusy(false);
           inEl.dispatchEvent(new Event('input', { bubbles: true }));
           inEl.focus();

@@ -19,12 +19,12 @@ import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
 import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode } from '../js/tools/encoder.js';
 import { md5, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
-import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN } from '../js/tools/aes.js';
+import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, attachFileDrop } from '../js/core/utils.js';
 import { hasUnsafeIntegers, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
-import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
+import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
 import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields } from '../js/tools/ipdns.js';
@@ -261,6 +261,16 @@ eq('hmac-md5 RFC2202', hmacMd5('key', 'The quick brown fox jumps over the lazy d
     const k2 = await deriveAesKey('legacy-pw', parsed.salt, parsed.iterations);
     eq('legacy roundtrip', td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: 128 }, k2, parsed.ct)), 'old format');
   }
+  eq('aes cipher limit accommodates 1 MB v1 envelope', AES_MAX_CIPHER_BYTES, AES_MAX_PLAIN_BYTES + 8 + AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
+  ok(
+    'aes v1 payload built from 1 MB plaintext stays within cipher cap',
+    buildV1Payload(
+      new Uint8Array(AES_SALT_LEN),
+      new Uint8Array(AES_IV_LEN),
+      new Uint8Array(AES_MAX_PLAIN_BYTES + AES_TAG_LEN),
+      AES_DEFAULT_ITERATIONS,
+    ).length <= AES_MAX_CIPHER_BYTES,
+  );
 }
 
 // --- JWT time + live HS256 ---
@@ -454,6 +464,8 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('nested bare backref linear', hasNestedQuantifier('(a)' + bs + '1'), false);
   eq('nested quantified backref', hasNestedQuantifier('(' + 'a' + ')' + bs + '1+'), true);
   ok('rx matches consume whole input', findMatches('a', 'g', 'banana').matches.map((m) => m.full).join('') === 'aaa');
+  eq('rx copy item separates head and capture groups', formatRegexCopyItem('#1 0–4: beta', '$2=beta'), '#1 0–4: beta\n  $2=beta');
+  eq('rx copy item without groups keeps single line', formatRegexCopyItem('#1 0–3: abc', ''), '#1 0–3: abc');
 }
 
 // --- diff: line splitting, LCS ops, word-level marks ---
@@ -661,6 +673,9 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('tok html quote-aware', tokenizeLine('<div title="a>b">t', 'html')[0].text, '<div title="a>b">');
   eq('tok css at-rule', tokenizeLine('@media x', 'css')[0].cls, 'keyword');
   eq('tok css hex', tokenizeLine('color: #fff', 'css').find((t) => t.cls === 'number').text, '#fff');
+  ok('tok bash glob /* is not block comment', !tokenizeLine('ls /*', 'bash').some((t) => t.cls === 'comment'));
+  ok('tok python /* is not block comment', !tokenizeLine('a = x /* y', 'python').some((t) => t.cls === 'comment'));
+  ok('tok sql /* ... */ is block comment', tokenizeLine('SELECT /* note */ 1', 'sql').some((t) => t.cls === 'comment'));
   eq('tok plain has no keywords', tokenizeLine('const x', 'plain').length, 1);
   eq('tok unknown lang degrades', tokenizeLine('const x', 'cobol').length, 1);
   eq('tok long line unpainted', tokenizeLine('x'.repeat(2001), 'js').length, 1);
@@ -818,8 +833,13 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
 
   eq('chmod build command quotes spaced path', buildChmodCommand('644', { path: '/var/my app/index.html' }), 'chmod 644 "/var/my app/index.html"');
   eq('chmod build command preserves quoted spaced path', buildChmodCommand('644', { path: '"/var/my app/index.html"' }), 'chmod 644 "/var/my app/index.html"');
+  eq('chmod build command preserves safe single-quoted path', buildChmodCommand('644', { path: "'/var/my app/file.txt'" }), "chmod 644 '/var/my app/file.txt'");
+  eq('chmod build command preserves escaped quote inside double quotes', buildChmodCommand('644', { path: '"/tmp/a\\"b"' }), 'chmod 644 "/tmp/a\\"b"');
   eq('chmod build command quotes semicolon injection path', buildChmodCommand('755', { path: '/tmp/a;whoami' }), 'chmod 755 "/tmp/a;whoami"');
   eq('chmod build command escapes $ and backticks', buildChmodCommand('755', { path: '/tmp/$HOME/`id`' }), 'chmod 755 "/tmp/\\$HOME/\\`id\\`"');
+  eq('chmod build command catches spoofed double-quote breakout', buildChmodCommand('755', { path: '"/tmp/a"; whoami "' }), 'chmod 755 "\\"/tmp/a\\"; whoami \\""');
+  eq('chmod build command catches double-quoted $ expansion', buildChmodCommand('755', { path: '"/tmp/$HOME"' }), 'chmod 755 "\\"/tmp/\\$HOME\\""');
+  eq('chmod build command catches spoofed single-quote breakout', buildChmodCommand('755', { path: "'/tmp/a'; whoami '" }), 'chmod 755 "\'/tmp/a\'; whoami \'"');
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---

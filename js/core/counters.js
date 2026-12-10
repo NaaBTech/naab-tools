@@ -114,6 +114,7 @@ export function initCounters() {
       } catch { run(); }
     };
     target.addEventListener('input', update);
+    if (target.form) target.form.addEventListener('reset', () => setTimeout(update, 0));
     update();
   });
 }

@@ -154,6 +154,7 @@ export function initUuidTool() {
     }
     const count = /^\d+$/.test(String(countEl.value).trim()) ? parseInt(countEl.value, 10) : 1;
     const clamped = Math.min(Math.max(count, 1), 100);
+    countEl.value = String(clamped);
     const hyphensEl = $('uuidHyphens');
     const upperEl = $('uuidUpper');
     const withHyphens = !hyphensEl || hyphensEl.checked !== false;

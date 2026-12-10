@@ -444,10 +444,8 @@ export function initHashTool() {
       toast('HMAC key too long (max 20000 chars)');
       return;
     }
-    if (key.length > 0 && key.length < 8) {
-      toast('Warning: HMAC key is very short — use a longer secret');
-    }
     const isHmac = key.length > 0;
+    const shortHmacKey = isHmac && key.length < 8;
     const run = beginHashRun('text');
     setHashStatus(makeMuted(isHmac ? 'Computing HMAC digests…' : 'Computing digests…'));
 
@@ -536,6 +534,13 @@ export function initHashTool() {
       if (!isActiveHashRun(run)) return;
       hashLastSnapshot = { input, key };
       setHashStatus(makeMuted(isHmac ? 'HMAC digests generated.' : 'Digests generated.'));
+      if (shortHmacKey) {
+        const st = $('hashStatus');
+        if (st) {
+          st.appendChild(makeBadge('warn', 'Short HMAC key'));
+          st.appendChild(document.createTextNode(' Under 8 chars — use a longer secret.'));
+        }
+      }
       setHashStale(false);
       if (!skipFocus) focusResult(hashResultsEl);
       toast('Hashes generated');
@@ -571,6 +576,9 @@ export function initHashTool() {
     });
   }
 
+  const eyeSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const eyeOffSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+
   if ($('hashKeyToggle') && $('hmacKey')) {
     $('hashKeyToggle').addEventListener('click', () => {
       const key = $('hmacKey');
@@ -579,6 +587,7 @@ export function initHashTool() {
       const btn = $('hashKeyToggle');
       btn.setAttribute('aria-pressed', shown ? 'false' : 'true');
       btn.setAttribute('aria-label', shown ? 'Show HMAC key' : 'Hide HMAC key');
+      btn.innerHTML = shown ? eyeSvg : eyeOffSvg;
     });
   }
 
@@ -603,6 +612,7 @@ export function initHashTool() {
       const snapshot = {
         input: hi ? hi.value : '',
         key: hk ? hk.value : '',
+        lastSnapshot: hashLastSnapshot ? { ...hashLastSnapshot } : null,
         rows: Object.keys(hashIds).map((id) => {
           const el = $(id);
           return el ? { id, text: el.textContent, muted: el.classList.contains('muted') } : null;
@@ -639,14 +649,12 @@ export function initHashTool() {
               el.classList.toggle('muted', row.muted);
             }
             if ($('hashStatus')) $('hashStatus').innerHTML = snapshot.status;
-            // Restored rows correspond to the restored input/key: keep a snapshot
-            // so the next edit marks them stale instead of leaving Copy enabled.
-            hashLastSnapshot = hasCompletedRows
-              ? { input: snapshot.input, key: snapshot.key }
-              : null;
+            // Restore the true digest snapshot (not the edited field values) so
+            // rows that were already stale before Clear stay stale on Undo.
+            hashLastSnapshot = hasCompletedRows ? snapshot.lastSnapshot : null;
           }
           setHashBusy(false);
-          setHashStale(false);
+          syncHashStale();
           if (hi) hi.dispatchEvent(new Event('input', { bubbles: true }));
           syncHashClear();
           hi?.focus();
@@ -824,10 +832,10 @@ export function initHashTool() {
         }
       }
       if (isStale()) return;
-      // File digests belong to the selected file; the text fields were cleared
-      // when hashing began. A later text/key edit must still mark them stale.
+      // File digests belong to the selected file; if text/key were edited or loaded
+      // while the file hashed, syncHashStale() marks the output stale immediately.
       hashLastSnapshot = { input: '', key: '' };
-      setHashStale(false);
+      syncHashStale();
       setHashStatus(makeMuted('File hashed: ' + file.name));
       focusResult($('hashResults'));
       toast('File hashed: ' + file.name);
