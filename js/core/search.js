@@ -40,11 +40,13 @@ export const toolMeta = [
 
 export function initSearch() {
   if (window.__naab_search_inited) return;
-  window.__naab_search_inited = true;
 
   const searchInput = $('toolSearch');
   const searchResults = $('searchResults');
+  // Burn the guard only once the required elements exist, so a missing-element
+  // early return cannot permanently disable search for the page life.
   if (!searchInput || !searchResults) return;
+  window.__naab_search_inited = true;
 
   const topbar = searchInput.closest('header.topbar');
   const topbarRight = topbar ? topbar.querySelector('.topbar-right') : null;
@@ -85,7 +87,10 @@ export function initSearch() {
       const arr = JSON.parse(storageGet(key) || '[]');
       if (!Array.isArray(arr)) return [];
       const known = new Set(toolMeta.map((t) => t.tab));
-      return [...new Set(arr.filter((t) => typeof t === 'string' && known.has(t)))].slice(0, 5);
+      // Lowercase before dedupe/allowlist (matches pins.js): crafted mixed-case
+      // storage then resolves to the same canonical tab instead of duplicates
+      // or silently-dropped entries.
+      return [...new Set(arr.filter((t) => typeof t === 'string').map((t) => t.toLowerCase()).filter((t) => known.has(t)))].slice(0, 5);
     } catch { return []; }
   }
   function recordRecent(tab) {
@@ -150,15 +155,21 @@ export function initSearch() {
 
     const groups = {};
     // Empty search shows quick access: pinned tools, then recently opened
-    // tools. Both lists are local-only (naab_pinned / naab_recent).
+    // tools. Both lists are local-only (naab_pinned / naab_recent). Tools in a
+    // quick-access group are NOT repeated under their category — each tool
+    // appears exactly once in the listbox.
+    const quickTabs = new Set();
     if (!tokens.length) {
       const pinned = storedTabs(PIN_KEY);
       const recent = storedTabs(RECENT_KEY).filter((t) => !pinned.includes(t));
+      pinned.forEach((t) => quickTabs.add(t));
+      recent.forEach((t) => quickTabs.add(t));
       const byTab = new Map(toolMeta.map((t) => [t.tab, t]));
       if (pinned.length) groups['Pinned'] = pinned.map((t) => byTab.get(t)).filter(Boolean);
       if (recent.length) groups['Recent'] = recent.map((t) => byTab.get(t)).filter(Boolean);
     }
     searchMatches.forEach(t => {
+      if (quickTabs.has(t.tab)) return;
       (groups[t.cat] = groups[t.cat] || []).push(t);
     });
     // Flatten back in display order: results render grouped by category, so

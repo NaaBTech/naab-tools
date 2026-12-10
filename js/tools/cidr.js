@@ -50,6 +50,7 @@ export function isPrivateCidrTarget(addr) {
     const o0 = (n >>> 24) & 255, o1 = (n >>> 16) & 255, o2 = (n >>> 8) & 255;
     if (o0 === 10 || o0 === 127 || (o0 === 172 && o1 >= 16 && o1 <= 31) || (o0 === 192 && o1 === 168)) return true;
     if (o0 === 169 && o1 === 254) return true; // link-local
+    if (o0 >= 224 && o0 <= 239) return true; // multicast 224/4 (matches isPrivateIpTarget)
     if (o0 === 0 || o0 >= 240) return true; // reserved
     if (o0 === 100 && o1 >= 64 && o1 <= 127) return true; // CGNAT
     // TEST-NET documentation (RFC 5737 /24s) + benchmarking 198.18/15

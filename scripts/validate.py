@@ -68,10 +68,24 @@ for f in HTML_FILES:
         fail(f"{rel}: missing canonical")
     if canon and not canon.startswith("https://naabtools.ir/"):
         fail(f"{rel}: canonical host mismatch: {canon}")
+    # Per-page canonical path: a page canonicalising to a DIFFERENT tool's URL
+    # must fail (the host prefix check above alone let encoder/ -> /hash/ pass).
+    # 404.html deliberately canonicalises to the homepage.
+    if canon and m:
+        if rel in ("index.html", "404.html"):
+            expected_canon = "https://naabtools.ir/"
+        elif rel.endswith("/index.html"):
+            expected_canon = "https://naabtools.ir/" + rel[:-len("index.html")]
+        else:
+            expected_canon = ""
+        if expected_canon and canon != expected_canon:
+            fail(f"{rel}: canonical mismatch: {canon} (want {expected_canon})")
     ogm = (re.search(r'''property=(["'])og:url\1\s+content=(["'])(?P<ou>.+?)\2''', t)
            or re.search(r'''content=(["'])(?P<ou>.+?)\1\s+property=(["'])og:url\3''', t))
     og = ogm.group("ou") if ogm else ""
-    if og and m and og != canon:
+    if m and not og:
+        fail(f"{rel}: missing og:url")
+    elif og and m and og != canon:
         fail(f"{rel}: og:url != canonical ({og} vs {canon})")
     # CSP (attribute order + quote style agnostic via backreference)
     csp = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', t)
@@ -83,6 +97,14 @@ for f in HTML_FILES:
         for token in ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]:
             if token not in c:
                 fail(f"{rel}: CSP missing `{token}`")
+        # Substring token checks alone pass `script-src 'self' 'unsafe-inline'`
+        # (it CONTAINS the token) — ban unsafe keywords outright and pin
+        # script-src to exactly 'self' (directive-boundary match).
+        for bad_token in ("'unsafe-inline'", "'unsafe-eval'"):
+            if bad_token in c:
+                fail(f"{rel}: CSP must not contain {bad_token}")
+        if not re.search(r"\bscript-src\s+'self'\s*(?:;|$)", c):
+            fail(f"{rel}: CSP script-src must be exactly 'self'")
         is_ipdns = rel == "ipdns/index.html"
         if is_ipdns and "ipwho.is" not in c:
             fail(f"{rel}: ipdns CSP must allow lookup APIs")
@@ -173,7 +195,8 @@ for f in HTML_FILES:
     # handle, not an accessible name.
     for sm in re.finditer(r"<select([^>]*)>", t):
         attrs = sm.group(1)
-        if 'aria-label=' in attrs or 'aria-labelledby=' in attrs:
+        if (re.search(r'aria-(?:label|labelledby)="[^"]+"', attrs)
+                or re.search(r"aria-(?:label|labelledby)='[^']+'", attrs)):
             continue
         start = t.rfind('<label', 0, sm.start())
         endlabel = t.find('</label>', sm.end())
@@ -571,6 +594,28 @@ rob = (ROOT / "robots.txt").read_text(encoding="utf-8")
 if "Sitemap: https://naabtools.ir/sitemap.xml" not in rob:
     fail("robots.txt missing sitemap pointer")
 
+# Markdown local links must resolve (only HTML refs were checked before this).
+# External URLs, pure anchors, and <placeholder> targets in code examples are
+# out of scope; directory targets count as existing.
+md_bad = 0
+for mf in sorted(ROOT.rglob("*.md")):
+    _parts = mf.relative_to(ROOT).parts
+    if any(p in ("dist", ".git", "node_modules") for p in _parts):
+        continue
+    mrel = mf.relative_to(ROOT).as_posix()
+    for lm in re.finditer(r"\]\(([^)\s]+)\)", mf.read_text(encoding="utf-8")):
+        target = lm.group(1).strip()
+        if not target or target.startswith(("#", "http://", "https://", "mailto:", "tel:")):
+            continue
+        target = target.split("#")[0].split("?")[0]
+        if not target or "<" in target or ">" in target:
+            continue
+        if not (mf.parent / target).exists():
+            fail(f"{mrel}: broken local markdown link: {target}")
+            md_bad += 1
+if md_bad == 0:
+    ok("markdown local links resolve")
+
 # JS hygiene (full-line // comments stripped: documenting the ban must not
 # fail the build; inline code still scanned)
 bad = 0
@@ -578,7 +623,7 @@ for jf in sorted(list((ROOT / "js").rglob("*.js")) + ([ROOT / "sw.js"] if (ROOT 
     t = jf.read_text(encoding="utf-8")
     rel = jf.relative_to(ROOT).as_posix()
     t_nc = re.sub(r"(?m)^\s*//.*$", "", t)
-    for pat, label in [(r"console\.log", "console.log"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
+    for pat, label in [(r"console\.log", "console.log"), (r"console\.debug", "console.debug"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
                        (r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function"),
                        (r"document\.write\s*\(", "document.write")]:
         if re.search(pat, t_nc):
@@ -606,6 +651,10 @@ else:
                 ok("security.txt")
         except ValueError:
             fail("security.txt bad Expires date")
+    else:
+        # No ISO date matched at all (e.g. "Expires: soon") — previously this
+        # silently produced neither ok nor FAIL.
+        fail("security.txt Expires is not an ISO date (YYYY-MM-DD)")
 
 # CNAME
 cname = (ROOT / "CNAME").read_text(encoding="utf-8").strip() if (ROOT / "CNAME").exists() else ""
@@ -828,7 +877,7 @@ try:
                 _wraps.append((_stack.pop(), _pos))
         for _m in re.finditer(r"<(?:input|select|textarea)\b[^>]*>", _t):
             _tg = _m.group(0)
-            if re.search(r"aria-(?:label|labelledby)=|title=", _tg):
+            if re.search(r'''aria-(?:label|labelledby)=("[^"]+"|'[^']+')|title=("[^"]+"|'[^']+')''', _tg):
                 continue
             _m2 = re.search(r'\bid="([^"]+)"', _tg)
             if _m2 and re.search(r'<label\b[^>]*\bfor="' + re.escape(_m2.group(1)) + r'"', _t):

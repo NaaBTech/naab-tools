@@ -2,9 +2,10 @@
  * NaaB Tools — init smoke test (Node, no dependencies).
  * Boots every tool init (`init*Tool`) and every core init under a
  * Proxy-free minimal DOM stub, catching ReferenceError/TypeError that
- * syntax checks cannot see (e.g. a handler referencing a removed element
- * id, or an import left pointing at a deleted module — both fail at
- * *evaluation* time, not parse time).
+ * syntax checks cannot see (undefined variables, bad imports, top-level
+ * throws — all fail at *evaluation* time, not parse time). The stub
+ * fabricates elements for any requested id, so missing-element wiring is
+ * NOT covered here; the real-DOM e2e smoke owns that.
  * Run: `node scripts/init-smoke.mjs` (exit 1 on failure). Wired into CI
  * after `node --check` / behavioral tests. Pure init-path only: no clicks,
  * no network, no timers left behind (explicit process.exit at the end).
@@ -134,7 +135,7 @@ const suites = [
   ['core/toolnav.js', 'initToolnav'],
   // NOTE: core/init.js (synchronous <head> IIFE on window/document) and
   // app.js (reads document.readyState at import) need a real DOM — they are
-  // covered by the Playwright E2E smoke instead (scripts/e2e-smoke.mjs).
+  // covered by the CDP E2E smoke instead (scripts/e2e-smoke.mjs).
 ];
 
 let bad = 0;

@@ -120,7 +120,10 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto is unavailable — use HTTPS or localhost (secure context) to verify signatures.');
   }
-  if (typeof secretOrKey !== 'string' || !secretOrKey.trim()) {
+  // Only a truly empty secret is "missing": a whitespace-only secret is a
+  // legitimate (if weak) HMAC key, and the UI preserves secret spaces
+  // byte-for-byte — rejecting '   ' here made such tokens unverifiable.
+  if (typeof secretOrKey !== 'string' || secretOrKey.length === 0) {
     throw new Error('A secret/key string is required to verify the signature.');
   }
   if (secretOrKey.length > 20000) {

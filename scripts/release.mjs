@@ -247,8 +247,11 @@ await step('security.txt expiry', () => {
   const txt = readFileSync(join(ROOT, '.well-known', 'security.txt'), 'utf8');
   const m = /^Expires:\s*(.+)$/im.exec(txt);
   if (!m) throw new Error('Expires field missing');
-  const days = Math.floor((Date.parse(m[1].trim()) - Date.now()) / 86400000);
+  const when = Date.parse(m[1].trim());
+  if (Number.isNaN(when)) throw new Error(`Expires value unparseable: ${m[1].trim()}`);
+  const days = Math.floor((when - Date.now()) / 86400000);
   console.log(`   security.txt expires in ${days} days`);
+  if (days < 0) throw new Error(`security.txt expired ${-days} day(s) ago — renew the <Expires> field`);
   if (days < 30) console.warn('   reminder: renew the <Expires> field within 30 days');
 });
 
@@ -275,6 +278,27 @@ await step('static validation (validate.py)', () => {
 });
 
 await step('precache budget', () => runNode('scripts/precache-budget.mjs'));
+
+// Gates the README release checklist promises but this file previously
+// skipped: shared-shell drift, legal compliance, the fixture suites for the
+// three generators above, and a from-scratch dist/ bundle verify.
+await step('shared shell sync', () => runNode('scripts/sync-shell.mjs', ['--check']));
+
+await step('legal compliance audit', () => {
+  const py = pickPython();
+  if (!py) throw new Error('python 3 interpreter not found');
+  const r = spawnSync(py, [join(ROOT, 'scripts', 'compliance-check.py')], { cwd: ROOT, stdio: 'inherit' });
+  if (r.status !== 0) throw new Error('compliance-check.py reported errors');
+});
+
+await step('sitemap generator fixtures', () => runNode('scripts/test-sitemap.cjs'));
+await step('precache budget fixtures', () => runNode('scripts/test-precache-budget.mjs'));
+await step('release gate fixtures', () => runNode('scripts/test-release-gate.mjs'));
+
+await step('dist bundle build + verify', () => {
+  runNode('scripts/build-dist.mjs');
+  runNode('scripts/build-dist.mjs', ['--check']);
+});
 
 if (!has('--skip-e2e')) {
   await step('E2E smoke (real Chrome over CDP)', async () => {

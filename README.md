@@ -118,6 +118,10 @@ NaaBTools/
 │   ├── ATTRIBUTION-POLICY.md       # UI & source notice retention guidelines
 │   ├── ENFORCEMENT-POLICY.md       # 30-day graceful cure & compliance principles
 │   └── LICENSE-FAQ.md              # Frequently asked questions (hosting, forking, SaaS)
+├── .editorconfig                   # Editor indentation/charset defaults
+├── .gitattributes                  # Line-ending normalization rules
+├── .gitignore                      # Ignored paths (dist/, local tooling state)
+├── .gitleaks.toml                  # Secret-scanning allowlist for history scans
 ├── .nojekyll                       # GitHub Pages: disable Jekyll processing
 ├── .markdownlint.json              # Markdown lint rules (aligned with NaaBTech/.github)
 ├── .markdownlintignore             # Paths excluded from Markdown linting
@@ -126,6 +130,7 @@ NaaBTools/
 │   └── security.txt                # Contact point for security reports (RFC 9116)
 ├── .github/                        # GitHub community and automation configuration
 │   ├── workflows/                  # GitHub Actions continuous integration workflows
+│   │   ├── auto-merge.yml          # Dependabot auto-merge (org reusable, scoped token)
 │   │   ├── ci.yml                  # CI: syntax, behavioral, init, E2E, validate, budget tests
 │   │   ├── codeql.yml              # CodeQL SAST scanning (JavaScript/TypeScript + Python)
 │   │   ├── scorecard.yml           # OpenSSF Scorecard supply-chain security analysis
@@ -338,7 +343,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v5`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v7`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -370,8 +375,8 @@ not a deployment defect.
 ### 📦 Offline Precache Budget
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
-shipped JS/CSS module (`64` APP_SHELL entries covering `63` unique files,
-`1,473,135` uncompressed bytes at the `2026-12-01` `1.0.0` baseline).
+shipped JS/CSS module (`65` APP_SHELL entries covering `64` unique files,
+`1,515,322` uncompressed bytes at the `2026-12-10` audit-hardening baseline).
 `scripts/precache-budget.json` records the baseline, per-file sizes, a
 `1,600,000`-byte warning threshold and a `1,815,000`-byte hard limit.
 `node scripts/precache-budget.mjs` prints totals, categories, largest

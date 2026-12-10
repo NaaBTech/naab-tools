@@ -20,8 +20,14 @@ Create `<slug>/index.html` by copying the closest existing tool page, then:
   (`https://naabtools.ir/<slug>/`), matching `og:url`, Open Graph / X cards.
 - Exactly **one** `<h1>`; no `<h2>` before it (sidebar labels stay
   `<p>`/`<div>` — headings there fail CI).
-- Sidebar: add `<a href="<slug>/" data-tab="<slug>">` under the right
-  category and move `has-active` onto that category.
+- Sidebar: the sidebar markup is **canonical in `index.html`** — add
+  `<a href="<slug>/" data-tab="<slug>">` there under the right category
+  (move `has-active` onto that category on the new page only), then run
+  `node scripts/sync-shell.mjs` to propagate topbar/sidebar/footer to every
+  page. Editing a single tool page's sidebar drifts from the other 21 and
+  fails the sync-shell CI gate. Also update the homepage inventory in
+  `index.html`: the "17 Tools" badge/stat counts, the category card chips,
+  the `ItemList` JSON-LD, and the footer Tools links.
 - Every page must contain: skip-link, `aria-live` region,
   `<main id="main-content">`, topbar **Share** (`data-action="share"`) and
   **Install** (`data-action="install"`) buttons, and the standard footer
@@ -63,9 +69,21 @@ forbidden by CI (`validate.py` fails on any reference).
 - `js/core/search.js` → add `{ tab, name, cat, keywords }` to `toolMeta`
   (tab must equal the URL slug; keywords make Ctrl+K find it).
 - `sitemap.xml` → add the `<url>` block, then run
-  `node scripts/bump-sitemap.cjs`.
-- `sw.js` → add `./<slug>/` to `APP_SHELL` **and** bump `SW_VERSION`
-  (else offline clients strand on the old shell).
+  `node scripts/bump-sitemap.cjs`. The generator keeps its own `PAGES`
+  mirror (plus `COUNTER_PAGES` / `VALIDATOR_PAGES` when the tool uses the
+  char counters or the network validators) — a route missing there makes
+  `bump-sitemap.cjs --check` (CI) fail or the bump throw.
+- `sw.js` → add `./<slug>/` (+ `./js/tools/<slug>.js`) to `APP_SHELL`
+  **and** bump `SW_VERSION` (else offline clients strand on the old shell).
+- `scripts/validate.py` → add the slug to its gated tool set and
+  `_CAT_TO_DATA` category map (breadcrumb category names must match
+  `toolMeta`); its failure messages name the exact rule either way.
+- `scripts/build-dist.mjs` → add the directory to `RUNTIME_DIRS` (the
+  builder refuses to run while a page directory is unlisted).
+- `scripts/init-smoke.mjs` + `scripts/e2e-smoke.mjs` → register the new
+  init suite, and add the route to the e2e page sweep / offline tool list
+  with its own interaction section + `a11y('<tool>')` audit.
+- `README.md` → tool inventory table row + architecture-tree page line.
 
 ## 4. Verify (must all exit 0)
 

@@ -147,13 +147,17 @@ export const DNS_RCODE = Object.freeze({ NOERROR: 0, SERVFAIL: 2, NXDOMAIN: 3 })
 
 // Pure (testable): parse HackerTarget "TYPE : data" fallback text.
 export function parseHackertargetDoh(text) {
+  const KNOWN_TYPES = new Set(['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV', 'DS', 'DNSKEY']);
   const byType = {};
   for (const line of String(text || '').split('\n')) {
     const m = line.match(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*(.+?)\s*$/);
     if (!m) continue;
     const v = m[2].trim();
-    if (!v || /^error/i.test(m[1]) || /^error/i.test(v)) continue;
     const t = m[1].toUpperCase();
+    // Skip provider error lines, but never a real record value: a TXT record
+    // legitimately starting with "error" (error logging enabled) is data.
+    if (!v || /^error/i.test(m[1])) continue;
+    if (/^error/i.test(v) && !KNOWN_TYPES.has(t)) continue;
     (byType[t] = byType[t] || []).push(v);
   }
   return Object.keys(byType).length ? byType : null;
@@ -168,15 +172,30 @@ export function parseHackertargetDoh(text) {
 export function normalizeDohAnswer(type, data) {
   const dnsStatus = (data && typeof data.Status === 'number') ? data.Status : -1;
   const answerArr = (data && Array.isArray(data.Answer)) ? data.Answer : [];
-  const count = answerArr.length;
   // TXT records legitimately contain commas — join with '; ' to stay unambiguous.
-  const answers = answerArr.map((a) => {
+  const texts = answerArr.map((a) => {
     let raw = '';
     if (typeof a === 'string') raw = a;
-    else if (a && a.data !== undefined && a.data !== null) raw = String(a.data);
+    else if (a && a.data !== undefined && a.data !== null) {
+      if (typeof a.data === 'string') raw = a.data;
+      else if (typeof a.data === 'object') {
+        // Some providers send CAA/SRV data as objects ({flags,tag,value}):
+        // render the fields instead of "[object Object]".
+        const d = a.data;
+        if (d.tag !== undefined || d.value !== undefined) {
+          raw = [d.flags, d.tag, d.value].filter((x) => x !== undefined && x !== null && x !== '').join(' ');
+        } else {
+          try { raw = JSON.stringify(d); } catch { raw = ''; }
+        }
+      } else raw = String(a.data);
+    }
     raw = raw.trim();
     return raw.length > 2000 ? raw.slice(0, 2000) + '… [truncated]' : raw;
-  }).filter(Boolean).join('; ') || '—';
+  }).filter(Boolean);
+  // Count only records that actually produced displayable data: a data-less
+  // record must not inflate the total (previously "[object Object]"/count 1).
+  const count = texts.length;
+  const answers = texts.join('; ') || '—';
   const safeAnswers = answers.length > 8000 ? answers.slice(0, 8000) + '… [truncated]' : answers;
   return { type, answers: safeAnswers, count, success: true, dnsStatus };
 }
@@ -575,6 +594,17 @@ async function lookupIp(ip, allowFocus = true) {
     if (myIp) myIp.disabled = true;
     // Wire name: IDN lookups must use punycode or every provider returns 400.
     const qname = domainToAscii(domain) || domain;
+    // Defense-in-depth: re-check the wire name itself. IDNA normalization can
+    // turn a disguised input into a private address or internal hostname
+    // (fullwidth digits, U+3002 separators, soft hyphens…) — the normalized
+    // name must never reach a public resolver either.
+    if (isPrivateIpTarget(qname)) {
+      lookupBtn.disabled = false;
+      if (myIp) myIp.disabled = false;
+      resetLookupView();
+      setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.');
+      return;
+    }
     setStatusSpinner('Resolving DNS for ' + domain + (qname !== domain ? ` (${qname})` : '') + '...');
 
     const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
@@ -717,8 +747,11 @@ async function lookupIp(ip, allowFocus = true) {
     // DoS guard: unbounded pastes would run validators on megabytes.
     if (v.length > 320) { resetLookupView(); setStatusBadge('err', 'Input too long', 'Input too long (max 320 characters).'); return; }
     // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) are never sent
-    // to public lookup services — they identify internal networks.
-    const isPrivateTarget = isPrivateIpTarget(v);
+    // to public lookup services — they identify internal networks. The
+    // IDNA-normalized form is checked too: fullwidth digits and ideographic
+    // label separators (e.g. "192.168.1.１０") normalize to a private IP
+    // after the raw string has already passed, so both forms must be gated.
+    const isPrivateTarget = isPrivateIpTarget(v) || isPrivateIpTarget(domainToAscii(v));
     if (isIPv4(v) || isIPv6(v)) {
       // Never send RFC-1918/loopback to public geo-IP services.
       if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
@@ -830,8 +863,11 @@ async function lookupIp(ip, allowFocus = true) {
           if (done) return;
           results.push(data);
           const ip = extractIp(data);
-          // IPv4 wins immediately — resolve early and abort stragglers
-          if (ip && isIPv4(ip)) {
+          // IPv4 wins immediately — resolve early and abort stragglers.
+          // A provider returning a private/reserved address is ignored: the
+          // detection result is fed straight into lookupIp(), bypassing the
+          // manual-path privacy gate, so it must be gated here.
+          if (ip && isIPv4(ip) && !isPrivateIpTarget(ip)) {
             done = true;
             try { if (master) master.abort(); } catch { /* ignore */ }
             finish(resolve, { ip, version: 'IPv4' });
@@ -842,7 +878,7 @@ async function lookupIp(ip, allowFocus = true) {
             // All done, no IPv4 found — look for any IPv6, else fail
             for (const data of results) {
               const ip = extractIp(data);
-              if (ip && isIPv6(ip)) { done = true; finish(resolve, { ip, version: 'IPv6' }); return; }
+              if (ip && isIPv6(ip) && !isPrivateIpTarget(ip)) { done = true; finish(resolve, { ip, version: 'IPv6' }); return; }
             }
             done = true;
             finish(reject, new Error('All public-IP endpoints failed to respond'));

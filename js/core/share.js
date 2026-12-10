@@ -198,10 +198,19 @@ async function sharePage(btn) {
 
 export function initShare() {
   if (window.__naab_share_inited) return;
-  window.__naab_share_inited = true;
 
   const btn = $('shareBtn') || document.querySelector('[data-action="share"]');
+  // Burn the guard only once the button exists (see initSearch).
   if (!btn) return;
+  window.__naab_share_inited = true;
+  // The button opens a menu only where the Web Share API is unavailable;
+  // with native share it opens the OS sheet — don't announce a phantom menu.
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      btn.removeAttribute('aria-haspopup');
+      btn.removeAttribute('aria-expanded');
+    }
+  } catch { /* ignore */ }
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     const expanded = btn.getAttribute('aria-expanded') === 'true';

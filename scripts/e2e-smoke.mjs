@@ -47,8 +47,14 @@ const WS_TIMEOUT = 20000;
 const CDP_PORT = Number(process.env.CDP_PORT) || 29223;
 
 function findChrome() {
+  // An explicit-but-wrong override must fail loudly with its value named,
+  // not silently fall through to the generic "no binary found" message.
+  if (process.env.E2E_CHROME) {
+    if (existsSync(process.env.E2E_CHROME)) return process.env.E2E_CHROME;
+    console.error(`e2e-smoke: E2E_CHROME="${process.env.E2E_CHROME}" does not exist — fix the override or unset it`);
+    return null;
+  }
   const cands = [
-    process.env.E2E_CHROME,
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     '/usr/bin/google-chrome',
@@ -56,7 +62,15 @@ function findChrome() {
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].filter(Boolean);
+  ];
+  // PATH lookup after the fixed locations (per-user installs, snap/nvm shims).
+  const sep = process.platform === 'win32' ? ';' : ':';
+  for (const dir of String(process.env.PATH || '').split(sep)) {
+    if (!dir) continue;
+    for (const n of ['chrome.exe', 'chrome', 'google-chrome', 'google-chrome-stable', 'chromium']) {
+      cands.push(join(dir, n));
+    }
+  }
   for (const c of cands) {
     try {
       if (existsSync(c)) return c;
@@ -390,16 +404,22 @@ try {
   const AXE_SHA384 = 'sha384-3NYxCdpLKVHfNs2FHPtg3qqaYuhq85m4mMnlHBlN0JzSpKYKct2PMGYfsKGaKIj4';
   const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
   async function loadAxe() {
-    if (process.env.AXE_PATH) return { src: readFileSync(process.env.AXE_PATH, 'utf8'), from: 'AXE_PATH' };
+    // Integrity-pin EVERY source (network, cache, AXE_PATH): a stale or
+    // tampered cache file previously ran its audit unchecked.
+    const verify = (buf, from) => {
+      const got = 'sha384-' + createHash('sha384').update(buf).digest('base64');
+      if (got !== AXE_SHA384) throw new Error(`integrity mismatch (${from}), got ${got}`);
+      return { src: buf.toString('utf8'), from };
+    };
+    if (process.env.AXE_PATH) return verify(readFileSync(process.env.AXE_PATH), 'AXE_PATH');
     const cache = join(tmpdir(), 'naab-axe-4.10.2.min.js');
-    if (existsSync(cache)) return { src: readFileSync(cache, 'utf8'), from: 'cache' };
+    if (existsSync(cache)) return verify(readFileSync(cache), 'cache');
     const res = await fetch(AXE_URL, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    const got = 'sha384-' + createHash('sha384').update(buf).digest('base64');
-    if (got !== AXE_SHA384) throw new Error(`integrity mismatch, got ${got}`);
+    const verified = verify(buf, 'network');
     writeFileSync(cache, buf);
-    return { src: buf.toString('utf8'), from: 'network' };
+    return verified;
   }
 
   let axeSrc = null;
@@ -1417,12 +1437,14 @@ try {
   await click('jsonExpandAll');
   ok('json expand-all reopens every branch', await ev(`Array.from(document.querySelectorAll('#jsonTree .json-children')).every((el) => el.style.display !== 'none')`));
   await fill('jsonFilter', 'tools');
-  ok('json filter reveals matching paths and hides unrelated nodes', await ev(`(() => {
+  // The filter scan is debounced (150 ms) — wait for it to land.
+  await waitFor(`(() => {
     const rows = Array.from(document.querySelectorAll('#jsonTree .json-row'));
     const hit = rows.find((r) => (r.textContent || '').toLowerCase().includes('tools'));
     const miss = rows.find((r) => (r.dataset.path || '') === '$root.counts');
     return !!hit && hit.parentElement.style.display !== 'none' && !!miss && miss.parentElement.style.display === 'none';
-  })()`));
+  })()`, 'json filter applied');
+  ok('json filter reveals matching paths and hides unrelated nodes', true);
   ok('json filter clear action appears for a non-empty query', await ev(`!document.getElementById('jsonFilterClear').classList.contains('is-hidden')`));
   await click('jsonFilterClear');
   ok('json filter clear action resets the query', await ev(`document.getElementById('jsonFilter').value === '' && document.getElementById('jsonFilterClear').classList.contains('is-hidden')`));
@@ -1629,8 +1651,11 @@ try {
   await ev(`document.querySelector('[data-cron-preset="0 * * * *"]').click()`);
   ok('crontab preset updates explanation', (await text('cronExplanation')).trim() === 'Every hour, on the hour.');
   await fill('cronCommand', '/usr/local/bin/backup.sh');
+  // updateUi is debounced (200 ms) — wait for the outputs to settle.
+  await waitFor(`document.getElementById('cronFullOutput').textContent.trim() === '0 * * * * /usr/local/bin/backup.sh'`, 'cron command appended');
   ok('crontab command appended', (await text('cronFullOutput')).trim() === '0 * * * * /usr/local/bin/backup.sh');
   await fill('cronInput', '99 * * * *');
+  await waitFor(`document.getElementById('cronExplanation').textContent.trim().startsWith('Syntax Error:')`, 'cron invalid field error');
   ok('crontab invalid field shows error', (await text('cronExplanation')).trim().startsWith('Syntax Error:'));
   ok('crontab invalid field sets aria-invalid', await ev(`document.getElementById('cronInput').getAttribute('aria-invalid') === 'true'`));
   await ev(`document.querySelector('[data-cron-preset="*/15 * * * *"]').click()`);
@@ -2313,7 +2338,10 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     pageErrors.length = 0;
     consoleErrors.length = 0;
-    ok('404 probe completes', true);
+    // Not a tautology: the error page must actually SAY 404 (custom 404.html
+    // on production hosts, the server's own page locally).
+    const probeText = await ev(`(document.body ? document.body.innerText : '').slice(0, 400)`).catch((e) => String((e && e.message) || e));
+    ok('404 probe completes', String(probeText).includes('404'), String(probeText).slice(0, 120));
     drainErrors('404 load');
   }
   }
@@ -2325,9 +2353,20 @@ try {
     child.stderr?.destroy();
     child.kill();
   } catch { /* ignore */ }
-  try {
-    rmSync(profile, { recursive: true, force: true });
-  } catch { /* ignore */ }
+  // Chrome's child processes briefly keep the profile locked (notably on
+  // Windows) — retry briefly instead of leaking the temp profile.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+      break;
+    } catch {
+      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); } catch { /* best-effort */ }
+    }
+  }
+}
+if (FILTER_TERMS.length && pass === 0 && fail === 0) {
+  console.log(`\n--filter "${FILTER_ARG}" matched no sections (0 assertions ran)`);
+  process.exit(2);
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

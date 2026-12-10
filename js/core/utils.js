@@ -92,8 +92,12 @@ export function escapeHtml(s) {
 }
 
 // Toast notification (single element, restart-safe)
-// Mirrors the message into #srStatus so screen readers announce it even
-// when the visual toast is hidden (visibility:hidden removes it from a11y tree).
+// The message is mirrored into #srStatus (the sole announcer) so screen
+// readers hear it exactly once. #toast keeps its static role="status" markup
+// (asserted by the e2e live-region contract) but is pinned aria-hidden="true"
+// whenever shown: aria-hidden removes it from the accessibility tree even
+// while visibility:visible, so the two regions can never double-announce
+// ("Copied! Copied!") the way the old remove-aria-hidden dance did.
 export function toast(msg) {
   const t = $('toast');
   const sr = $('srStatus');
@@ -111,12 +115,12 @@ export function toast(msg) {
   }
   if (!t) return;
   t.textContent = safe;
-  t.classList.remove('show');
+  // Visual-only: pin aria-hidden BEFORE the .show visibility flip (see above).
   try { t.setAttribute('aria-hidden', 'true'); } catch { /* ignore */ }
+  t.classList.remove('show');
   // Force reflow so rapid successive toasts restart the animation
   void t.offsetWidth;
   t.classList.add('show');
-  try { t.removeAttribute('aria-hidden'); } catch { /* ignore */ }
   clearTimeout(toast._t);
   const duration = String(msg || '').length > 60 ? 4000 : 3000;
   toast._t = setTimeout(() => {
@@ -151,7 +155,6 @@ export async function copyText(text) {
   ta.style.opacity = '0';
   ta.setAttribute('aria-hidden', 'true');
   // NOTE: no readonly — iOS Safari refuses to select readonly textareas.
-  // contentEditable fallback keeps the selection working on old iOS.
   ta.removeAttribute('readonly');
   document.body.appendChild(ta);
   let ok = false;
@@ -336,7 +339,9 @@ export function b64decode(str) {
     const bin = atob(padded);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    // ignoreBOM: keep a leading U+FEFF as content so encode->decode round-trips
+    // (the default silently strips it).
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch (err) {
     throw new Error('Invalid Base64 or malformed UTF-8 payload');
   }

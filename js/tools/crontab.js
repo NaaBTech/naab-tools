@@ -65,8 +65,10 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
 
     let step = 1;
     let rangePart = part;
+    let hasStep = false;
 
     if (part.includes('/')) {
+      hasStep = true;
       const slashParts = part.split('/');
       if (slashParts.length !== 2) throw new Error(`Invalid step syntax: ${part}`);
       rangePart = slashParts[0];
@@ -93,7 +95,10 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
       if (!/^\d+$/.test(rangePart)) throw new Error(`Invalid numeric value: ${rangePart}`);
       const num = Number(rangePart);
       start = num;
-      end = num;
+      // Single value with a step (5/15) means "starting at 5, every 15"
+      // (Quartz/croniter semantics) — it must expand to the field maximum,
+      // not collapse to the lone value.
+      end = hasStep ? maxVal : num;
     }
 
     if (start < minVal || start > maxVal) throw new Error(`Value ${start} out of range (${minVal}-${maxVal})`);
@@ -313,8 +318,12 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
     const day = current.getDay(); // 0-6 (Sun-Sat)
 
     // Cron standard: if both dom and dow are restricted, either matching fires.
-    // Treat '?' as unrestricted wildcard (matching parseFieldNumbers).
-    const isWild = (f) => f === '*' || f === '?';
+    // Treat '?' as unrestricted wildcard (matching parseFieldNumbers). A field
+    // starting with "*/" is also unrestricted (Vixie star-flag semantics):
+    // */1 expands to the full range, so counting it as restricted made the
+    // OR arm always true and the other field meaningless (0 12 */1 * 1 fired
+    // daily instead of on Mondays).
+    const isWild = (f) => f === '*' || f === '?' || (typeof f === 'string' && f.startsWith('*/'));
     const domRestricted = !isWild(res.fields.dom);
     const dowRestricted = !isWild(res.fields.dow);
     let dayMatch = false;
@@ -413,8 +422,16 @@ export function initCrontabTool() {
     if (cronCopy) cronCopy.disabled = false;
   }
 
-  cronInput.addEventListener('input', updateUi);
-  if (cronCommand) cronCommand.addEventListener('input', updateUi);
+  // Debounced: updateUi parses the expression three times (validate/explain/
+  // next-runs) and rebuilds three outputs. Running it per keystroke also made
+  // the polite live region announce every intermediate state while typing.
+  let cronUiTimer = null;
+  const scheduleUpdateUi = () => {
+    clearTimeout(cronUiTimer);
+    cronUiTimer = setTimeout(updateUi, 200);
+  };
+  cronInput.addEventListener('input', scheduleUpdateUi);
+  if (cronCommand) cronCommand.addEventListener('input', scheduleUpdateUi);
 
   // Preset buttons
   document.querySelectorAll('[data-cron-preset]').forEach((btn) => {

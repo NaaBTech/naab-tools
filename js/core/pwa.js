@@ -36,6 +36,23 @@ export function initPwa() {
     }
   } catch { /* SW is progressive enhancement */ }
 
+  // Version-skew guard: sw.js skipWaiting()+clients.claim() lets a deploy swap
+  // the cache under a running page, which would then lazy-import NEW tool
+  // modules against stale in-memory core code until manually reloaded. When
+  // control passes to a new worker mid-session, reload once. On first install
+  // this page load has no controller, so the guard stays silent.
+  try {
+    if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        window.location.reload();
+      });
+    }
+  } catch { /* best-effort */ }
+
   const btn = document.querySelector('[data-action="install"]');
   if (!btn) return;
 

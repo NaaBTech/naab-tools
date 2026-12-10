@@ -19,11 +19,11 @@ import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
 import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode } from '../js/tools/encoder.js';
 import { md5, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
-import { deriveAesKey, buildV1Payload, parseAesPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
+import { deriveAesKey, buildV1Payload, parseAesPayload, parseLegacyPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, attachFileDrop } from '../js/core/utils.js';
-import { hasUnsafeIntegers, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
+import { hasUnsafeIntegers, hasJsonOverflow, maxJsonDepth, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
 import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
@@ -101,6 +101,15 @@ eq('ipv6 zero-padded documentation blocked', isPrivateIpTarget('2001:0db8:0000::
 eq('public ipv4 still allowed', isPrivateIpTarget('8.8.8.8'), false);
 eq('public ipv6 still allowed', isPrivateIpTarget('2606:4700::1111'), false);
 eq('ipv4-mapped public still allowed', isPrivateIpTarget('::ffff:8.8.8.8'), false);
+// IDNA normalization bypass: the privacy gate must also run on the ASCII wire
+// name, because fullwidth digits / U+3002 separators / soft hyphens normalize
+// into a private IP or internal hostname after raw-string checks pass.
+eq('idna fullwidth-digit private ipv4 blocked', isPrivateIpTarget(domainToAscii('192.168.1.１０')), true);
+eq('idna ideographic-separator private ipv4 blocked', isPrivateIpTarget(domainToAscii('192.168.1.１。')), true);
+eq('idna fullwidth loopback blocked', isPrivateIpTarget(domainToAscii('127.0.0.１２')), true);
+eq('idna fullwidth localhost blocked', isPrivateIpTarget(domainToAscii('foo.ｌｏｃａｌｈｏｓｔ')), true);
+eq('idna public domain still allowed', isPrivateIpTarget(domainToAscii('münchen.example.com')), false);
+eq('idna public fullwidth ipv4 allowed', isPrivateIpTarget(domainToAscii('8.8.8.８')), false);
 
 // --- codecs ---
 for (const s of ['hello', 'سلام 😀', 'a'.repeat(1000)]) {
@@ -153,7 +162,10 @@ eq('ts parse rejects empty', parseUnixTimestamp('  ').ok, false);
 eq('ts parse rejects text', parseUnixTimestamp('12x').ok, false);
 eq('ts parse rejects fraction', parseUnixTimestamp('1.5').ok, false);
 eq('ts parse rejects 31 digits', parseUnixTimestamp('1'.repeat(31)).ok, false);
-eq('ts parse rejects scaled overflow', parseUnixTimestamp('1000000000000000000001').ok, false);
+eq('ts parse rejects scaled overflow', parseUnixTimestamp('9000000000000000000000').ok, false);
+// Nanosecond values up to the JS Date limit (+/-8.64e12 s) are accepted:
+// 3.15576e21 ns ~= year 101,970 must not be rejected by the pre-scale cap.
+eq('ts parse far-future ns accepted', parseUnixTimestamp('3155760000000000000000').seconds, 3155760000000);
 {
   const ns = parseUnixTimestamp('1700000000000000000');
   eq('ts parsed date is exact', ns.date.toISOString(), '2023-11-14T22:13:20.000Z');
@@ -171,6 +183,43 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
   eq('string digits ignored', hasUnsafeIntegers('{"h": "9007199254745993"}'), false);
   eq('float ignored', hasUnsafeIntegers('{"a": 1.5}'), false);
   eq('exponent ignored', hasUnsafeIntegers('{"a": 9e99}'), false);
+  // Whole-token scanning: fraction digits must not be rescanned as a plain
+  // integer (false alarm), and float64-overflowing exponents are unsafe.
+  eq('long fraction not unsafe', hasUnsafeIntegers('{"a": 0.12345678901234567890}'), false);
+  eq('overflow exponent unsafe', hasUnsafeIntegers('{"a": 1e999}'), true);
+  eq('negative overflow unsafe', hasUnsafeIntegers('{"a": -1e999}'), true);
+  eq('finite exponent safe', hasUnsafeIntegers('{"a": 1e308}'), false);
+  eq('overflow kind flagged', hasJsonOverflow('{"a": 1e999}'), true);
+  eq('bigint is not overflow kind', hasJsonOverflow('{"a": 9007199254740993}'), false);
+  eq('depth flat', maxJsonDepth('{"a":[1,2]}'), 2);
+  eq('depth ignores brackets in strings', maxJsonDepth('{"a":"[[[["}'), 1);
+  eq('depth deep nesting counted', maxJsonDepth('['.repeat(5000) + '1' + ']'.repeat(5000)), 5000);
+  // --- correctness-audit regressions (tools) ---
+  // BOM must round-trip through byte codecs (ignoreBOM decoder option).
+  eq('bom b64 roundtrip', b64decode(b64encode('\uFEFFhi')), '\uFEFFhi');
+  eq('bom hex roundtrip', hexDecode(hexEncode('\uFEFFhi')), '\uFEFFhi');
+  eq('bom baseN roundtrip', baseNDecode(baseNEncode('\uFEFFhi', 2), 2), '\uFEFFhi');
+  // Validators: punycode TLD hostname + maximal IPv6 zone id.
+  eq('hostname punycode tld', isHostname('host.xn--p1ai'), true);
+  eq('ipv6 max zone accepted', isIPv6('fe80::1%' + 'a'.repeat(64)), true);
+  // CIDR classifier: multicast is special-range (parity with ipdns gate).
+  eq('cidr multicast classified', isPrivateCidrTarget('224.0.0.1'), true);
+  eq('cidr unicast 223 not classified', isPrivateCidrTarget('223.0.0.1'), false);
+  // Crontab: value/step expands from the value; */1 is unrestricted (Vixie).
+  eq('cron 5/15 expands', parseCron('5/15 * * * *').parsed.minutes.join(','), '5,20,35,50');
+  eq('cron dom */1 dow restricted', getNextCronRuns('0 12 */1 * 1', new Date(2024, 0, 1, 0, 0), 3).map((d) => d.getDate()).join(','), '1,8,15');
+  eq('cron dow */1 dom restricted', getNextCronRuns('0 12 15 * */1', new Date(2024, 0, 1, 0, 0), 2).map((d) => d.getDate()).join(','), '15,15');
+  // Chmod command builder: validated octal + '--' before dash-led paths.
+  eq('chmod cmd basic', buildChmodCommand('755', '/tmp/x'), 'chmod 755 /tmp/x');
+  eq('chmod cmd numeric octal', buildChmodCommand(755, '/tmp/x'), 'chmod 755 /tmp/x');
+  eq('chmod cmd dashdash', buildChmodCommand('755', '-R'), 'chmod 755 -- -R');
+  { let chmodThrew = false; try { buildChmodCommand('999; rm -rf /', '/tmp/x'); } catch { chmodThrew = true; } ok('chmod cmd rejects bad octal', chmodThrew); }
+  // DoH normalizer: object record data renders fields; data-less records
+  // are not counted as answers.
+  eq('doh caa object data', normalizeDohAnswer('CAA', { Status: 0, Answer: [{ data: { flags: 0, tag: 'issue', value: 'letsencrypt.org' } }] }).answers, '0 issue letsencrypt.org');
+  eq('doh dataless not counted', normalizeDohAnswer('A', { Status: 0, Answer: [{ name: 'x', type: 1, TTL: 300 }] }).count, 0);
+  // HackerTarget fallback keeps TXT values that merely start with "error".
+  eq('hackertarget error txt kept', parseHackertargetDoh('TXT : error logging enabled').TXT[0], 'error logging enabled');
   eq('dup top', findDuplicateKey('{"a": 1, "a": 2}'), 'a');
   eq('no dup', findDuplicateKey('{"a": 1, "b": 2}'), null);
   eq('nested dup', findDuplicateKey('{"o": {"x": 1, "x": 2}}'), 'x');
@@ -260,6 +309,31 @@ eq('hmac-md5 RFC2202', hmacMd5('key', 'The quick brown fox jumps over the lazy d
     eq('legacy version', parsed.version, 'legacy');
     const k2 = await deriveAesKey('legacy-pw', parsed.salt, parsed.iterations);
     eq('legacy roundtrip', td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: 128 }, k2, parsed.ct)), 'old format');
+  }
+  // Legacy magic collision: a legacy salt starting with "NAL1" + the BE bytes
+  // of an in-range iteration count is misread as v1 by parseAesPayload —
+  // parseLegacyPayload (the decrypt retry path) must still slice it correctly
+  // and the resulting fields must actually decrypt.
+  {
+    const s3 = new Uint8Array(AES_SALT_LEN);
+    s3.set([0x4e, 0x41, 0x4c, 0x31], 0); // "NAL1"
+    new DataView(s3.buffer).setUint32(4, AES_DEFAULT_ITERATIONS);
+    const v3 = rndSalt(AES_IV_LEN);
+    const k3 = await deriveAesKey('collision-pw', s3, AES_DEFAULT_ITERATIONS);
+    const c3 = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: v3, tagLength: 128 }, k3, te.encode('collision text')));
+    const blob = new Uint8Array([...s3, ...v3, ...c3]);
+    eq('collision misdetected as v1', parseAesPayload(blob).version, 'v1');
+    const leg = parseLegacyPayload(blob);
+    eq('collision legacy salt intact', [...leg.salt].join(','), [...s3].join(','));
+    const k4 = await deriveAesKey('collision-pw', leg.salt, leg.iterations);
+    eq('collision legacy retry decrypts', td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: leg.iv, tagLength: 128 }, k4, leg.ct)), 'collision text');
+  }
+  // buildV1Payload refuses ciphertext shorter than the GCM tag instead of
+  // minting a payload its own parser would reject.
+  {
+    let ctThrew = false;
+    try { buildV1Payload(new Uint8Array(AES_SALT_LEN), new Uint8Array(AES_IV_LEN), new Uint8Array(4), AES_DEFAULT_ITERATIONS); } catch { ctThrew = true; }
+    ok('aes buildV1Payload rejects short ct', ctThrew);
   }
   eq('aes cipher limit accommodates 1 MB v1 envelope', AES_MAX_CIPHER_BYTES, AES_MAX_PLAIN_BYTES + 8 + AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
   ok(
@@ -463,6 +537,18 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('nested (ab){2} exact repeat', hasNestedQuantifier('(ab){2}'), false);
   eq('nested bare backref linear', hasNestedQuantifier('(a)' + bs + '1'), false);
   eq('nested quantified backref', hasNestedQuantifier('(' + 'a' + ')' + bs + '1+'), true);
+  // Guard-bypass regressions: escape atoms must match whole \xHH/\uHHHH
+  // sequences, exact {m>=2} repeats of a variable body count as nested, and
+  // a backreference next to a variable group is risky even unquantified.
+  eq('nested hex-escape pair flagged', hasNestedQuantifier(String.raw`\x61+\x61+\x61+$`), true);
+  eq('nested unicode-escape pair flagged', hasNestedQuantifier(String.raw`\u0061+\u0061+\u0061+$`), true);
+  eq('nested hex-escape disjoint linear', hasNestedQuantifier(String.raw`\x61+\x62+$`), false);
+  eq('nested (a+){2} exact repeat flagged', hasNestedQuantifier('(a+){2}$'), true);
+  eq('nested backref with variable group flagged', hasNestedQuantifier('(a+)' + bs + '1$'), true);
+  eq('rx hex-escape redos refused', findMatches(String.raw`\x61+\x61+\x61+$`, '', 'a'.repeat(40) + '!').ok, false);
+  // Sticky semantics: 'y' without 'g' matches once (native), 'yg' iterates.
+  eq('rx y-only single match', findMatches('a', 'y', 'aaa').matches.map((m) => m.index).join(','), '0');
+  eq('rx yg iterates anchored', findMatches('a', 'yg', 'aaa').matches.map((m) => m.index).join(','), '0,1,2');
   ok('rx matches consume whole input', findMatches('a', 'g', 'banana').matches.map((m) => m.full).join('') === 'aaa');
   eq('rx copy item separates head and capture groups', formatRegexCopyItem('#1 0–4: beta', '$2=beta'), '#1 0–4: beta\n  $2=beta');
   eq('rx copy item without groups keeps single line', formatRegexCopyItem('#1 0–3: abc', ''), '#1 0–3: abc');
@@ -564,10 +650,13 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
     eq('doh non-array Answer placeholder', weird.answers, '—');
 
     // Record objects with no usable data must be dropped, not rendered as
-    // "undefined"; object payloads (CAA/SRV styles) must be coerced.
+    // "undefined"; object payloads (CAA/SRV styles) render their fields
+    // instead of "[object Object]", and data-less records are not counted.
     const mixed = normalizeDohAnswer('CAA', { Status: 0, Answer: [{ name: 'x.', type: 257 }, { name: 'x.', type: 257, data: { tag: 'issue', value: 'letsencrypt.org' } }, { name: 'x.', type: 257, data: 0 }] });
     eq('doh empty records dropped', mixed.answers.includes('undefined'), false);
-    eq('doh object data coerced', mixed.answers.includes('[object Object]'), true);
+    eq('doh object data renders fields', mixed.answers.includes('issue letsencrypt.org'), true);
+    eq('doh object data not [object Object]', mixed.answers.includes('[object Object]'), false);
+    eq('doh dataless records not counted', mixed.count, 2);
     eq('doh numeric data kept', mixed.answers.endsWith('0'), true);
 
     // Malformed envelopes: null, primitives, arrays — never throw.

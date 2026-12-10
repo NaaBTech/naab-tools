@@ -33,16 +33,22 @@ function encHtmlUnescape(s) {
 
   return s.replace(/&(#[Xx][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
     if (namedEntities[match]) return namedEntities[match];
+    // HTML5 named references are case-insensitive for the legacy set this
+    // table covers (&AMP;, &LT; are valid) — retry on the lowercased form.
+    const lowerMatch = match.toLowerCase();
+    if (namedEntities[lowerMatch]) return namedEntities[lowerMatch];
     const isValidCodePoint = (code) =>
       Number.isInteger(code) && code > 0 && code <= 0x10FFFF &&
       !(code >= 0xD800 && code <= 0xDFFF);
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
       const code = parseInt(entity.slice(2), 16);
+      if (code === 0) return '�'; // HTML mandates U+FFFD for &#0;
       if (!isNaN(code) && isValidCodePoint(code)) {
         try { return String.fromCodePoint(code); } catch { return match; }
       }
     } else if (entity.startsWith('#')) {
       const code = parseInt(entity.slice(1), 10);
+      if (code === 0) return '�'; // HTML mandates U+FFFD for &#0;
       if (!isNaN(code) && isValidCodePoint(code)) {
         try { return String.fromCodePoint(code); } catch { return match; }
       }
@@ -75,7 +81,7 @@ export function hexDecode(s) {
   for (let i = 0; i < clean.length; i += 2) {
     bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16);
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 // URL decoding is character-exact: whitespace is legitimate content here
@@ -163,7 +169,7 @@ export function baseNDecode(s, radix) {
     bytes[i] = val;
   }
 
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 // Pure format guesser (testable): suggests a decode format for pasted text,
@@ -271,7 +277,10 @@ export function initEncoderTool() {
       if (isBatch && /[\r\n]/.test(input)) {
         const lines = input.replace(/\r\n?/g, '\n').split('\n');
         out = lines.map((line, idx) => {
-          if (!line.trim()) return line;
+          // Only truly empty lines pass through. Whitespace-only lines are
+          // real content on the encode side ('   ' -> '202020'); leaving them
+          // raw made a batch decode silently drop the spaces.
+          if (line === '') return line;
           try {
             return encOps[op](line);
           } catch (err) {
@@ -375,12 +384,22 @@ export function initEncoderTool() {
   // Format guess hint: suggests (never auto-applies) a decode format
   const encDetect = $('encDetect');
   let encDetectTimer = null;
+  let encDetectFormat = null;
   function refreshDetect() {
     if (!encDetect) return;
-    clearChildren(encDetect);
     const found = detectFormat(encInput.value);
+    // Same suggestion as already rendered: keep the existing button node so a
+    // focused "Decode as …" button is never destroyed under the keyboard user.
+    if (found && found.format === encDetectFormat && encDetect.querySelector('button')) {
+      encDetect.classList.remove('is-hidden');
+      return;
+    }
+    const hadFocusInside = encDetect.contains(document.activeElement);
+    clearChildren(encDetect);
+    encDetectFormat = found ? found.format : null;
     if (!found) {
       encDetect.classList.add('is-hidden');
+      if (hadFocusInside) encInput.focus({ preventScroll: true });
       return;
     }
     encDetect.appendChild(document.createTextNode(`Looks like ${found.label} — `));
@@ -397,6 +416,11 @@ export function initEncoderTool() {
     });
     encDetect.appendChild(apply);
     encDetect.classList.remove('is-hidden');
+    // The previous button (if focused) was just destroyed — land on its
+    // replacement instead of dropping focus to <body>.
+    if (hadFocusInside) {
+      try { apply.focus({ preventScroll: true }); } catch { /* best-effort */ }
+    }
   }
   encInput.addEventListener('input', () => {
     clearTimeout(encDetectTimer);

@@ -11,7 +11,7 @@ import {
   existsSync, mkdirSync, rmSync, cpSync, readdirSync,
   readFileSync, statSync
 } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { basename, join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,19 +26,44 @@ const RUNTIME_DIRS = [
 ];
 
 const RUNTIME_FILES = [
-  '.htaccess', '404.html', 'favicon.ico', 'index.html',
+  '.htaccess', '.nojekyll', '404.html', 'CNAME', 'favicon.ico', 'index.html',
   'robots.txt', 'sitemap.xml', 'sw.js', '_headers'
 ];
 
-function walkFiles(baseDir, rel = '') {
+// Never ship editor/OS junk or local secrets that happen to sit inside a
+// runtime directory (js/.env.local, assets/notes.txt.bak, .DS_Store…).
+// Applied identically by the copy filter and the --check expected-set walk,
+// so the two sides can never drift apart.
+function isShippable(name) {
+  if (name === '.DS_Store') return false;
+  if (name.startsWith('.') && name !== '.well-known') return false;
+  if (name.endsWith('.bak') || name.endsWith('~')) return false;
+  return true;
+}
+
+function walkFiles(baseDir, rel = '', distRoot = false) {
   const entries = readdirSync(join(baseDir, rel), { withFileTypes: true });
   const files = [];
   for (const e of entries) {
+    // At the dist/ root, dotfiles are legitimate runtime files (.htaccess,
+    // .nojekyll) — the junk filter applies to names INSIDE runtime dirs.
+    if (!(distRoot && rel === '') && !isShippable(e.name)) continue;
     const r = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) files.push(...walkFiles(baseDir, r));
+    if (e.isDirectory()) files.push(...walkFiles(baseDir, r, distRoot));
     else if (e.isFile()) files.push(r);
   }
   return files;
+}
+
+// Fail closed on a page directory nobody listed: a new tool route absent
+// from RUNTIME_DIRS would otherwise be missing from BOTH sides of --check
+// (self-referential expected set) and silently never reach dist/.
+const NON_PAGE_DIRS = new Set(['dist', 'scripts', 'docs', 'LEGAL', '.github', '.git']);
+for (const e of readdirSync(ROOT, { withFileTypes: true })) {
+  if (!e.isDirectory() || NON_PAGE_DIRS.has(e.name) || e.name.startsWith('.')) continue;
+  if (existsSync(join(ROOT, e.name, 'index.html')) && !RUNTIME_DIRS.includes(e.name)) {
+    throw new Error(`build-dist: page directory "${e.name}" is not in RUNTIME_DIRS — add it or the page will not ship`);
+  }
 }
 
 if (checkOnly) {
@@ -51,7 +76,7 @@ if (checkOnly) {
   for (const f of RUNTIME_FILES) expected.push(f);
   expected.sort();
 
-  const actual = walkFiles(DIST).sort();
+  const actual = walkFiles(DIST, '', true).sort();
   if (actual.length !== expected.length || actual.some((f, i) => f !== expected[i])) {
     console.error('build-dist: file list in dist/ does not match runtime source');
     process.exit(1);
@@ -77,7 +102,7 @@ for (const dir of RUNTIME_DIRS) {
   if (!existsSync(src) || !statSync(src).isDirectory()) {
     throw new Error(`Missing runtime directory: ${dir}`);
   }
-  cpSync(src, join(DIST, dir), { recursive: true });
+  cpSync(src, join(DIST, dir), { recursive: true, filter: (s) => isShippable(basename(s)) });
   copied += walkFiles(src).length;
 }
 for (const file of RUNTIME_FILES) {

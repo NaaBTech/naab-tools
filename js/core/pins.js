@@ -38,7 +38,8 @@ function loadPinned() {
     if (!Array.isArray(arr)) return [];
     const known = new Set(toolMeta.map((t) => t.tab));
     // Dedupe + drop unknown tabs so crafted storage can never bloat the list.
-    return [...new Set(arr.filter((t) => typeof t === 'string' && known.has(t.toLowerCase())))].map((t) => t.toLowerCase());
+    // Lowercase BEFORE dedupe: ["Encoder","encoder"] must collapse to one tab.
+    return [...new Set(arr.filter((t) => typeof t === 'string').map((t) => t.toLowerCase()).filter((t) => known.has(t)))];
   } catch {
     return [];
   }

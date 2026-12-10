@@ -101,12 +101,16 @@ function hasInnerVariable(inner) {
 }
 
 // Repeat around a group that can actually loop more than once. '+', '*' and
-// open {m,}/{m,n} loops are unbounded; '?' (0 or 1) and an exact {m} are
-// deterministic and cannot amplify backtracking.
+// open {m,}/{m,n} loops are unbounded; '?' (0 or 1) cannot amplify. An exact
+// {m} with m >= 2 also counts: (a+){2} splits a run of a's just like a+a+
+// (measured seconds at 2,000 chars), even though (ab){2} stays linear — the
+// inner-variable check downstream is what separates the two.
 function isOuterQuant(s, closeIdx) {
   const rest = String(s).slice(closeIdx + 1);
   if (rest[0] === '+' || rest[0] === '*') return true;
-  return /^\{\s*\d+\s*,\s*\d*\s*\}/.test(rest);
+  if (/^\{\s*\d+\s*,\s*\d*\s*\}/.test(rest)) return true;
+  const exact = /^\{\s*(\d+)\s*\}/.exec(rest);
+  return !!exact && Number(exact[1]) >= 2;
 }
 
 // Character-set predicate for a single atom, used to tell overlapping
@@ -213,7 +217,11 @@ function atomsOverlap(a, b) {
   return false;
 }
 
-const RX_ATOM = String.raw`\\.|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?]`;
+// An escape atom is the WHOLE escape sequence: \x61 and \u0061 are single
+// atoms, not "\x" followed by digits. Matching only two chars here made
+// \x61+\x61+… invisible to the adjacent-quantifier pair detector (tab-hang
+// bypass) even though escapePredicate already understood the long forms.
+const RX_ATOM = String.raw`\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|.)|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?]`;
 const RX_VAR_QUANT = String.raw`(?:[+*]|\{\s*\d+\s*,\s*\d*\s*\})`;
 
 // Two quantified atoms back to back with overlapping character sets (a+a+a+b,
@@ -327,9 +335,11 @@ export function hasNestedQuantifier(pat) {
     }
   }
   // Quantified backreference (\1+), or a backreference combined with a
-  // variable group elsewhere: (a+)\1 (a bare (a)\1 is linear).
+  // variable-repetition group anywhere: (a+)\1 (a bare (a)\1 is linear).
+  // The group needs no outer quantifier — (a+)\1 alone measured ~1.5s at
+  // 5,000 chars — so inner variability alone is the trigger here.
   if (/\\[1-9]\s*[+*{?]/.test(s)) return true;
-  if (/\\[1-9]/.test(s) && spans.some(([l, r]) => isOuterQuant(s, r) && hasInnerVariable(s.slice(l + 1, r)))) return true;
+  if (/\\[1-9]/.test(s) && spans.some(([l, r]) => hasInnerVariable(s.slice(l + 1, r)))) return true;
   // Adjacent quantified atoms (a+a+a+b, .*.*). Only overlapping sets are
   // flagged: [a-z]+[0-9]+ and [\w-]+\.[\w-]+ are linear and must keep working.
   return hasOverlappingAdjacentQuantifiers(s);
@@ -442,7 +452,9 @@ export function findMatches(pattern, flags, text) {
     // d-flag match indices ([start,end] per group); absent without the flag.
     indices: wantIndices && m.indices ? Array.from(m.indices, (r) => (r ? [r[0], r[1]] : null)) : null,
   });
-  if (!fl.includes('g') && !fl.includes('y')) {
+  // Only 'g' iterates. Sticky 'y' alone matches once at lastIndex (native
+  // semantics) — looping it returned every anchored match as if 'g' were set.
+  if (!fl.includes('g')) {
     const m = re.exec(src);
     if (m) matches.push(pack(m));
   } else {

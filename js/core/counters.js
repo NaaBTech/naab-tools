@@ -92,8 +92,10 @@ export function initCounters() {
   document.querySelectorAll('[data-count-for]').forEach((out) => {
     const target = document.getElementById(out.dataset.countFor);
     if (!target) return;
-    // rAF-throttle only large payloads (> 50 KB): normal typing and programmatic
-    // updates (Clear/Undo/Load example) apply synchronously without frame lag.
+    // rAF-coalesce every update: countText full-encodes + grapheme-segments the
+    // value, so at most one run per frame regardless of payload size. Typing
+    // bursts between frames collapse into a single count instead of paying
+    // encode+segment per keystroke. Explicit refreshCounters() stays sync.
     let queued = false;
     const run = () => {
       queued = false;
@@ -102,8 +104,7 @@ export function initCounters() {
       } catch { /* best-effort */ }
     };
     const update = () => {
-      const val = targetValue(target);
-      if (val.length <= 50000 || document.hidden || !window.requestAnimationFrame) {
+      if (document.hidden || !window.requestAnimationFrame) {
         run();
         return;
       }

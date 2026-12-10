@@ -19,7 +19,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v6';
+const SW_VERSION = 'naab-v7';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the
@@ -156,7 +156,9 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html').then((idx) => idx || caches.match('./404.html'))))
+        // ignoreSearch: an offline navigation to /jwt/?utm=… must still land
+        // on the precached tool page, not fall through to Home.
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html').then((idx) => idx || caches.match('./404.html'))))
     );
     return;
   }
