@@ -268,8 +268,8 @@ export function initEncoderTool() {
     try {
       const isBatch = !!(encBatchInput && encBatchInput.checked);
       let out;
-      if (isBatch && input.includes('\n')) {
-        const lines = input.split('\n');
+      if (isBatch && /[\r\n]/.test(input)) {
+        const lines = input.replace(/\r\n?/g, '\n').split('\n');
         out = lines.map((line, idx) => {
           if (!line.trim()) return line;
           try {
@@ -320,6 +320,7 @@ export function initEncoderTool() {
     if (encLiveMode) {
       if (encLastOp) runEnc(encOp(encLastDir));
       else if (encInput.value) runExplicit(encLastDir);
+      else encLastOp = encOp(encLastDir);
     }
   });
 

@@ -20,7 +20,7 @@
  * DOM wiring stays inside init.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, onCtrlEnter, attachFileDrop } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, onCtrlEnter, attachFileDrop, truncateSafe } from '../core/utils.js';
 
 export const SHOT_MAX_CHARS = 20000;
 export const SHOT_MAX_LINES = 200;
@@ -149,9 +149,9 @@ export function tokenizeLine(line, lang, state = null) {
   // "//" is not tinted as a comment.
   if (!lang || lang === 'plain' || !KEYWORDS[lang]) return [{ text: src, cls: 'plain' }];
   const kws = KEYWORDS[lang] || [];
-  if (lang === 'sql') return tokenizeGeneric(src, { kws, ci: true, slash: false, hash: false, dashdash: true, dblQuote: true, state });
-  if (lang === 'python' || lang === 'bash') return tokenizeGeneric(src, { kws, ci: false, slash: false, hash: true, dashdash: false, dblQuote: false, state: null });
-  return tokenizeGeneric(src, { kws, ci: false, slash: true, hash: false, dashdash: false, dblQuote: false, state });
+  if (lang === 'sql') return tokenizeGeneric(src, { kws, ci: true, slash: false, hash: false, dashdash: true, blockComment: true, dblQuote: true, state });
+  if (lang === 'python' || lang === 'bash') return tokenizeGeneric(src, { kws, ci: false, slash: false, hash: true, dashdash: false, blockComment: false, dblQuote: false, state: null });
+  return tokenizeGeneric(src, { kws, ci: false, slash: true, hash: false, dashdash: false, blockComment: true, dblQuote: false, state });
 }
 
 export function tokenizeLines(lines, lang) {
@@ -217,7 +217,7 @@ function tokenizeCss(src, state) {
   return out.length ? out : [{ text: src, cls: 'plain' }];
 }
 
-function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote, state }) {
+function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, blockComment = true, dblQuote, state }) {
   const out = [];
   const push = (text, cls) => {
     if (!text) return;
@@ -240,7 +240,7 @@ function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, dblQuote, state 
     if (slash && rest.startsWith('//')) { push(rest, 'comment'); break; }
     if (hash && rest.startsWith('#')) { push(rest, 'comment'); break; }
     if (dashdash && rest.startsWith('--')) { push(rest, 'comment'); break; }
-    if (rest.startsWith('/*')) {
+    if (blockComment && rest.startsWith('/*')) {
       const end = src.indexOf('*/', i + 2);
       if (end === -1) {
         push(rest, 'comment');
@@ -621,14 +621,14 @@ export function initCodeshotTool() {
       const chipPadX = Math.round(fontPx * 0.75);
       const chipW = Math.round(textW + chipPadX * 2);
       const chipH = Math.round(fontPx * 1.35);
-      const title = opts.file ? opts.file.slice(0, 48) : '';
+      const title = opts.file ? truncateSafe(opts.file, 48) : '';
       const titleX = cardX + pad * 0.8 + 3 * fontPx * 1.1 + 6;
       if (title) {
         const titleMaxW = cardX + cardW - pad * 0.8 - chipW - 10 - titleX;
         // Narrow card + wide chip can make room negative — hide the title
         // instead of forcing an 8-char overlap over the chip.
         if (titleMaxW > charW * 3) {
-          const shown = title.slice(0, Math.floor(titleMaxW / (charW * 0.85)));
+          const shown = truncateSafe(title, Math.floor(titleMaxW / (charW * 0.85)));
           if (shown) {
             ctx.fillStyle = th.title;
             ctx.font = `${Math.round(fontPx * 0.85)}px ${FONT_STACK}`;

@@ -467,6 +467,13 @@ export function findMatches(pattern, flags, text) {
   return { ok: true, matches, truncated };
 }
 
+/** Format one matched item (head line plus optional capture groups) for clipboard copy. */
+export function formatRegexCopyItem(head, groups) {
+  const h = String(head || '');
+  const g = String(groups || '');
+  return h && g ? `${h}\n  ${g}` : (h || g);
+}
+
 export function initRegexTool() {
   const rxTestBtn = $('rxTest');
   if (!rxTestBtn) return;
@@ -712,8 +719,12 @@ export function initRegexTool() {
         toast('Nothing to copy — run a test with matches first');
         return;
       }
-      // Copy head + groups per match (heads alone dropped capture groups).
-      const txt = Array.from(items).map((li) => li.textContent).join('\n');
+      // Copy head + groups per match (with separator so head and groups never run together).
+      const txt = Array.from(items).map((li) => {
+        const head = li.querySelector('.rx-item-head')?.textContent;
+        const groups = li.querySelector('.rx-groups')?.textContent;
+        return formatRegexCopyItem(head, groups) || li.textContent;
+      }).join('\n');
       const ok = await copyText(txt);
       toast(ok ? 'Matches copied!' : 'Copy failed');
     });

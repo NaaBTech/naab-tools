@@ -492,6 +492,9 @@ export function initDiffTool() {
         ignoreCase: !!(diffIgnoreCase && diffIgnoreCase.checked),
         ignoreWhitespace: !!(diffIgnoreWs && diffIgnoreWs.checked),
         side: !!(diffSideBySide && diffSideBySide.checked),
+        hadResult: Boolean(diffLastOps && diffLastOps.length),
+        wasStale: Boolean(diffStaleEl && !diffStaleEl.classList.contains('is-hidden')),
+        lastSnapshot: diffLastSnapshot ? { ...diffLastSnapshot } : null,
       };
       if (diffA) {
         diffA.value = '';
@@ -507,25 +510,37 @@ export function initDiffTool() {
       syncDiffActions();
       clearChildren(diffOutput);
       const hint = document.createElement('div');
-      hint.className = 'field-hint';
+      hint.className = 'field-hint padded-hint';
       hint.textContent = 'Paste two texts above and click Compare — the diff appears here.';
       diffOutput.appendChild(hint);
       clearChildren(diffStatus);
       if (diffA) diffA.focus();
-      if (snapshot.a || snapshot.b) {
+      if (snapshot.a || snapshot.b || snapshot.hadResult) {
         showUndo('Diff texts cleared', () => {
-          if (diffA) {
-            diffA.value = snapshot.a;
-            diffA.dispatchEvent(new Event('input', { bubbles: true }));
+          const applyInputs = (aVal, bVal, icVal, iwVal) => {
+            if (diffA) {
+              diffA.value = aVal;
+              diffA.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            if (diffB) {
+              diffB.value = bVal;
+              diffB.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            if (diffIgnoreCase) diffIgnoreCase.checked = icVal;
+            if (diffIgnoreWs) diffIgnoreWs.checked = iwVal;
+            if (diffSideBySide) diffSideBySide.checked = snapshot.side;
+          };
+          if (snapshot.hadResult && snapshot.wasStale && snapshot.lastSnapshot) {
+            applyInputs(snapshot.lastSnapshot.a, snapshot.lastSnapshot.b, snapshot.lastSnapshot.ignoreCase, snapshot.lastSnapshot.ignoreWhitespace);
+            runDiff(true);
+            applyInputs(snapshot.a, snapshot.b, snapshot.ignoreCase, snapshot.ignoreWhitespace);
+            syncDiffStale();
+            syncDiffActions();
+          } else {
+            applyInputs(snapshot.a, snapshot.b, snapshot.ignoreCase, snapshot.ignoreWhitespace);
+            if (snapshot.hadResult) runDiff(true);
+            else { syncDiffStale(); syncDiffActions(); }
           }
-          if (diffB) {
-            diffB.value = snapshot.b;
-            diffB.dispatchEvent(new Event('input', { bubbles: true }));
-          }
-          if (diffIgnoreCase) diffIgnoreCase.checked = snapshot.ignoreCase;
-          if (diffIgnoreWs) diffIgnoreWs.checked = snapshot.ignoreWhitespace;
-          if (diffSideBySide) diffSideBySide.checked = snapshot.side;
-          runDiff(true);
           diffA?.focus();
         });
       }

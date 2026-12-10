@@ -155,9 +155,12 @@ export function initTsTool() {
     }
     setTsText('tsUtc', d.toUTCString());
     // 24-hour local format + explicit IANA zone so "local" is never ambiguous.
+    // Use h23 (00-23) rather than hour12:false which can render midnight as 24 in some locales.
     let zone = '';
     try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { zone = ''; }
-    setTsText('tsLocal', d.toLocaleString(undefined, { hour12: false }) + (zone ? ` (${zone})` : ''));
+    let localStr;
+    try { localStr = d.toLocaleString(undefined, { hourCycle: 'h23' }); } catch { localStr = d.toLocaleString(undefined, { hour12: false }); }
+    setTsText('tsLocal', localStr + (zone ? ` (${zone})` : ''));
     setTsText('tsIso', d.toISOString());
     setTsText('tsRelative', formatRelativeTime(d));
   }

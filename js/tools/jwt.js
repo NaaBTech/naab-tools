@@ -237,6 +237,10 @@ export function fmtDuration(ms) {
   return `${m}m ${sec}s`;
 }
 
+function isPlainJsonObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
 export function initJwtTool() {
   if (window.__naab_jwt_inited) return;
   window.__naab_jwt_inited = true;
@@ -366,7 +370,7 @@ export function initJwtTool() {
     if (aw) aw.appendChild(makeMuted('Algorithm warnings appear here after decoding.'));
   }
 
-  jwtDecodeBtn.addEventListener('click', () => {
+  function runJwtDecode({ skipFocus = false } = {}) {
     const inputEl = $('jwtInput');
     const status = $('jwtStatus');
     const hEl = $('jwtHeader');
@@ -401,7 +405,7 @@ export function initJwtTool() {
     // DoS guard: a multi-MB "JWT" would freeze b64-decode + JSON.parse + DOM.
     if (token.length > 100 * 1024) {
       status.appendChild(makeBadge('err', 'Token too large'));
-      status.appendChild(document.createTextNode(' JWT exceeds 100,000 characters — paste a smaller token.'));
+      status.appendChild(document.createTextNode(' JWT exceeds 102,400 characters (100 KiB) — paste a smaller token.'));
       return;
     }
 
@@ -442,28 +446,29 @@ export function initJwtTool() {
       status.appendChild(document.createTextNode(' Token signature is absent (unsecured) — anyone can forge this token.'));
     }
 
-    if (header) {
+    const headerObj = headerOk && isPlainJsonObject(header) ? header : null;
+    const payloadObj = payloadOk && isPlainJsonObject(payload) ? payload : null;
+
+    if (headerObj) {
       const hc = $('jwtHeaderClaims');
       if (hc) {
         clearChildren(hc);
-        hc.appendChild(makeMetaRow('Algorithm (alg)', String(header.alg || '—').slice(0, 64)));
-        hc.appendChild(makeMetaRow('Token Type (typ)', String(header.typ || '—').slice(0, 64)));
-        hc.appendChild(makeMetaRow('Key ID (kid)', header.kid != null ? String(header.kid).slice(0, 500) : '—'));
-        if (header.crit) {
-          const critVals = Array.isArray(header.crit) ? header.crit.join(', ') : String(header.crit);
+        hc.appendChild(makeMetaRow('Algorithm (alg)', String(headerObj.alg || '—').slice(0, 64)));
+        hc.appendChild(makeMetaRow('Token Type (typ)', String(headerObj.typ || '—').slice(0, 64)));
+        hc.appendChild(makeMetaRow('Key ID (kid)', headerObj.kid != null ? String(headerObj.kid).slice(0, 500) : '—'));
+        if (headerObj.crit) {
+          const critVals = Array.isArray(headerObj.crit) ? headerObj.crit.join(', ') : String(headerObj.crit);
           hc.appendChild(makeMetaRow('Critical (crit)', critVals.slice(0, 1000)));
         } else {
           hc.appendChild(makeMetaRow('Critical (crit)', '—'));
         }
       }
-    }
 
-    // Security & Algorithm warnings
-    if (header) {
+      // Security & Algorithm warnings
       const aw = $('jwtAlgWarning');
       if (aw) {
         clearChildren(aw);
-        const rawAlg = header.alg == null ? '' : String(header.alg).trim();
+        const rawAlg = headerObj.alg == null ? '' : String(headerObj.alg).trim();
         const algLower = rawAlg.toLowerCase();
 
         if (!rawAlg) {
@@ -501,57 +506,68 @@ export function initJwtTool() {
         }
         // kid is attacker-controlled metadata: values resembling filesystem
         // paths or shell metacharacters must never be trusted as key paths.
-        if (header.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(header.kid))) {
+        if (headerObj.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(headerObj.kid))) {
           const warn = document.createElement('div');
           warn.className = 'jwt-none-warn';
           warn.textContent = 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.';
           aw.appendChild(warn);
         }
       }
+    } else if (headerOk) {
+      const hc = $('jwtHeaderClaims');
+      if (hc) { clearChildren(hc); hc.appendChild(makeMuted('Header is not a JSON object — no header claims to analyze.')); }
+      const aw = $('jwtAlgWarning');
+      if (aw) {
+        clearChildren(aw);
+        const warn = document.createElement('div');
+        warn.className = 'jwt-none-warn';
+        warn.textContent = 'Invalid header — JWT header must be a JSON object.';
+        aw.appendChild(warn);
+      }
     }
 
-    if (payload) {
+    if (payloadObj) {
       const tc = $('jwtTokenClaims');
       if (tc) {
         clearChildren(tc);
 
         // Registered claims: iss, sub, aud (truncated so a 90 KB string can't become a 90 KB DOM node)
-        if (payload.iss != null && String(payload.iss) !== '') tc.appendChild(makeMetaRow('Issuer (iss)', String(payload.iss).slice(0, 500)));
-        if (payload.sub != null && String(payload.sub) !== '') tc.appendChild(makeMetaRow('Subject (sub)', String(payload.sub).slice(0, 500)));
-        if (payload.aud != null) {
-          const audVal = Array.isArray(payload.aud) ? payload.aud.join(', ') : String(payload.aud);
+        if (payloadObj.iss != null && String(payloadObj.iss) !== '') tc.appendChild(makeMetaRow('Issuer (iss)', String(payloadObj.iss).slice(0, 500)));
+        if (payloadObj.sub != null && String(payloadObj.sub) !== '') tc.appendChild(makeMetaRow('Subject (sub)', String(payloadObj.sub).slice(0, 500)));
+        if (payloadObj.aud != null) {
+          const audVal = Array.isArray(payloadObj.aud) ? payloadObj.aud.join(', ') : String(payloadObj.aud);
           if (audVal !== '') tc.appendChild(makeMetaRow('Audience (aud)', audVal.slice(0, 1000)));
         }
 
         // Timing claims: iat (accept numeric strings too)
-        if (payload.iat != null && tsToUtc(payload.iat) !== null) {
-          const iatUtc = tsToUtc(payload.iat);
-          const iatMs = tsToMs(payload.iat);
+        if (payloadObj.iat != null && tsToUtc(payloadObj.iat) !== null) {
+          const iatUtc = tsToUtc(payloadObj.iat);
+          const iatMs = tsToMs(payloadObj.iat);
           const now = Date.now();
           const badge = makeBadge(now >= iatMs ? 'ok' : 'warn', now >= iatMs ? 'Valid' : 'Future');
           tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(iatUtc + ' '), badge));
-        } else if (payload.iat != null) {
-          tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(String(payload.iat).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
+        } else if (payloadObj.iat != null) {
+          tc.appendChild(makeMetaRowNodes('Issued At (iat)', document.createTextNode(String(payloadObj.iat).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
         } else {
           tc.appendChild(makeMetaRow('Issued At (iat)', '—'));
         }
 
         // Timing claims: nbf
-        if (payload.nbf != null && tsToUtc(payload.nbf) !== null) {
-          const nbfUtc = tsToUtc(payload.nbf);
-          const nbfMs = tsToMs(payload.nbf);
+        if (payloadObj.nbf != null && tsToUtc(payloadObj.nbf) !== null) {
+          const nbfUtc = tsToUtc(payloadObj.nbf);
+          const nbfMs = tsToMs(payloadObj.nbf);
           const now = Date.now();
           const badge = makeBadge(now >= nbfMs ? 'ok' : 'warn', now >= nbfMs ? 'Valid' : 'Future');
           tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(nbfUtc + ' '), badge));
-        } else if (payload.nbf != null) {
-          tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(String(payload.nbf).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
+        } else if (payloadObj.nbf != null) {
+          tc.appendChild(makeMetaRowNodes('Not Before (nbf)', document.createTextNode(String(payloadObj.nbf).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
         } else {
           tc.appendChild(makeMetaRow('Not Before (nbf)', '—'));
         }
 
         // Expiry claim: exp
-        if (payload.exp != null && tsToUtc(payload.exp) !== null) {
-          const expMs = tsToMs(payload.exp);
+        if (payloadObj.exp != null && tsToUtc(payloadObj.exp) !== null) {
+          const expMs = tsToMs(payloadObj.exp);
           const expDate = new Date(expMs);
           const countdown = document.createElement('span');
           countdown.id = 'jwtCountdown';
@@ -570,15 +586,18 @@ export function initJwtTool() {
           };
           updateCountdown();
           jwtStartTimer(updateCountdown);
-        } else if (payload.exp != null) {
+        } else if (payloadObj.exp != null) {
           // An exp claim exists but is not a usable timestamp — label it
           // Invalid (like iat/nbf above), not "No expiry".
-          tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(String(payload.exp).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
+          tc.appendChild(makeMetaRowNodes('Expiry (exp)', document.createTextNode(String(payloadObj.exp).slice(0, 64) + ' '), makeBadge('err', 'Invalid')));
         } else {
           const badge = makeBadge('warn', 'No expiry');
           tc.appendChild(makeMetaRowNodes('Expiry (exp)', badge, document.createTextNode(' Token does not specify an expiration claim.')));
         }
       }
+    } else if (payloadOk) {
+      const tc = $('jwtTokenClaims');
+      if (tc) { clearChildren(tc); tc.appendChild(makeMuted('Payload is not a JSON object — no registered claims to analyze.')); }
     }
 
     if (!headerOk && !payloadOk) {
@@ -588,8 +607,10 @@ export function initJwtTool() {
       status.appendChild(makeBadge('ok', 'Decoded'));
       status.appendChild(document.createTextNode(' Token decoded successfully. Verify signature below.'));
     }
-    focusResult(status);
-  });
+    if (!skipFocus) focusResult(status);
+  }
+
+  jwtDecodeBtn.addEventListener('click', () => runJwtDecode());
 
   const jwtVerifyBtn = $('jwtVerifyBtn');
   const jwtSecretKey = $('jwtSecretKey');
@@ -646,6 +667,11 @@ export function initJwtTool() {
         if ($('jwtInput')) $('jwtInput').focus();
         return;
       }
+      if (token.length > 100 * 1024) {
+        jwtVerifyStatus.appendChild(makeBadge('err', 'Token too large'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' JWT exceeds 102,400 characters (100 KiB) — paste a smaller token.'));
+        return;
+      }
 
       // Always parse the header from the CURRENT input — a cached header
       // from an earlier Decode belongs to a different token once the text
@@ -661,9 +687,9 @@ export function initJwtTool() {
           }
         }
       }
-      if (!activeHeader) {
+      if (!isPlainJsonObject(activeHeader)) {
         jwtVerifyStatus.appendChild(makeBadge('err', 'Invalid Header'));
-        jwtVerifyStatus.appendChild(document.createTextNode(' Could not parse JWT header JSON — click Decode Token first.'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' Could not parse JWT header JSON object — click Decode Token first.'));
         return;
       }
 
@@ -792,6 +818,10 @@ export function initJwtTool() {
         payload: pEl ? pEl.textContent : '—',
         sig: sEl ? sEl.textContent : '—',
         status: $('jwtStatus') ? $('jwtStatus').innerHTML : '',
+        lastToken: jwtLastToken,
+        wasDecoded: (!!hEl && hEl.textContent !== '—') || (!!pEl && pEl.textContent !== '—') || (!!sEl && sEl.textContent !== '—'),
+        wasStale: !!jwtStaleEl && !jwtStaleEl.classList.contains('is-hidden'),
+        verifyStatus: jwtVerifyStatus ? jwtVerifyStatus.innerHTML : '',
       };
       jwtVerifySeq++;
       if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
@@ -809,19 +839,33 @@ export function initJwtTool() {
       jwtStopTimer();
       jwtLastToken = null;
       setJwtStale(false);
-      if (snapshot.token || snapshot.secret) {
+      if (snapshot.token || snapshot.secret || snapshot.wasDecoded) {
         showUndo('JWT fields cleared', () => {
+          if (snapshot.wasDecoded) {
+            if (snapshot.wasStale && snapshot.lastToken && inputNode) {
+              inputNode.value = snapshot.lastToken;
+              runJwtDecode({ skipFocus: true });
+            } else if (!snapshot.wasStale && snapshot.token && inputNode) {
+              inputNode.value = snapshot.token;
+              runJwtDecode({ skipFocus: true });
+            } else {
+              if (hEl) hEl.textContent = snapshot.header;
+              if (pEl) pEl.textContent = snapshot.payload;
+              if (sEl) sEl.textContent = snapshot.sig;
+              if ($('jwtStatus')) $('jwtStatus').innerHTML = snapshot.status;
+              jwtLastToken = snapshot.lastToken;
+            }
+          }
           if (inputNode) {
             inputNode.value = snapshot.token;
             inputNode.dispatchEvent(new Event('input', { bubbles: true }));
           }
           if (jwtSecretKey) jwtSecretKey.value = snapshot.secret;
-          if (hEl) hEl.textContent = snapshot.header;
-          if (pEl) pEl.textContent = snapshot.payload;
-          if (sEl) sEl.textContent = snapshot.sig;
-          if ($('jwtStatus')) $('jwtStatus').innerHTML = snapshot.status;
-          if (snapshot.token) jwtDecodeBtn.click();
-          else syncJwtActions();
+          if (!snapshot.wasStale && snapshot.verifyStatus && jwtVerifyStatus) {
+            jwtVerifyStatus.innerHTML = snapshot.verifyStatus;
+          }
+          syncJwtStale();
+          syncJwtActions();
           inputNode?.focus();
         });
       }

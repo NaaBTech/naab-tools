@@ -170,6 +170,8 @@ NaaBTools/
 │   ├── precache-budget.json        # Measured baseline + centrally defined thresholds
 │   ├── test-precache-budget.mjs    # Fixture tests for budget accounting
 │   ├── test-release-gate.mjs       # Fixture tests for the SW cache-version gate
+│   ├── sync-shell.mjs              # Checks/syncs shared header/sidebar/footer shell across HTML pages
+│   ├── build-dist.mjs              # Populates/verifies gitignored dist/ static deploy bundle
 │   └── release.mjs                 # One command: sitemap + SW reminder + all CI gates + budget
 ├── assets/                         # Brand media, application icons, and PWA manifest
 │   ├── favicon.svg                 # Primary brand favicon SVG
@@ -197,6 +199,7 @@ NaaBTools/
 │   │   ├── pwa.js                  # beforeinstallprompt capture + Install button reveal
 │   │   └── navigation.js           # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
 │   ├── workers/                    # Background Web Workers for non-blocking computation
+│   │   ├── aes-worker.js           # Background PBKDF2 + AES-256-GCM worker for encrypt/decrypt
 │   │   └── hash-worker.js          # Background MD5/SHA-3 computation for file hashing
 │   └── tools/                      # Standalone browser-native tool modules
 │       ├── encoder.js              # Encoder / Decoder logic (pure codecs at module scope)

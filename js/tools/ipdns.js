@@ -251,6 +251,18 @@ export function initIpdnsTool() {
   // Guard against out-of-order responses when the user fires several
   // lookups quickly: only the latest request may touch the DOM.
   let lookupSeq = 0;
+  let lookupAbortCtrl = null;
+  function resetLookupAbort() {
+    if (lookupAbortCtrl) {
+      try { lookupAbortCtrl.abort(); } catch { /* ignore */ }
+      lookupAbortCtrl = null;
+    }
+  }
+  function beginLookupSignal() {
+    resetLookupAbort();
+    lookupAbortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    return lookupAbortCtrl ? lookupAbortCtrl.signal : undefined;
+  }
 
   function setStatusEl(el, ...nodes) {
     if (!el) return;
@@ -324,30 +336,36 @@ export function initIpdnsTool() {
     const myIp = $('lookupMyIp');
     if (!lookupBtn.disabled && !(myIp && myIp.disabled)) return;
     lookupSeq++;
+    resetLookupAbort();
     lookupBtn.disabled = false;
     if (myIp) myIp.disabled = false;
     resetLookupView();
     setStatusEmpty('Input changed', 'Previous lookup cancelled — press Lookup to search the new value.');
   }
 
-  async function fetchWithFallback(urls, options = {}, timeoutMs = 6000) {
+  async function fetchWithFallback(urls, options = {}, timeoutMs = 6000, externalSignal) {
     let lastErr = new Error('All service endpoints failed to respond');
     if (typeof AbortController === 'undefined') {
       // Very old browsers: single attempt without timeout support
       for (const url of urls) {
+        if (externalSignal && externalSignal.aborted) throw new DOMException('Aborted', 'AbortError');
         try {
           const res = await fetch(url, options);
           if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
           return await res.json();
         } catch (err) {
+          if (externalSignal && externalSignal.aborted) throw err;
           lastErr = err;
         }
       }
       throw lastErr;
     }
     for (const url of urls) {
+      if (externalSignal && externalSignal.aborted) throw new DOMException('Aborted', 'AbortError');
       try {
         const ctrl = new AbortController();
+        const onExtAbort = () => { try { ctrl.abort(); } catch { /* ignore */ } };
+        if (externalSignal) externalSignal.addEventListener('abort', onExtAbort, { once: true });
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         try {
           const res = await fetch(url, { ...options, signal: ctrl.signal });
@@ -355,8 +373,10 @@ export function initIpdnsTool() {
           return await res.json();
         } finally {
           clearTimeout(timer);
+          if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
         }
       } catch (err) {
+        if (externalSignal && externalSignal.aborted) throw new DOMException('Aborted', 'AbortError');
         lastErr = err && err.name === 'AbortError' ? new Error(`Request timed out after ${timeoutMs}ms (${new URL(url).hostname})`) : err;
         continue;
       }
@@ -367,6 +387,7 @@ export function initIpdnsTool() {
 // allowFocus=false keeps programmatic lookups from stealing focus
 async function lookupIp(ip, allowFocus = true) {
     const mySeq = ++lookupSeq;
+    const signal = beginLookupSignal();
     const myIp = $('lookupMyIp');
     lookupBtn.disabled = true;
     if (myIp) myIp.disabled = true;
@@ -387,8 +408,9 @@ async function lookupIp(ip, allowFocus = true) {
     async function fetchIpWithFallback() {
       let lastErr = new Error('All IP endpoints failed to respond');
       for (const url of urls) {
+        if (mySeq !== lookupSeq || (signal && signal.aborted)) throw new DOMException('Aborted', 'AbortError');
         try {
-          const data = await fetchWithFallback([url]);
+          const data = await fetchWithFallback([url], {}, 6000, signal);
           if (data && data.success === false) {
             lastErr = new Error(data.message || 'Lookup failed for this provider');
             continue;
@@ -401,6 +423,7 @@ async function lookupIp(ip, allowFocus = true) {
           }
           return data;
         } catch (e) {
+          if (mySeq !== lookupSeq || (signal && signal.aborted) || (e && e.name === 'AbortError')) throw e;
           lastErr = e;
         }
       }
@@ -431,30 +454,49 @@ async function lookupIp(ip, allowFocus = true) {
     }
   }
 
-  // Race several DoH endpoints in parallel — the first valid JSON wins and
-  // the rest are aborted. Far more resilient than sequential fallback when a
-  // provider is filtered or slow (worst case is one timeout, not N).
-  async function fetchDohRace(urls, timeoutMs = 6000) {
+  // Race several DoH endpoints in parallel — the first valid, non-SERVFAIL
+  // JSON wins and the rest are aborted. Far more resilient than sequential
+  // fallback when a provider is filtered or returning transient SERVFAIL (worst
+  // case is one timeout, not N). If every provider answers SERVFAIL, surface that
+  // instead of a generic unreachable error.
+  async function fetchDohRace(urls, timeoutMs = 6000, externalSignal) {
     const options = { headers: { Accept: 'application/dns-json' } };
+    if (externalSignal && externalSignal.aborted) throw new DOMException('Aborted', 'AbortError');
     if (typeof Promise.any !== 'function' || typeof AbortController === 'undefined') {
-      return fetchWithFallback(urls, options, timeoutMs);
+      return fetchWithFallback(urls, options, timeoutMs, externalSignal);
     }
     const ctrls = [];
+    const onExtAbort = () => ctrls.forEach((c) => { try { c.abort(); } catch { /* ignore */ } });
+    if (externalSignal) externalSignal.addEventListener('abort', onExtAbort, { once: true });
+    let servfailFallback = null;
     try {
       const attempts = urls.map((url) => (async () => {
         const ctrl = new AbortController();
         ctrls.push(ctrl);
+        if (externalSignal && externalSignal.aborted) ctrl.abort();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         try {
           const res = await fetch(url, { ...options, signal: ctrl.signal });
           if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
-          return await res.json();
+          const data = await res.json();
+          if (!data || typeof data.Status !== 'number') {
+            throw new Error(`Invalid DoH response from ${new URL(url).hostname}`);
+          }
+          if (data.Status === DNS_RCODE.SERVFAIL) {
+            if (!servfailFallback) servfailFallback = data;
+            throw new Error(`SERVFAIL from ${new URL(url).hostname}`);
+          }
+          return data;
         } finally {
           clearTimeout(timer);
         }
       })());
       return await Promise.any(attempts);
+    } catch (err) {
+      if (servfailFallback && !(externalSignal && externalSignal.aborted)) return servfailFallback;
+      throw err;
     } finally {
+      if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
       ctrls.forEach((c) => { try { c.abort(); } catch { /* ignore */ } });
     }
   }
@@ -482,12 +524,15 @@ async function lookupIp(ip, allowFocus = true) {
   // HackerTarget serves a full-zone DNS dump over plain HTTPS text (CORS
   // enabled). Free quota is limited (~50/day), so it runs ONLY after all
   // DoH queries failed — never raced on every lookup.
-  async function tryHackertargetFallback(domain) {
+  async function tryHackertargetFallback(domain, externalSignal) {
+    if (externalSignal && externalSignal.aborted) return null;
     const url = `https://api.hackertarget.com/dnslookup/?q=${encodeURIComponent(domain)}`;
     let text = null;
     try {
       if (typeof AbortController !== 'undefined') {
         const ctrl = new AbortController();
+        const onExtAbort = () => { try { ctrl.abort(); } catch { /* ignore */ } };
+        if (externalSignal) externalSignal.addEventListener('abort', onExtAbort, { once: true });
         const timer = setTimeout(() => ctrl.abort(), 9000);
         try {
           const res = await fetch(url, { signal: ctrl.signal });
@@ -497,6 +542,7 @@ async function lookupIp(ip, allowFocus = true) {
           if (text && text.length > 50000) text = text.slice(0, 50000);
         } finally {
           clearTimeout(timer);
+          if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
         }
       } else {
         const res = await fetch(url);
@@ -523,17 +569,10 @@ async function lookupIp(ip, allowFocus = true) {
 
   async function lookupDomain(domain, allowFocus = true) {
     const mySeq = ++lookupSeq;
+    const signal = beginLookupSignal();
     const myIp = $('lookupMyIp');
     lookupBtn.disabled = true;
     if (myIp) myIp.disabled = true;
-    const releaseButtons = () => {
-      // Re-enable unless a newer lookup has already taken over the UI
-      // (its own finally will manage the buttons then).
-      if (mySeq === lookupSeq) {
-        lookupBtn.disabled = false;
-        if (myIp) myIp.disabled = false;
-      }
-    };
     // Wire name: IDN lookups must use punycode or every provider returns 400.
     const qname = domainToAscii(domain) || domain;
     setStatusSpinner('Resolving DNS for ' + domain + (qname !== domain ? ` (${qname})` : '') + '...');
@@ -546,7 +585,7 @@ async function lookupIp(ip, allowFocus = true) {
     // of 4 keeps total time ~ one race timeout in the worst case.
     const queryOne = async (t) => {
       try {
-        const data = await fetchDohRace(dohEndpoints(qname, t), 6000);
+        const data = await fetchDohRace(dohEndpoints(qname, t), 6000, signal);
         return normalizeDohAnswer(t, data);
       } catch {
         return { type: t, answers: '—', count: 0, success: false, dnsStatus: -1 };
@@ -554,13 +593,14 @@ async function lookupIp(ip, allowFocus = true) {
     };
     const queryPromises = [];
     for (let i = 0; i < types.length; i += 4) {
+      if (mySeq !== lookupSeq || (signal && signal.aborted)) return;
       const batch = types.slice(i, i + 4).map(queryOne);
       queryPromises.push(...batch);
       if (i + 4 < types.length) {
         // Let the first batch settle before firing the next — bounds peak
         // sockets without serializing the whole lookup.
         await Promise.allSettled(batch);
-        if (mySeq !== lookupSeq) { releaseButtons(); return; }
+        if (mySeq !== lookupSeq) return;
       }
     }
 
@@ -576,7 +616,7 @@ async function lookupIp(ip, allowFocus = true) {
       // Every DoH provider filtered -> try the plain-HTTPS fallback API once.
       if (outcome === 'noresponse') {
         setStatusSpinner('DoH unreachable — trying fallback provider...');
-        const fb = await tryHackertargetFallback(qname);
+        const fb = await tryHackertargetFallback(qname, signal);
         if (mySeq !== lookupSeq) return;
         if (fb) {
           rows = fb.rows;
@@ -656,6 +696,7 @@ async function lookupIp(ip, allowFocus = true) {
     // usable again the moment connectivity returns instead of waiting for a
     // six-second fetch timeout.
     lookupSeq++;
+    resetLookupAbort();
     lookupBtn.disabled = false;
     const myIp = $('lookupMyIp');
     if (myIp) myIp.disabled = false;
@@ -764,8 +805,11 @@ async function lookupIp(ip, allowFocus = true) {
   // early return: as soon as any IPv4 is found we resolve without waiting
   // for the slowest provider (worst case is one timeout, not N).
   // Stragglers are aborted via a shared AbortController to save data.
-  async function detectPublicIp() {
+  async function detectPublicIp(externalSignal) {
+    if (externalSignal && externalSignal.aborted) throw new DOMException('Aborted', 'AbortError');
     const master = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const onExtAbort = () => { try { if (master) master.abort(); } catch { /* ignore */ } };
+    if (externalSignal && master) externalSignal.addEventListener('abort', onExtAbort, { once: true });
     const signal = master ? master.signal : undefined;
     const jobs = [
       tryFetchJson('https://api.ipify.org?format=json', 5000, signal),
@@ -777,6 +821,10 @@ async function lookupIp(ip, allowFocus = true) {
     let settled = 0;
     let done = false;
     return new Promise((resolve, reject) => {
+      const finish = (fn, arg) => {
+        if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+        fn(arg);
+      };
       jobs.forEach((job) => {
         Promise.resolve(job).then((data) => {
           if (done) return;
@@ -786,7 +834,7 @@ async function lookupIp(ip, allowFocus = true) {
           if (ip && isIPv4(ip)) {
             done = true;
             try { if (master) master.abort(); } catch { /* ignore */ }
-            resolve({ ip, version: 'IPv4' });
+            finish(resolve, { ip, version: 'IPv4' });
           }
         }).catch(() => {}).finally(() => {
           settled++;
@@ -794,10 +842,10 @@ async function lookupIp(ip, allowFocus = true) {
             // All done, no IPv4 found — look for any IPv6, else fail
             for (const data of results) {
               const ip = extractIp(data);
-              if (ip && isIPv6(ip)) { done = true; resolve({ ip, version: 'IPv6' }); return; }
+              if (ip && isIPv6(ip)) { done = true; finish(resolve, { ip, version: 'IPv6' }); return; }
             }
             done = true;
-            reject(new Error('All public-IP endpoints failed to respond'));
+            finish(reject, new Error('All public-IP endpoints failed to respond'));
           }
         });
       });
@@ -818,12 +866,13 @@ async function lookupIp(ip, allowFocus = true) {
       // sequence, so editing the input during detection cannot be overwritten
       // by a late public-IP result.
       const mySeq = ++lookupSeq;
+      const signal = beginLookupSignal();
       btn.disabled = true;
       lookupBtn.disabled = true;
       setStatusSpinner('Fetching your public IP...');
 
       try {
-        const found = await detectPublicIp();
+        const found = await detectPublicIp(signal);
         if (mySeq !== lookupSeq) return;
         $('lookupInput').value = found.ip;
         toast(`Detected public ${found.version}: ${found.ip}`);

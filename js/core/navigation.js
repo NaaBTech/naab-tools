@@ -189,6 +189,7 @@ export function enhanceSelect(sel) {
     wrap.setAttribute('aria-expanded', 'false');
     wrap.removeAttribute('aria-activedescendant');
     focusIdx = -1;
+    optEls.forEach(li => li.classList.remove('focused'));
   }
 
   function updateFocus() {
@@ -652,9 +653,10 @@ export function initNavigation() {
   let backToTopBtn = document.querySelector('.back-to-top');
   if (!backToTopBtn) {
   backToTopBtn = document.createElement('button');
+  backToTopBtn.type = 'button';
   backToTopBtn.className = 'back-to-top';
   backToTopBtn.setAttribute('aria-label', 'Back to top');
-  backToTopBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
+  backToTopBtn.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
   document.body.appendChild(backToTopBtn);
   } // end if (!backToTopBtn) — wiring below applies to new or pre-existing buttons
   if (!backToTopBtn.dataset.clickBound) {

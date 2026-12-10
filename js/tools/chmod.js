@@ -221,7 +221,13 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   if (verbose) flags.push('-v');
   const flagStr = flags.length ? `${flags.join(' ')} ` : '';
   const oct = (octalStr || '755').trim();
-  const isQuoted = p.length >= 2 && ((p.startsWith('"') && p.endsWith('"')) || (p.startsWith("'") && p.endsWith("'")));
+  const inner = p.length >= 2 ? p.slice(1, -1) : '';
+  // Accept pre-quoted paths only when their delimiters cannot break out or expand:
+  // single quotes cannot contain `'`, and double quotes must not contain unescaped `"`, `$`, `` ` ``, or trailing `\`.
+  const isQuoted = p.length >= 2 && (
+    (p.startsWith("'") && p.endsWith("'") && !inner.includes("'")) ||
+    (p.startsWith('"') && p.endsWith('"') && !/(^|[^\\])(\\\\)*["$`]/.test(inner) && !/(^|[^\\])(\\\\)*\\$/.test(inner))
+  );
   const needsShellQuote = /[\s"'$`;&|()<>*?\[\]\\#~!{}]/.test(p);
   const target = (needsShellQuote && !isQuoted) ? `"${p.replace(/([\\"$`])/g, '\\$1')}"` : p;
   return `chmod ${flagStr}${oct} ${target}`;

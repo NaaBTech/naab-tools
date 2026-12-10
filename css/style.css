@@ -1521,7 +1521,8 @@ html.js .reveal:not(.visible) { transform: translateY(30px); }
 
 /* ---- Status lines: badge + text share one baseline ---- */
 #aesStatus, #jwtStatus, #jwtVerifyStatus, #cidrStatus,
-#lookupStatus, #jsonStatus {
+#lookupStatus, #jsonStatus, #hashStatus, #rxStatus,
+#shotStatus, #diffStatus, #contactStatus {
   display: inline-flex; align-items: center; gap: 8px;
   flex-wrap: wrap; font-size: 13px; line-height: 1.5;
   min-height: 24px; vertical-align: middle;
