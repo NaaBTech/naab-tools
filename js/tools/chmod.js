@@ -208,13 +208,17 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   let verbose = false;
 
   if (typeof path === 'object' && path !== null) {
-    p = (path.path || '').trim() || '/var/www/html';
+    // Absent path key keeps the default; an explicitly EMPTY path produces
+    // no command at all (silently substituting /var/www/html when the user
+    // cleared the field would target a directory they didn't choose).
+    p = path.path === undefined ? '/var/www/html' : String(path.path ?? '').trim();
     rec = Boolean(path.recursive);
     verbose = Boolean(path.verbose);
   } else {
-    p = (path || '').trim() || '/var/www/html';
+    p = String(path ?? '').trim();
     rec = Boolean(isRecursive);
   }
+  if (!p) return '';
 
   const flags = [];
   if (rec) flags.push('-R');

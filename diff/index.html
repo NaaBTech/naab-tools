@@ -268,14 +268,16 @@
         <p class="desc">Compare two texts line by line — additions highlight green, removals red, with a change summary. Everything runs locally; texts never leave your browser.</p>
 
         <div class="grid-2">
-          <label class="field"><span>Text A (original)</span>
+          <div class="field">
+            <label for="diffA"><span>Text A (original)</span></label>
             <textarea id="diffA" dir="auto" placeholder="Paste the original text..." autocomplete="off" spellcheck="false"></textarea>
             <span class="char-count" data-count-for="diffA">0 chars · 0 B</span>
-          </label>
-          <label class="field"><span>Text B (modified)</span>
+          </div>
+          <div class="field">
+            <label for="diffB"><span>Text B (modified)</span></label>
             <textarea id="diffB" dir="auto" placeholder="Paste the modified text..." autocomplete="off" spellcheck="false"></textarea>
             <span class="char-count" data-count-for="diffB">0 chars · 0 B</span>
-          </label>
+          </div>
         </div>
 
         <div class="flag-row" role="group" aria-label="Diff options">
@@ -395,7 +397,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

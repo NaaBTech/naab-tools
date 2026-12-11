@@ -695,6 +695,25 @@ try {
   );
   ok('hash large text matches MD5 + SHA3-256 vectors', true);
   ok('hash cancel button hidden again after the run', await ev(`document.getElementById('hashCancel').classList.contains('is-hidden')`));
+  // Large HMAC above the worker threshold takes the same off-thread path
+  // (HMAC-MD5 + HMAC-SHA3 in hash-worker.js) — vectors computed independently
+  // (Python hmac/hashlib over the same 300 KiB of 'a' with key 'e2e-hmac-key').
+  await ev(`(() => {
+    const inp = document.getElementById('hashInput');
+    const key = document.getElementById('hmacKey');
+    inp.value = 'a'.repeat(300 * 1024);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    if (key) { key.value = 'e2e-hmac-key'; key.dispatchEvent(new Event('input', { bubbles: true })); }
+    document.getElementById('hashGenBtn').click();
+  })()`);
+  await waitFor(
+    `document.getElementById('h-md5').textContent.trim() === '063b72d2ce0794c86fdd952547cb5980'
+      && document.getElementById('h-sha3_256').textContent.trim() === '669e211cd474d102d83118c7a1d78dd01956a0335dfb1c838167e006b02eeac0'
+      && document.getElementById('h-sha256').textContent.trim() === '61d42732a14ecf024a82eaa026b704d9d20160daf39b4d600bde1532836d5b01'`,
+    'hash large HMAC in worker'
+  );
+  ok('hash large HMAC matches MD5/HMAC-SHA3/HMAC-SHA256 vectors', true);
+  await ev(`(() => { const k = document.getElementById('hmacKey'); if (k) k.value = ''; })()`);
   // Deterministic file input helper for the Clear lifecycle tests.
   await ev(`window.__naabHashFile = (body, delay = 0, fail = false) => {
     const f = new File([body], 'race-' + Date.now() + '.txt', { type: 'text/plain' });
@@ -942,6 +961,12 @@ try {
   await click('rsGen');
   await waitFor(`!document.getElementById('rsOutput')?.classList.contains('empty')`, 'revshell output');
   ok('revshell renders target', (await text('rsOutput')).includes('8.8.8.8'));
+  // RFC 6874 %25 zone: emitted socket form must be the literal %zone.
+  await fill('rsIp', 'fe80::1%25eth0');
+  await fill('rsPort', '4444');
+  await click('rsGen');
+  await waitFor(`(document.getElementById('rsOutput')?.textContent || '').includes('fe80::1%eth0')`, 'revshell zone normalized');
+  ok('revshell %25 zone normalized to literal zone', !(await text('rsOutput')).includes('%25eth0'));
   drainErrors('revshell interact');
   await a11y('revshell');
   }
@@ -1041,6 +1066,32 @@ try {
   await click('jwtDecodeBtn');
   await waitFor(`/Invalid header/.test(document.getElementById('jwtAlgWarning')?.textContent || '')`, 'jwt non-object header warning');
   ok('jwt rejects non-object JSON header safely', /JSON object/i.test(await text('jwtAlgWarning')) && /not a JSON object/i.test(await text('jwtTokenClaims')));
+  // crit enforcement (UI): a correctly-signed token carrying an unsupported
+  // critical extension must warn on decode and refuse verification.
+  const critToken = await ev(`(async () => {
+    const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    const te = new TextEncoder();
+    const hdr = b64u(te.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT', crit: ['exp2'], exp2: 1 })));
+    const pay = b64u(te.encode(JSON.stringify({ sub: 'e2e-crit' })));
+    const key = await crypto.subtle.importKey('raw', te.encode('your-256-bit-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, te.encode(hdr + '.' + pay));
+    return hdr + '.' + pay + '.' + b64u(sig);
+  })()`);
+  await fill('jwtInput', critToken);
+  await click('jwtDecodeBtn');
+  await waitFor(`/Critical|crit/i.test(document.getElementById('jwtAlgWarning')?.textContent || '')`, 'jwt crit warning');
+  ok('jwt crit header warns on decode', /Critical|crit/i.test(await text('jwtAlgWarning')));
+  await fill('jwtSecretKey', 'your-256-bit-secret');
+  await click('jwtVerifyBtn');
+  await waitFor(`/Critical/.test(document.getElementById('jwtVerifyStatus')?.textContent || '')`, 'jwt crit verify refusal');
+  ok('jwt crit token refused at verify', !/Signature Valid/.test(await text('jwtVerifyStatus')));
+  // Non-canonical base64url (non-zero pad bits in the signature segment)
+  // decodes tolerantly but is flagged for strict verifiers.
+  await click('jwtSampleBtn');
+  await ev(`(() => { const el = document.getElementById('jwtInput'); el.value = el.value.slice(0, -1) + 'd'; })()`);
+  await click('jwtDecodeBtn');
+  await waitFor(`/Non-canonical/.test(document.getElementById('jwtAlgWarning')?.textContent || '')`, 'jwt non-canonical warning');
+  ok('jwt non-canonical base64url flagged', /Non-canonical/.test(await text('jwtAlgWarning')));
   drainErrors('jwt interact');
   await a11y('jwt');
   }
@@ -1388,6 +1439,23 @@ try {
   ok('hash undo restores the cleared input', await ev(`(document.getElementById('hashInput')?.value || '') === 'changed after hashing'`));
   ok('hash undo restores character counter', await ev(`!/^0 chars/.test(document.querySelector('[data-count-for="hashInput"]')?.textContent || '')`));
   ok('hash undo preserves stale warning and keeps copy disabled for edited input', await ev(`!document.getElementById('hashStale')?.classList.contains('is-hidden') && !!document.querySelector('.hash-row .copy')?.disabled`));
+  // Keyboard undo: Ctrl+Z restores from the empty post-Clear textarea (the
+  // focus most Clear handlers leave behind — native undo has nothing there)
+  // and from non-editable focus, but NOT inside a textarea with content
+  // (native text undo wins there).
+  await fill('hashInput', 'typed for ctrl-z');
+  await click('hashClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash ctrl-z undo bar');
+  await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z in empty post-clear textarea restores input', await ev(`(document.getElementById('hashInput')?.value || '') === 'typed for ctrl-z' && !document.querySelector('.undo-bar.show')`));
+  await fill('hashInput', 'second round');
+  await click('hashClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash ctrl-z undo bar 2');
+  await fill('hashInput', 'user typing');
+  await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z with typed content keeps native undo (no restore)', await ev(`(document.getElementById('hashInput')?.value || '') === 'user typing' && !!document.querySelector('.undo-bar.show button')`));
+  await ev(`document.getElementById('hashClear').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z outside editable fields restores cleared input', await ev(`(document.getElementById('hashInput')?.value || '') === 'second round' && !document.querySelector('.undo-bar.show')`));
   await fill('hashInput', 'ctrl-enter probe');
   await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`);
   await waitFor(`(document.getElementById('h-sha1')?.textContent || '').length === 40`, 'hash ctrl+enter');

@@ -22,7 +22,8 @@
 function fmtSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 // Grapheme-aware length: emoji/ZWJ sequences count as users see them.
@@ -103,8 +104,12 @@ export function initCounters() {
         out.textContent = countText(targetValue(target));
       } catch { /* best-effort */ }
     };
-    const update = () => {
-      if (document.hidden || !window.requestAnimationFrame) {
+    const update = (e) => {
+      // Programmatic (untrusted) input events — Undo restores, Clear, sample
+      // loaders, file drops — are discrete completed actions: refresh the
+      // readout synchronously instead of leaving a stale value until the
+      // next animation frame. Trusted typing keeps the rAF coalescing above.
+      if (!e || e.isTrusted === false || document.hidden || !window.requestAnimationFrame) {
         run();
         return;
       }

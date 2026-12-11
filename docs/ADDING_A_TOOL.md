@@ -75,6 +75,9 @@ forbidden by CI (`validate.py` fails on any reference).
   `bump-sitemap.cjs --check` (CI) fail or the bump throw.
 - `sw.js` → add `./<slug>/` (+ `./js/tools/<slug>.js`) to `APP_SHELL`
   **and** bump `SW_VERSION` (else offline clients strand on the old shell).
+- `_headers` → add the exact-path `/<slug>/` `Cache-Control: no-cache` rule
+  (directory URLs are not matched by `/*.html` on Pages/Netlify;
+  `validate.py` asserts parity with the routed directory list).
 - `scripts/validate.py` → add the slug to its gated tool set and
   `_CAT_TO_DATA` category map (breadcrumb category names must match
   `toolMeta`); its failure messages name the exact rule either way.

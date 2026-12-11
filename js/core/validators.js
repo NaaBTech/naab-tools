@@ -91,6 +91,15 @@ export function isDomain(str) {
   // Letters (incl. Unicode IDN), or internationalized punycode (xn--...) which mixes letters,
   // digits and hyphens but never starts/ends with one
   if (!/^(?:[a-z\u00a1-\uffff]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/u.test(tld)) return false;
+  // DNS limits apply to the ENCODED (punycode) wire form, not JS characters:
+  // a 58-char CJK label passes the char check above but encodes past 63 bytes.
+  if (/[^\x00-\x7F]/.test(s)) {
+    try {
+      const ascii = new URL('http://' + s).hostname;
+      if (!ascii || ascii.length > 253) return false;
+      if (ascii.split('.').some((l) => !l || l.length > 63)) return false;
+    } catch { return false; }
+  }
   return true;
 }
 

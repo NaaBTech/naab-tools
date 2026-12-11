@@ -17,9 +17,17 @@
  * and detects algorithmic security vulnerabilities (e.g. alg:none, key confusion).
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, makeSpinner, b64urlDecode, b64urlToBytes, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeMuted, makeSpinner, b64urlDecode, b64urlToBytes, bytesToB64, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
+import { findDuplicateKey } from './json.js';
 
-export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
+// Object.hasOwn is ES2022 (Safari 15.4+); fall back for older engines so a
+// missing intrinsic can't crash the whole module on a proto-name alg/crit.
+const hasOwn = (o, k) => (Object.hasOwn ? Object.hasOwn(o, k) : Object.prototype.hasOwnProperty.call(o, k));
+
+// Null-prototype record: alg values like "constructor"/"__proto__" must
+// MISS the lookup instead of hitting Object.prototype members (which made
+// the case-sensitive lookup report them as supported / return undefined).
+export const SUPPORTED_JWT_ALGORITHMS = Object.freeze(Object.assign(Object.create(null), {
   HS256: { type: 'HMAC', hash: 'SHA-256' },
   HS384: { type: 'HMAC', hash: 'SHA-384' },
   HS512: { type: 'HMAC', hash: 'SHA-512' },
@@ -32,9 +40,30 @@ export const SUPPORTED_JWT_ALGORITHMS = Object.freeze({
   ES256: { type: 'ECDSA', hash: 'SHA-256', namedCurve: 'P-256', coordBytes: 32 },
   ES384: { type: 'ECDSA', hash: 'SHA-384', namedCurve: 'P-384', coordBytes: 48 },
   ES512: { type: 'ECDSA', hash: 'SHA-512', namedCurve: 'P-521', coordBytes: 66 }
-});
+}));
 
 const SUPPORTED_ALG_LIST = Object.keys(SUPPORTED_JWT_ALGORITHMS).join(', ');
+
+// RFC 7515 §4.3 crit enforcement. Returns an error string, or null when the
+// header has no crit. This tool implements NO critical extensions, so any
+// well-formed crit is unsupported; malformed crit (non-array, empty,
+// non-string entries, reserved names, names absent from the header) is a
+// protocol violation. Either way verification must refuse: unknown crit
+// extensions can change payload semantics the display would misreport.
+const JWT_RESERVED_HEADER_PARAMS = new Set(['alg', 'cty', 'crit', 'jku', 'jwk', 'kid', 'typ', 'x5c', 'x5t', 'x5t#S256', 'x5u']);
+export function critHeaderError(header) {
+  if (!header || typeof header !== 'object' || !('crit' in header)) return null;
+  const crit = header.crit;
+  if (!Array.isArray(crit) || crit.length === 0) {
+    return 'Invalid crit header: must be a non-empty array of strings (RFC 7515 §4.3).';
+  }
+  for (const name of crit) {
+    if (typeof name !== 'string' || !name) return 'Invalid crit header: every entry must be a non-empty string.';
+    if (JWT_RESERVED_HEADER_PARAMS.has(name)) return `Invalid crit header: "${name}" is a standard header parameter and must not be listed as critical.`;
+    if (!hasOwn(header, name)) return `Invalid crit header: "${name}" is listed as critical but is not present in the header.`;
+  }
+  return `Unsupported critical extension(s) (${crit.join(', ')}) — this tool implements no crit extensions and refuses to verify a token whose semantics it cannot evaluate.`;
+}
 
 async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
   const trimmed = String(secretOrKey).trim();
@@ -136,10 +165,44 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
     throw new Error('JWT must have 3 parts (header.payload.signature) to verify signature');
   }
 
-  const normalizedAlg = String(alg || '').toUpperCase().trim();
-  const spec = SUPPORTED_JWT_ALGORITHMS[normalizedAlg];
+  // alg is case-SENSITIVE and exact (RFC 7515 §4.1): "hs256", " HS256 " and
+  // non-string alg values are all invalid — no trimming/coercion. hasOwn on
+  // the null-prototype record keeps "constructor"/"__proto__" from matching.
+  const normalizedAlg = typeof alg === 'string' ? alg : '';
+  const spec = hasOwn(SUPPORTED_JWT_ALGORITHMS, normalizedAlg) ? SUPPORTED_JWT_ALGORITHMS[normalizedAlg] : undefined;
   if (!spec) {
     throw new Error(`Unsupported or unrecognized algorithm "${alg}". Supported: ${SUPPORTED_ALG_LIST}.`);
+  }
+
+  // Header strictness lives in the exported verifier itself (not only the
+  // UI handler): decodable JSON object, no duplicate keys, crit rules —
+  // a caller passing alg explicitly must not bypass them.
+  let headerObj;
+  let headerText;
+  try {
+    headerText = b64urlDecode(parts[0]);
+    headerObj = JSON.parse(headerText);
+  } catch {
+    throw new Error('Invalid JWT header: could not decode the header segment (Base64URL/JSON).');
+  }
+  if (!isPlainJsonObject(headerObj)) {
+    throw new Error('Invalid JWT header: header must be a JSON object.');
+  }
+  const critErr = critHeaderError(headerObj);
+  if (critErr) throw new Error(critErr);
+  const dupHeaderKey = findDuplicateKey(headerText);
+  if (dupHeaderKey !== null) {
+    throw new Error(`Duplicate header key "${dupHeaderKey}" — refusing to verify a token whose JSON reading is ambiguous.`);
+  }
+  try {
+    const dupPayloadKey = findDuplicateKey(b64urlDecode(parts[1]));
+    if (dupPayloadKey !== null) {
+      throw new Error(`Duplicate payload key "${dupPayloadKey}" — refusing to verify a token whose JSON reading is ambiguous.`);
+    }
+  } catch (e) {
+    if (e && /Duplicate payload key/.test(e.message || '')) throw e;
+    // Undecodable payload segment: the signature below still covers the raw
+    // signing input; duplicate scanning is best-effort for this segment.
   }
 
   const signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);
@@ -419,13 +482,32 @@ export function initJwtTool() {
       return;
     }
 
+    // Canonical-base64url check per segment. Decoding stays tolerant (a
+    // debugger should show what liberal parsers see), but non-canonical
+    // segments — standard-alphabet '+'/'/' or non-zero trailing pad bits
+    // ('QR' where 'QQ' is canonical) — are flagged, since strict JWS
+    // stacks reject them. Mere '=' padding presence is not flagged.
+    const segCanonical = (seg) => {
+      try {
+        const recanon = bytesToB64(b64urlToBytes(seg)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        return recanon === seg.replace(/=+$/, '');
+      } catch { return false; }
+    };
+    const hasNonCanonical = parts.some((seg) => !!seg && !segCanonical(seg));
+
     let header = null;
     let payload = null;
     let headerOk = false;
     let payloadOk = false;
+    // Keep the decoded texts: JSON.parse is last-wins for duplicate keys, so
+    // a header like {"alg":"none","alg":"HS256"} would otherwise decode and
+    // verify as HS256 with no hint of the differential.
+    let headerText = '';
+    let payloadText = '';
 
     try {
-      header = JSON.parse(b64urlDecode(parts[0]));
+      headerText = b64urlDecode(parts[0]);
+      header = JSON.parse(headerText);
       headerOk = true;
       $('jwtHeader').textContent = prettyJson(header);
     } catch {
@@ -433,7 +515,8 @@ export function initJwtTool() {
     }
 
     try {
-      payload = JSON.parse(b64urlDecode(parts[1]));
+      payloadText = b64urlDecode(parts[1]);
+      payload = JSON.parse(payloadText);
       payloadOk = true;
       $('jwtPayload').textContent = prettyJson(payload);
     } catch {
@@ -456,7 +539,9 @@ export function initJwtTool() {
       const hc = $('jwtHeaderClaims');
       if (hc) {
         clearChildren(hc);
-        hc.appendChild(makeMetaRow('Algorithm (alg)', String(headerObj.alg || '—').slice(0, 64)));
+        hc.appendChild(makeMetaRow('Algorithm (alg)', typeof headerObj.alg === 'string'
+          ? headerObj.alg.slice(0, 64)
+          : (headerObj.alg == null ? '—' : `(non-string ${Array.isArray(headerObj.alg) ? 'array' : typeof headerObj.alg})`)));
         hc.appendChild(makeMetaRow('Token Type (typ)', String(headerObj.typ || '—').slice(0, 64)));
         hc.appendChild(makeMetaRow('Key ID (kid)', headerObj.kid != null ? String(headerObj.kid).slice(0, 500) : '—'));
         if (headerObj.crit) {
@@ -471,10 +556,16 @@ export function initJwtTool() {
       const aw = $('jwtAlgWarning');
       if (aw) {
         clearChildren(aw);
-        const rawAlg = headerObj.alg == null ? '' : String(headerObj.alg).trim();
+        const algIsString = typeof headerObj.alg === 'string';
+        const rawAlg = algIsString ? headerObj.alg : '';
         const algLower = rawAlg.toLowerCase();
 
-        if (!rawAlg) {
+        if (!algIsString && headerObj.alg != null) {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = 'Invalid alg — the "alg" header parameter must be a string (RFC 7515 §4.1); this token carries a non-string value that strict verifiers reject.';
+          aw.appendChild(warn);
+        } else if (!rawAlg) {
           const warn = document.createElement('div');
           warn.className = 'jwt-none-warn';
           warn.textContent = 'Missing alg — token header has no "alg" field. A verifier cannot know how (or whether) to check the signature.';
@@ -484,10 +575,10 @@ export function initJwtTool() {
           warn.className = 'jwt-none-warn';
           warn.textContent = 'Alg:none vulnerability — token specifies algorithm "none" and requires no cryptographic signature. Never accept unsigned tokens in production.';
           aw.appendChild(warn);
-        } else if (SUPPORTED_JWT_ALGORITHMS[rawAlg.toUpperCase().trim()]) {
-          // Supported algorithms first: HS256/384/512 are standard HMAC, not
-          // "confusion risk" on their own — the confusion warning is for
-          // unknown hs* variants that can't be verified here.
+        } else if (SUPPORTED_JWT_ALGORITHMS[rawAlg]) {
+          // Supported algorithms first (exact, case-sensitive match): HS256/384/512
+          // are standard HMAC, not "confusion risk" on their own — the confusion
+          // warning is for unknown hs* variants that can't be verified here.
           if (algLower.startsWith('hs')) {
             aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
             aw.appendChild(document.createTextNode(' Standard HMAC algorithm specified. Ensure backends never accept public keys as HMAC secrets.'));
@@ -495,6 +586,13 @@ export function initJwtTool() {
             aw.appendChild(makeBadge('ok', 'Algorithm ' + rawAlg));
             aw.appendChild(document.createTextNode(' Standard signature algorithm specified.'));
           }
+        } else if (SUPPORTED_JWT_ALGORITHMS[rawAlg.toUpperCase()]) {
+          // Right algorithm, wrong case: alg values are case-sensitive, so a
+          // strict verifier rejects "hs256" even though the intent is obvious.
+          const warn = document.createElement('div');
+          warn.className = 'badge warn';
+          warn.textContent = `Algorithm names are case-sensitive — "${rawAlg}" is not "${rawAlg.toUpperCase()}"; strict verifiers will reject this token.`;
+          aw.appendChild(warn);
         } else if (algLower.startsWith('hs')) {
           const warn = document.createElement('div');
           warn.className = 'badge warn';
@@ -513,6 +611,37 @@ export function initJwtTool() {
           const warn = document.createElement('div');
           warn.className = 'jwt-none-warn';
           warn.textContent = 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.';
+          aw.appendChild(warn);
+        }
+        // crit: displayed above, but unknown/malformed critical extensions
+        // change payload semantics — verification refuses them (RFC 7515 §4.3).
+        const critErr = critHeaderError(headerObj);
+        if (critErr) {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = 'Critical header (crit) problem — ' + critErr;
+          aw.appendChild(warn);
+        }
+        // Duplicate JSON keys: JSON.parse kept only the last value, so other
+        // parsers may read a different alg/claims than shown here.
+        const dupHeaderKey = headerText ? findDuplicateKey(headerText) : null;
+        if (dupHeaderKey !== null) {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = `Duplicate header key "${dupHeaderKey}" — JSON.parse kept the last value; other parsers may disagree on this token.`;
+          aw.appendChild(warn);
+        }
+        const dupPayloadKey = payloadText ? findDuplicateKey(payloadText) : null;
+        if (dupPayloadKey !== null) {
+          const warn = document.createElement('div');
+          warn.className = 'jwt-none-warn';
+          warn.textContent = `Duplicate payload key "${dupPayloadKey}" — JSON.parse kept the last value; other parsers may disagree on this token.`;
+          aw.appendChild(warn);
+        }
+        if (hasNonCanonical) {
+          const warn = document.createElement('div');
+          warn.className = 'badge warn';
+          warn.textContent = 'Non-canonical base64url — a segment uses the standard alphabet or non-zero pad bits; strict verifiers will reject this token.';
           aw.appendChild(warn);
         }
       }
@@ -680,14 +809,18 @@ export function initJwtTool() {
       // from an earlier Decode belongs to a different token once the text
       // changes, and verifying with a stale alg picks the wrong path.
       let activeHeader = null;
+      let activeHeaderText = '';
+      let activePayloadText = '';
       {
         const parts = token.split('.');
         if (parts.length >= 2) {
           try {
-            activeHeader = JSON.parse(b64urlDecode(parts[0]));
+            activeHeaderText = b64urlDecode(parts[0]);
+            activeHeader = JSON.parse(activeHeaderText);
           } catch {
             activeHeader = null;
           }
+          try { activePayloadText = b64urlDecode(parts[1]); } catch { activePayloadText = ''; }
         }
       }
       if (!isPlainJsonObject(activeHeader)) {
@@ -696,15 +829,39 @@ export function initJwtTool() {
         return;
       }
 
+      // Duplicate keys are a parser-differential hazard ({"alg":"none",
+      // "alg":"HS256"}): refuse rather than verify a reading other stacks
+      // may not share.
+      const dupHeaderKey = activeHeaderText ? findDuplicateKey(activeHeaderText) : null;
+      const dupPayloadKey = activePayloadText ? findDuplicateKey(activePayloadText) : null;
+      if (dupHeaderKey !== null || dupPayloadKey !== null) {
+        jwtVerifyStatus.appendChild(makeBadge('err', 'Duplicate JSON Key'));
+        jwtVerifyStatus.appendChild(document.createTextNode(` ${dupHeaderKey !== null ? 'Header' : 'Payload'} contains the duplicate key "${dupHeaderKey !== null ? dupHeaderKey : dupPayloadKey}" — refusing to verify a token whose JSON reading is ambiguous.`));
+        return;
+      }
+
+      // crit extensions alter semantics this tool cannot evaluate (RFC 7515 §4.3).
+      const critErr = critHeaderError(activeHeader);
+      if (critErr) {
+        jwtVerifyStatus.appendChild(makeBadge('err', 'Critical Header Problem'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' ' + critErr));
+        return;
+      }
+
       const rawAlg = activeHeader && activeHeader.alg;
-      if (!rawAlg) {
+      if (rawAlg != null && typeof rawAlg !== 'string') {
+        jwtVerifyStatus.appendChild(makeBadge('err', 'Invalid Algorithm'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' Token header "alg" must be a string (RFC 7515 §4.1) — this token carries a non-string value.'));
+        return;
+      }
+      if (!rawAlg || !String(rawAlg).trim()) {
         jwtVerifyStatus.appendChild(makeBadge('err', 'Missing Algorithm'));
         jwtVerifyStatus.appendChild(document.createTextNode(' Token header does not specify an "alg" field.'));
         return;
       }
 
-      const normalizedAlg = String(rawAlg).toUpperCase().trim();
-      if (normalizedAlg === 'NONE') {
+      const normalizedAlg = String(rawAlg);
+      if (normalizedAlg.toLowerCase() === 'none') {
         jwtVerifyStatus.appendChild(makeBadge('err', 'Insecure Algorithm'));
         jwtVerifyStatus.appendChild(document.createTextNode(' Token specifies algorithm "none" and has no signature to verify.'));
         return;

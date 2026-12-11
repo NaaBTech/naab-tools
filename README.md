@@ -75,7 +75,7 @@
 | **AES Encrypt / Decrypt** | [`/aes/`](./aes/) | AES-256-GCM symmetric encryption with 16-byte salt, 12-byte IV, PBKDF2 (600k rounds), versioned v1 payloads with legacy-payload backward compatibility, weak-passphrase warning, file drag-and-drop, and explicit wrong passphrase / corrupted ciphertext detection. |
 | **Reverse Shell** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
 | **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Directory Listings, Config Files, DB Backups, Login Panels, IoT/Cameras, Vulnerabilities…) with live filter and Google Search launch. |
-| **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
+| **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, strict case-sensitive string-`alg` and RFC 7515 `crit` enforcement, duplicate-JSON-key and non-canonical base64url warnings, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and DNS.SB for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, a HackerTarget fallback API when all DoH providers are unreachable, and a DNS records & common ports quick reference. |
 | **Subnet / CIDR** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, subnet division calculator, and an IPv4 subnet & RFC 1918 private ranges cheat sheet. |
@@ -376,7 +376,7 @@ not a deployment defect.
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
 shipped JS/CSS module (`65` APP_SHELL entries covering `64` unique files,
-`1,515,322` uncompressed bytes at the `2026-12-10` audit-hardening baseline).
+`1,523,097` uncompressed bytes at the `2026-12-11` deep-audit baseline).
 `scripts/precache-budget.json` records the baseline, per-file sizes, a
 `1,600,000`-byte warning threshold and a `1,815,000`-byte hard limit.
 `node scripts/precache-budget.mjs` prints totals, categories, largest

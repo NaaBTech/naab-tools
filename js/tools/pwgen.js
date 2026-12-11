@@ -14,7 +14,7 @@
 /**
  * NaaB Tools — Password Generator Tool Module
  * Cryptographically secure generation (CSPRNG + rejection sampling),
- * guaranteed per-set coverage, unbiased Fisher-Yates shuffle, Shannon entropy.
+ * uniform over per-set-coverage passwords, exact log2(valid count) entropy.
  * Generates ONLY on explicit button click (no auto-generate on load/typing).
  */
 
@@ -166,31 +166,64 @@ export function initPwgenTool() {
       return;
     }
 
-    // 1. Fill from the full pool with unbiased rejection sampling.
-    const result = [];
-    for (let i = 0; i < len; i++) result.push(pool[secureRandomInt(pool.length)]);
-
-    // 2. Guarantee at least one char from each selected set.
-    for (let i = 0; i < sets.length && i < len; i++) {
-      result[i] = sets[i][secureRandomInt(sets[i].length)];
+    // Uniform over coverage-satisfying passwords: rejection-sample whole
+    // passwords from the pool until every selected set appears. (Overwriting
+    // the first k positions with per-set chars — the previous method — biases
+    // toward passwords with more chars from each set: P(s) ∝ ∏ countᵢ(s).)
+    // Sets are disjoint, so each pool char maps to exactly one set index.
+    const setIdxOf = new Map();
+    sets.forEach((s, idx) => { for (const ch of s) setIdxOf.set(ch, idx); });
+    const drawPassword = () => {
+      const chars = new Array(len);
+      for (let i = 0; i < len; i++) chars[i] = pool[secureRandomInt(pool.length)];
+      return chars;
+    };
+    let result = null;
+    for (let attempt = 0; attempt < 1000 && !result; attempt++) {
+      const candidate = drawPassword();
+      const seen = new Set();
+      for (const ch of candidate) seen.add(setIdxOf.get(ch));
+      if (seen.size === sets.length) result = candidate;
     }
-
-    // 3. Unbiased Fisher-Yates shuffle (CSPRNG).
-    for (let i = result.length - 1; i > 0; i--) {
-      const j = secureRandomInt(i + 1);
-      const tmp = result[i];
-      result[i] = result[j];
-      result[j] = tmp;
+    if (!result) {
+      // Practically unreachable (worst case needs ~15 attempts on average);
+      // guarantees generation can never stall if the cap is ever hit.
+      result = drawPassword();
+      for (let i = 0; i < sets.length && i < len; i++) {
+        result[i] = sets[i][secureRandomInt(sets[i].length)];
+      }
+      for (let i = result.length - 1; i > 0; i--) {
+        const j = secureRandomInt(i + 1);
+        const tmp = result[i];
+        result[i] = result[j];
+        result[j] = tmp;
+      }
     }
 
     pwOut.textContent = result.join('');
     pwOut.classList.remove('empty');
 
-    // Shannon entropy (theoretical upper bound): H = L * log2(N).
-    // Per-set coverage slightly reduces real entropy — label as approximate.
-    const entropy = len * Math.log2(pool.length);
+    // Exact entropy of the uniform-over-valid distribution: log2 of the
+    // number of length-L pool strings covering every set (inclusion-exclusion
+    // over the <=4 selected sets, BigInt counts — pool^256 is ~1665 bits).
+    let validCount = 0n;
+    for (let mask = 0; mask < (1 << sets.length); mask++) {
+      let removed = 0;
+      let bitsInMask = 0;
+      for (let i = 0; i < sets.length; i++) {
+        if (mask & (1 << i)) { removed += sets[i].length; bitsInMask++; }
+      }
+      const term = BigInt(pool.length - removed) ** BigInt(len);
+      validCount += bitsInMask % 2 ? -term : term;
+    }
+    let entropy = 0;
+    if (validCount > 0n) {
+      const bitLen = validCount.toString(2).length;
+      const shift = Math.max(0, bitLen - 53);
+      entropy = shift + Math.log2(Number(validCount >> BigInt(shift)));
+    }
     const bits = Math.round(entropy);
-    if (pwEntropyBits) pwEntropyBits.textContent = `(≈${bits} bits, theoretical max · pool of ${pool.length} chars)`;
+    if (pwEntropyBits) pwEntropyBits.textContent = `(≈${bits} bits, every selected set guaranteed · pool of ${pool.length} chars)`;
 
     let cls, label, pct;
     if (entropy < 40) { cls = 'weak'; label = 'Weak'; pct = 25; }

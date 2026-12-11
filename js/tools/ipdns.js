@@ -75,6 +75,20 @@ export function isPrivateIpTarget(v) {
       const n = ((h[6] << 16) | h[7]) >>> 0;
       return isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`);
     }
+    // Embedded-IPv4 translation prefixes: the public lookup query would
+    // carry the embedded address, so a private embedded IPv4 is still a
+    // private target. Well-known NAT64 (64:ff9b::/96, RFC 6052) embeds it
+    // in the last 32 bits; 6to4 (2002::/16, RFC 3056) in bits 16-47.
+    // The local-use NAT64 prefix (64:ff9b:1::/48) is never a public target.
+    if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0x0001) return true;
+    if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+      const n = ((h[6] << 16) | h[7]) >>> 0;
+      return isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`);
+    }
+    if (h[0] === 0x2002) {
+      const n = ((h[1] << 16) | h[2]) >>> 0;
+      if (isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`)) return true;
+    }
     // Unspecified (::), loopback (::1), and deprecated IPv4-compatible (::/96).
     if (prefixZero96 && h[5] === 0) return true;
     // ULA fc00::/7, link-local fe80::/10, deprecated site-local fec0::/10, multicast ff00::/8.
@@ -92,7 +106,8 @@ export function isPrivateIpTarget(v) {
   if (!isIPv4(s)) {
     // Internal-only hostnames identify local networks just like RFC 1918
     // addresses do — localhost, mDNS (.local), corp (.internal/.lan),
-    // residential (home.arpa, RFC 8375) and non-resolvable (.invalid).
+    // residential (home.arpa, RFC 8375), non-resolvable (.invalid/.onion/
+    // .localdomain/.alt special-use names, RFC 7686/9476).
     // Single-label intranet names and RFC 2606 .test/.example are blocked too,
     // as are known wildcard-DNS rebinding suffixes
     // (nip.io/sslip.io/xip.io/localtest.me/lvh.me).
@@ -105,7 +120,7 @@ export function isPrivateIpTarget(v) {
     const labels = host.split('.').filter(Boolean);
     if (!labels.length) return false;
     if (labels.length === 1) return true;
-    const INTERNAL_TLDS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid']);
+    const INTERNAL_TLDS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid', 'onion', 'localdomain', 'alt']);
     if (INTERNAL_TLDS.has(labels[labels.length - 1])) return true;
     if (host.endsWith('.home.arpa')) return true;
     const WILD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me'];
@@ -147,7 +162,6 @@ export const DNS_RCODE = Object.freeze({ NOERROR: 0, SERVFAIL: 2, NXDOMAIN: 3 })
 
 // Pure (testable): parse HackerTarget "TYPE : data" fallback text.
 export function parseHackertargetDoh(text) {
-  const KNOWN_TYPES = new Set(['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV', 'DS', 'DNSKEY']);
   const byType = {};
   for (const line of String(text || '').split('\n')) {
     const m = line.match(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*(.+?)\s*$/);
@@ -156,8 +170,10 @@ export function parseHackertargetDoh(text) {
     const t = m[1].toUpperCase();
     // Skip provider error lines, but never a real record value: a TXT record
     // legitimately starting with "error" (error logging enabled) is data.
+    // The exemption is TXT-only — for A/AAAA/MX/... an "error ..." value is a
+    // provider failure string, not a record, whatever the type label says.
     if (!v || /^error/i.test(m[1])) continue;
-    if (/^error/i.test(v) && !KNOWN_TYPES.has(t)) continue;
+    if (/^error/i.test(v) && t !== 'TXT') continue;
     (byType[t] = byType[t] || []).push(v);
   }
   return Object.keys(byType).length ? byType : null;

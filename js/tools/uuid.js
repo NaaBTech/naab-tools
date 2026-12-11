@@ -21,6 +21,9 @@ import { $, toast, copyText, focusResult } from '../core/utils.js';
 
 export function formatOneUuid(u, withHyphens = true, isUpper = false) {
   let hex = String(u || '').replace(/[^0-9a-fA-F]/g, '');
+  // Not a UUID-shaped value: return the input untouched instead of silently
+  // mangling it into a short/over-long hex string.
+  if (hex.length !== 32) return String(u || '');
   if (hex.length === 32 && withHyphens) {
     hex = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
   }
@@ -56,16 +59,21 @@ export function initUuidTool() {
     return formatUuidBytes(b);
   }
 
-  // Monotonicity within the same millisecond (RFC 9562 §6.2 Method 2):
-  // increment the 74-bit rand_b on same-ms bursts so rapid batches stay ordered.
+  // Monotonicity within the same millisecond (RFC 9562 §6.2 Method 1):
+  // rand_a (12 bits) is a fixed-length counter, re-seeded randomly when the
+  // millisecond changes and incremented within it; rand_b (62 bits) is
+  // freshly random for EVERY UUID. (The previous Method-2 variant incremented
+  // the whole previous random value, making same-ms successors predictable
+  // from any one UUID — Method 1 keeps ordering without that leak, because
+  // rand_a sits in more significant bits than rand_b.)
   let lastTs = 0;
-  let lastRand = null;
+  let lastCounter = null;
 
   function generateV7() {
     if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
       throw new Error('Secure random generation is unavailable in this browser');
     }
-    // 48-bit big-endian Unix timestamp (ms) + version/variant + 74 random bits.
+    // 48-bit big-endian Unix timestamp (ms) + version/variant + 12-bit rand_a counter + 62 random bits.
     const TS_MAX = 0xFFFFFFFFFFFF; // 2^48 - 1
     let ts = Date.now();
     if (ts > TS_MAX) ts = TS_MAX;
@@ -73,54 +81,43 @@ export function initUuidTool() {
     // if the system clock stepped back, reuse lastTs so ordering is preserved.
     if (ts < lastTs) ts = lastTs;
     if (ts > TS_MAX) ts = TS_MAX;
-    const rand = new Uint8Array(10);
-    crypto.getRandomValues(rand);
-    if (ts === lastTs && lastRand) {
-      // Increment in effective 74-bit space (version/variant bits excluded):
-      // incrementing the raw bytes could wrap a masked nibble (e.g. rand[0]
-      // 0x0F -> 0x10, whose top nibble is discarded on output) and break
-      // ordering. Mask first, then increment with carry that flows THROUGH
-      // the masked positions (byte 0 caps at 0x0f, byte 2 at 0x3f), so output
-      // order is guaranteed even on a full-counter burst.
-      const eff = Uint8Array.from(lastRand);
-      eff[0] &= 0x0f;
-      eff[2] &= 0x3f;
-      // Increment previous random section by 1 (big-endian) instead of fresh random
-      let carry = 1;
-      for (let i = 9; i >= 0 && carry; i--) {
-        const cap = i === 0 ? 0x0f : (i === 2 ? 0x3f : 0xff);
-        const s = eff[i] + carry;
-        if (s > cap) { eff[i] = 0; carry = 1; }
-        else { eff[i] = s; carry = 0; }
-      }
-      if (carry) {
-        // 74-bit counter overflow (needs 2^74 IDs in 1ms — unreachable in practice):
-        // bump the timestamp instead of re-randomizing so monotonicity is preserved.
-        ts = lastTs + 1;
-        if (ts > TS_MAX) {
-          // 48-bit timestamp exhausted — re-randomize to stay valid rather than overflow
-          ts = TS_MAX;
-          crypto.getRandomValues(rand);
-          // Break monotonic chain on true exhaustion (practically unreachable)
-          lastTs = 0;
-          lastRand = null;
+    // rand_b: fresh random bits for every UUID (never derived from the last).
+    const randB = new Uint8Array(8);
+    crypto.getRandomValues(randB);
+    // rand_a counter: random-seeded per millisecond, incremented within it.
+    let counter;
+    if (ts === lastTs && lastCounter !== null) {
+      counter = lastCounter + 1;
+      if (counter > 0xfff) {
+        // 12-bit counter exhausted within one millisecond (4096+ UUIDs/ms):
+        // borrow the next millisecond (RFC 9562 §6.2 allows advancing the
+        // timestamp) and restart the counter.
+        if (ts < TS_MAX) {
+          ts = lastTs + 1;
+          counter = 0;
         } else {
-          crypto.getRandomValues(rand);
+          // 48-bit timestamp exhausted — stay valid at TS_MAX with a fresh
+          // random counter (monotonic chain breaks; practically unreachable).
+          const seed = new Uint8Array(2);
+          crypto.getRandomValues(seed);
+          counter = ((seed[0] & 0x0f) << 8) | seed[1];
         }
-      } else {
-        rand.set(eff);
       }
+    } else {
+      const seed = new Uint8Array(2);
+      crypto.getRandomValues(seed);
+      counter = ((seed[0] & 0x0f) << 8) | seed[1];
     }
     lastTs = ts;
-    lastRand = Uint8Array.from(rand);
+    lastCounter = counter;
     const b = new Uint8Array(16);
     const dv = new DataView(b.buffer);
     dv.setUint16(0, Math.floor(ts / 0x100000000));
     dv.setUint32(2, ts >>> 0);
-    b[6] = (rand[0] & 0x0f) | 0x70; // version 7
-    b[7] = rand[1];
-    b[8] = (rand[2] & 0x3f) | 0x80; // variant 10
-    for (let i = 0; i < 7; i++) b[9 + i] = rand[3 + i];
+    b[6] = ((counter >> 8) & 0x0f) | 0x70; // version 7 + rand_a high 4 bits
+    b[7] = counter & 0xff; // rand_a low 8 bits
+    b[8] = (randB[0] & 0x3f) | 0x80; // variant 10 + rand_b high 6 bits
+    for (let i = 0; i < 7; i++) b[9 + i] = randB[1 + i];
     return formatUuidBytes(b);
   }
 

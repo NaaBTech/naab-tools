@@ -82,15 +82,16 @@ export function initSearch() {
   let searchSelected = -1;
   let searchMatches = [];
 
-  function storedTabs(key) {
+  function storedTabs(key, limit = 5) {
     try {
       const arr = JSON.parse(storageGet(key) || '[]');
       if (!Array.isArray(arr)) return [];
       const known = new Set(toolMeta.map((t) => t.tab));
       // Lowercase before dedupe/allowlist (matches pins.js): crafted mixed-case
       // storage then resolves to the same canonical tab instead of duplicates
-      // or silently-dropped entries.
-      return [...new Set(arr.filter((t) => typeof t === 'string').map((t) => t.toLowerCase()).filter((t) => known.has(t)))].slice(0, 5);
+      // or silently-dropped entries. The result is allowlist-bounded (<=17
+      // tabs), so an Infinity limit for Pinned is safe from crafted bloat.
+      return [...new Set(arr.filter((t) => typeof t === 'string').map((t) => t.toLowerCase()).filter((t) => known.has(t)))].slice(0, limit);
     } catch { return []; }
   }
   function recordRecent(tab) {
@@ -160,7 +161,7 @@ export function initSearch() {
     // appears exactly once in the listbox.
     const quickTabs = new Set();
     if (!tokens.length) {
-      const pinned = storedTabs(PIN_KEY);
+      const pinned = storedTabs(PIN_KEY, Infinity);
       const recent = storedTabs(RECENT_KEY).filter((t) => !pinned.includes(t));
       pinned.forEach((t) => quickTabs.add(t));
       recent.forEach((t) => quickTabs.add(t));
@@ -181,7 +182,10 @@ export function initSearch() {
 
     let html = '', idx = 0;
     Object.keys(groups).forEach(cat => {
-      html += `<div class="search-group" role="presentation">${escapeHtml(cat)}</div>`;
+      // APG listbox structure: labelled groups actually CONTAIN their
+      // options (the visual caption repeats the group label, aria-hidden
+      // so screen readers announce it once, via the group).
+      html += `<div class="search-group-wrap" role="group" aria-label="${escapeHtml(cat)}"><div class="search-group" aria-hidden="true">${escapeHtml(cat)}</div>`;
       groups[cat].forEach(t => {
         const url = escapeHtml(rootPath + t.tab + '/');
         const tab = escapeHtml(t.tab);
@@ -191,6 +195,7 @@ export function initSearch() {
         html += `<a href="${url}" class="search-item" id="search-item-${idx}" role="option" aria-selected="false" tabindex="-1" data-tab="${tab}" data-idx="${idx}"><span class="sname">${escapeHtml(t.name)}</span><span class="scat">${escapeHtml(t.cat)}</span></a>`;
         idx++;
       });
+      html += `</div>`;
     });
 
     searchResults.innerHTML = html;
@@ -264,13 +269,23 @@ export function initSearch() {
     const isOpen = searchResults.classList.contains('show');
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (!isOpen) { renderSearchResults(searchInput.value); return; }
+      // Closed -> open AND select the first item in the same press (the
+      // previous open-only press needed a second ArrowDown to do anything).
+      if (!isOpen) {
+        renderSearchResults(searchInput.value);
+        if (searchMatches.length) { searchSelected = 0; updateSearchSelection(); }
+        return;
+      }
       if (searchMatches.length === 0) return;
       searchSelected = searchSelected < 0 ? 0 : (searchSelected + 1) % searchMatches.length;
       updateSearchSelection();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!isOpen) { renderSearchResults(searchInput.value); return; }
+      if (!isOpen) {
+        renderSearchResults(searchInput.value);
+        if (searchMatches.length) { searchSelected = searchMatches.length - 1; updateSearchSelection(); }
+        return;
+      }
       if (searchMatches.length === 0) return;
       searchSelected = searchSelected <= 0 ? searchMatches.length - 1 : searchSelected - 1;
       updateSearchSelection();

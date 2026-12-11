@@ -267,10 +267,11 @@
         <h1>JSON Parser</h1>
         <p class="desc">Format, validate, minify and inspect JSON with a syntax-highlighted view and a collapsible tree. Click a tree node to highlight its region; errors report the exact line and column.</p>
 
-        <label class="field"><span>Input</span>
+        <div class="field">
+          <label for="jsonInput"><span>Input</span></label>
           <textarea id="jsonInput" dir="auto" placeholder="Paste or type JSON data here..." autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="jsonInput">0 chars · 0 B</span>
-        </label>
+        </div>
         <div class="field u-mt10">
           <span>Or load a .json file (drag &amp; drop / browse, max 5 MB)</span>
           <div id="jsonDropZone" class="dropzone" role="button" tabindex="0" aria-label="Drop a .json file here or click to browse">
@@ -408,7 +409,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

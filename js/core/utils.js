@@ -177,8 +177,13 @@ export async function copyText(text) {
 // disappears after the timeout (or when replaced by a newer Clear).
 let undoEl = null;
 let undoTimer = null;
+let undoKeyHandler = null;
 function hideUndo() {
   if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
+  if (undoKeyHandler) {
+    try { document.removeEventListener('keydown', undoKeyHandler, true); } catch { /* ignore */ }
+    undoKeyHandler = null;
+  }
   if (undoEl) undoEl.classList.remove('show');
 }
 export function showUndo(message, onUndo, duration = 8000) {
@@ -192,6 +197,10 @@ export function showUndo(message, onUndo, duration = 8000) {
     document.body.appendChild(undoEl);
   }
   clearTimeout(undoTimer);
+  if (undoKeyHandler) {
+    try { document.removeEventListener('keydown', undoKeyHandler, true); } catch { /* ignore */ }
+    undoKeyHandler = null;
+  }
   undoEl.replaceChildren();
   const label = document.createElement('span');
   label.textContent = String(message || 'Cleared');
@@ -206,6 +215,30 @@ export function showUndo(message, onUndo, duration = 8000) {
   undoEl.appendChild(label);
   undoEl.appendChild(action);
   undoEl.classList.add('show');
+  // Keyboard path: the bar sits at the end of <body>, so reaching its button
+  // by Tab within the 8s window is unrealistic on long pages. Ctrl/Cmd+Z
+  // triggers the same restore — except inside editable fields WITH content,
+  // where the browser's native text undo must keep working. An EMPTY
+  // editable is the post-Clear state several tools focus right after
+  // showUndo (script-set value: native undo has nothing to restore there),
+  // so the bar shortcut applies there too.
+  undoKeyHandler = (e) => {
+    if (e.repeat || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (String(e.key || '').toLowerCase() !== 'z') return;
+    const t = e.target;
+    try {
+      if (t && t.tagName === 'SELECT') return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
+        if (typeof t.value === 'string' && t.value !== '') return;
+      } else if (t && t.isContentEditable) {
+        if ((t.textContent || '') !== '') return;
+      }
+    } catch { /* target check is best-effort */ }
+    e.preventDefault();
+    hideUndo();
+    try { onUndo(); } catch { /* a failed restore must not break the page */ }
+  };
+  try { document.addEventListener('keydown', undoKeyHandler, true); } catch { undoKeyHandler = null; }
   undoTimer = setTimeout(hideUndo, duration);
 }
 

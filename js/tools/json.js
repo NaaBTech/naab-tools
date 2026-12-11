@@ -25,7 +25,9 @@ import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, 
 //   unsafeInt — a plain integer beyond Number.MAX_SAFE_INTEGER (9007199254740991)
 //               that gets silently rounded;
 //   overflow  — a float/exponent token past float64 range (1e999) that parses
-//               to Infinity and would re-serialize as `null` on copy.
+//               to Infinity and would re-serialize as `null` on copy;
+//   underflow — a non-zero float too small for float64 (1e-999) that parses
+//               to exactly 0 and would re-serialize as `0` on copy.
 // String contents (hashes, UUIDs, phone numbers) are skipped.
 function scanNumberSafety(src) {
   const s = String(src == null ? '' : src);
@@ -35,6 +37,7 @@ function scanNumberSafety(src) {
   let esc = false;
   let unsafeInt = false;
   let overflow = false;
+  let underflow = false;
   while (i < n) {
     const c = s[i];
     if (inStr) {
@@ -70,20 +73,58 @@ function scanNumberSafety(src) {
         // warned on the largest representable integer. Longer values are
         // always larger; equal lengths compare correctly as digit strings.
         if (sig.length > 16 || (sig.length === 16 && sig > '9007199254740991')) unsafeInt = true;
-      } else if (!Number.isFinite(Number(s.slice(i, j)))) {
-        overflow = true;
+      } else {
+        const tok = s.slice(i, j);
+        const num = Number(tok);
+        if (!Number.isFinite(num)) {
+          overflow = true;
+        } else {
+          // Underflow: a non-zero mantissa that collapses to exactly 0
+          // (1e-999) — re-serialization would silently export 0.
+          if (num === 0 && /[1-9]/.test(tok.split(/[eE]/)[0])) underflow = true;
+          // Corruption check: does re-serializing the double change the
+          // MATHEMATICAL value? 9e99 / 1e308 round-trip exactly ("9e+99",
+          // "1e+308") and are safe float64 values; 9007199254740993e0 ->
+          // 9007199254740992 and 1e-999 -> 0 are not. Compare both token and
+          // String(num) as exact decimals D * 10^exp10 (zeros stripped).
+          const parseDecimal = (t) => {
+            const m = /^-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(t);
+            if (!m) return null;
+            let digits = (m[1] + (m[2] || '')).replace(/^0+/, '');
+            if (!digits) return { zero: true };
+            let exp10 = (m[3] ? parseInt(m[3], 10) : 0) - (m[2] ? m[2].length : 0);
+            let tz = 0;
+            while (tz < digits.length && digits[digits.length - 1 - tz] === '0') tz++;
+            if (tz) { digits = digits.slice(0, digits.length - tz); exp10 += tz; }
+            return { digits, exp10 };
+          };
+          const decA = parseDecimal(tok);
+          const decB = parseDecimal(String(num));
+          if (decA && decB) {
+            const equal = (decA.zero && decB.zero) ||
+              (!decA.zero && !decB.zero && decA.digits === decB.digits && decA.exp10 === decB.exp10);
+            // Only integer-valued tokens count as corruption here: long
+            // decimal fractions (0.12345678901234567890) are float64
+            // approximations by nature and round-trip the double exactly,
+            // while an integer token whose digits change (…993 -> …992)
+            // silently corrupts data. 9e99/1e308 are integer-valued but
+            // re-serialize to the identical mathematical value — safe.
+            const integerValued = decA.zero || decA.exp10 >= 0;
+            if (!equal && integerValued) unsafeInt = true;
+          }
+        }
       }
       i = j;
       continue;
     }
     i++;
   }
-  return { unsafeInt, overflow };
+  return { unsafeInt, overflow, underflow };
 }
 
 export function hasUnsafeIntegers(src) {
   const r = scanNumberSafety(src);
-  return r.unsafeInt || r.overflow;
+  return r.unsafeInt || r.overflow || r.underflow;
 }
 
 export function hasJsonOverflow(src) {
@@ -233,7 +274,11 @@ export function findJsonSyntaxError(src) {
   }
 
   function parseValue(depth) {
-    if (depth > 200) return fail(i, 'Nesting is too deep');
+    // 2000 frames is far inside every engine's stack budget (parseValue is
+    // the only frame per level) and covers the whole stringify-safe range
+    // (1000): valid-prefix deep documents now report the REAL late error
+    // (e.g. a trailing comma after 250 closers) instead of a depth artifact.
+    if (depth > 2000) return fail(i, 'Nesting is too deep');
     ws();
     if (i >= n) return fail(i, 'Unexpected end of input');
     const c = s[i];
@@ -767,7 +812,10 @@ export function initJsonTool() {
     // locate the first structural error ourselves rather than showing an
     // error with no line/column at all.
     if (!errorDetail) {
-      const located = findJsonSyntaxError(src);
+      // Depth-2000 recursion is fine in V8 but could RangeError on a
+      // smaller-stack engine — location is best-effort, never fatal.
+      let located = null;
+      try { located = findJsonSyntaxError(src); } catch { located = null; }
       if (located) {
         const { line, col } = getLineColFromPosition(src, located.index);
         errorLoc = ` [Line ${line}, Col ${col}]`;
@@ -859,7 +907,7 @@ export function initJsonTool() {
     // faithful. The renderers below are depth-capped, so deep input displays.
     const srcDepth = maxJsonDepth(src);
     const safety = scanNumberSafety(src);
-    const unsafeNums = safety.unsafeInt || safety.overflow;
+    const unsafeNums = safety.unsafeInt || safety.overflow || safety.underflow;
     let formatted = null;
     if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH) {
       try { formatted = JSON.stringify(parsed, null, 2); } catch { formatted = null; }
@@ -889,10 +937,12 @@ export function initJsonTool() {
     // float64 parses silently rounds integers with 16+ digits — flag the
     // document instead of displaying/copying corrupted digits.
     if (unsafeNums) {
-      jsonStatus.appendChild(makeBadge('warn', safety.overflow ? 'Number out of range' : 'Large integers'));
+      jsonStatus.appendChild(makeBadge('warn', safety.overflow || safety.underflow ? 'Number out of range' : 'Large integers'));
       jsonStatus.appendChild(document.createTextNode(safety.overflow
         ? ' A number exceeds the float64 range (it parses to Infinity) — Copy exports your original text verbatim.'
-        : ' Integers beyond the exact range may be rounded in the display — Copy exports your original text.'));
+        : safety.underflow
+          ? ' A number is too small for float64 (it parses to 0) — Copy exports your original text verbatim.'
+          : ' Integers beyond the exact range may be rounded in the display — Copy exports your original text.'));
     }
     if (srcDepth > JSON_STRINGIFY_SAFE_DEPTH) {
       jsonStatus.appendChild(makeBadge('warn', 'Deeply nested'));
@@ -1000,7 +1050,7 @@ export function initJsonTool() {
       const srcDepth = maxJsonDepth(src);
       const safety = scanNumberSafety(src);
       let minified = null;
-      if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH && !safety.overflow) {
+      if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH && !safety.overflow && !safety.underflow) {
         try { minified = JSON.stringify(parsed); } catch { minified = null; }
       }
       if (minified === null) {
@@ -1019,17 +1069,19 @@ export function initJsonTool() {
         syncJsonActions();
         clearChildren(jsonStatus);
         jsonStatus.appendChild(makeBadge('ok', 'Valid JSON'));
-        jsonStatus.appendChild(makeBadge('warn', safety.overflow ? 'Number out of range' : 'Too deeply nested to minify'));
+        jsonStatus.appendChild(makeBadge('warn', safety.overflow || safety.underflow ? 'Number out of range' : 'Too deeply nested to minify'));
         jsonStatus.appendChild(document.createTextNode(safety.overflow
           ? ' A number exceeds the float64 range — minification would corrupt it, so the original text is shown and copied verbatim.'
-          : ` Nesting depth ${srcDepth} exceeds the serialization limit — the original text is shown and copied verbatim.`));
+          : safety.underflow
+            ? ' A number underflows float64 to 0 — minification would corrupt it, so the original text is shown and copied verbatim.'
+            : ` Nesting depth ${srcDepth} exceeds the serialization limit — the original text is shown and copied verbatim.`));
         if (!skipFocus) focusResult(jsonFormatted);
         toast('Valid JSON — shown verbatim (see notes)');
         return;
       }
       // Big-but-finite integers: the minified display may round them, but
       // Copy keeps the faithful original text.
-      lastValidJsonText = (safety.unsafeInt || safety.overflow) ? src : minified;
+      lastValidJsonText = (safety.unsafeInt || safety.overflow || safety.underflow) ? src : minified;
       jsonLastSnapshot = { input: raw };
       setJsonStale(false);
       resetJsonFilter();

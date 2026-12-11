@@ -12,14 +12,20 @@ paths = [
   # committed, so they are not part of what is scanned.
   '''(^|/)\.env(\.[^/]*)?\.local$''',
   '''(^|/)\.env\.local$''',
-  # The token tools carry the public example of the jwt.io HS256 token,
-  # whose secret is the published string 'your-256-bit-secret'.
-  '''(^|/)js/tools/jwt\.js$''',
-  # The HMAC implementation of the hash tool. A generic pattern reads
-  # the assignment of the block key as a credential.
-  '''(^|/)js/tools/hash\.js$''',
   # The same two tools were published as a single page before they were
   # split into modules, and the page carried the same implementation.
   '''(^|/)naab-toolbox\.html$''',
   '''(^|/)archive/naab-tools\.html$''',
+]
+regexes = [
+  # The published jwt.io HS256 example token, whole and exact (its secret
+  # is the public string 'your-256-bit-secret'). Anchored to the complete
+  # token so any other JWT — even with the same header segment — is still
+  # reported. Narrow by value, never by file: a whole-file path exemption
+  # for js/tools/jwt.js would hide every real leak in that file.
+  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c''',
+  # hash.js HMAC-MD5: the generic-api-key rule reads the expression
+  # `keyUtf8.length` (block-key preparation) as a credential assignment.
+  # Anchored to that exact extracted secret and nothing broader.
+  '''^keyUtf8\.length$''',
 ]

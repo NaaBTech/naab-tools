@@ -222,7 +222,9 @@ function atomsOverlap(a, b) {
 // \x61+\x61+… invisible to the adjacent-quantifier pair detector (tab-hang
 // bypass) even though escapePredicate already understood the long forms.
 const RX_ATOM = String.raw`\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|.)|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?]`;
-const RX_VAR_QUANT = String.raw`(?:[+*]|\{\s*\d+\s*,\s*\d*\s*\})`;
+// The trailing \?? covers lazy quantifiers: without it a*?a*?b slipped past
+// the pair detector entirely (measured 40s on 8k chars of live-test input).
+const RX_VAR_QUANT = String.raw`(?:[+*]|\{\s*\d+\s*,\s*\d*\s*\})\??`;
 
 // Two quantified atoms back to back with overlapping character sets (a+a+a+b,
 // .*.*): genuinely catastrophic even at a few thousand characters. The same
@@ -232,6 +234,37 @@ function hasOverlappingAdjacentQuantifiers(s) {
   let m;
   while ((m = pair.exec(s)) !== null) {
     if (atomsOverlap(m[1], m[2])) return true;
+  }
+  return false;
+}
+
+// Chains of OPTIONAL atoms amplify combinatorially just like quantified
+// pairs: a?a?a?…a?b against a run of a's explores 2^n include/skip splits
+// (25 copies measured ~9s; 30 copies did not finish). The pair detector
+// above deliberately excludes '?' (a single optional cannot loop), so
+// detect RUNS: >=3 adjacent optional-quantified atoms (?(greedy/lazy) or
+// {0,…}) whose atoms all overlap the run's first atom. Disjoint optionals
+// (a?b?c?) and short runs (a?a?b) stay allowed.
+function hasOptionalChain(s) {
+  const unit = new RegExp(`(${RX_ATOM})(\\{\\s*\\d+\\s*,\\s*\\d*\\s*\\}\\??|[+*]\\??|\\?+)`, 'g');
+  let runFirstAtom = null;
+  let runLastEnd = -1;
+  let runLen = 0;
+  let m;
+  while ((m = unit.exec(s)) !== null) {
+    const atom = m[1];
+    const q = m[2];
+    const optional = q.startsWith('?') || /^\{\s*0\s*(?:,|\})/.test(q);
+    if (!optional) { runFirstAtom = null; runLen = 0; continue; }
+    const adjacent = m.index === runLastEnd;
+    if (adjacent && runFirstAtom !== null && atomsOverlap(runFirstAtom, atom)) {
+      runLen++;
+    } else {
+      runFirstAtom = atom;
+      runLen = 1;
+    }
+    runLastEnd = m.index + m[0].length;
+    if (runLen >= 3) return true;
   }
   return false;
 }
@@ -258,6 +291,39 @@ function bodyStartsAnchored(inner) {
   const pred = charSetPredicate(last[1]);
   if (!pred) return false;
   return !pred(first) && !pred(first.toLowerCase()) && !pred(first.toUpperCase());
+}
+
+// Unwrap a body that is exactly one group, recursively: ((a|aa)) has body
+// "(a|aa)", whose alternation sits at depth 1 and is invisible to the
+// top-level split — yet ((a|aa))+$ backtracks exponentially (Fibonacci)
+// exactly like (a|aa)+$. Only unwrap when the first group's close paren is
+// the body's last character (so (a|aa)b is left alone).
+function unwrapSingleGroup(body) {
+  let b = String(body || '').trim();
+  for (;;) {
+    if (!b.startsWith('(') || !b.endsWith(')')) return b;
+    let depth = 0;
+    let end = -1;
+    for (let i = 0; i < b.length; i++) {
+      const c = b[i];
+      if (c === '\\') { i++; continue; }
+      if (c === '[') {
+        let j = i + 1;
+        if (b[j] === '^') j++;
+        if (b[j] === ']') j++;
+        while (j < b.length && b[j] !== ']') { if (b[j] === '\\') j++; j++; }
+        i = j;
+        continue;
+      }
+      if (c === '(') depth++;
+      else if (c === ')') {
+        depth--;
+        if (depth === 0) { end = i; break; }
+      }
+    }
+    if (end !== b.length - 1) return b;
+    b = groupBody(b.slice(1, -1)).trim();
+  }
 }
 
 // Split a group body on top-level | only (nested groups/classes skipped).
@@ -319,7 +385,8 @@ export function hasNestedQuantifier(pat) {
     // (a{2,})+, (a+|b)+ — each ambiguous split point doubles the search.
     if (hasInnerVariable(body)) return true;
     // Overlapping alternation under a quantifier: (a|aa)+, (\w|\d)*.
-    const branches = splitTopLevel(body);
+    // Unwrap redundant nestings first: ((a|aa))+$ must see the same branches.
+    const branches = splitTopLevel(unwrapSingleGroup(body));
     if (branches.length > 1) {
       // An empty alternative matches empty and always overlaps.
       if (branches.some((b) => b.trim() === '')) return true;
@@ -342,7 +409,9 @@ export function hasNestedQuantifier(pat) {
   if (/\\[1-9]/.test(s) && spans.some(([l, r]) => hasInnerVariable(s.slice(l + 1, r)))) return true;
   // Adjacent quantified atoms (a+a+a+b, .*.*). Only overlapping sets are
   // flagged: [a-z]+[0-9]+ and [\w-]+\.[\w-]+ are linear and must keep working.
-  return hasOverlappingAdjacentQuantifiers(s);
+  if (hasOverlappingAdjacentQuantifiers(s)) return true;
+  // Optional-atom chains (a?a?a?…b): exponential via include/skip splits.
+  return hasOptionalChain(s);
 }
 
 // True when some atom after `start` MUST match: atoms/groups whose own

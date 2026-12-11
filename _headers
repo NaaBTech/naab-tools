@@ -14,20 +14,70 @@
   Origin-Agent-Cluster: ?1
   Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://doh.sb https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000
-# NOTE (Cloudflare Pages): /sw.js also matches /*.js below, and Pages MERGES
-# matching Cache-Control values (no-cache survives the merge, so revalidation
-# still happens; SW update checks bypass the HTTP cache after 24h anyway).
-# Apache (.htaccess) applies this rule alone. The Cloudflare-only detach
-# syntax (! Cache-Control) would corrupt Netlify parsing, so the merged
-# value on Pages is accepted deliberately.
-/sw.js
-  Cache-Control: no-cache, must-revalidate
 /*.html
+  Cache-Control: no-cache, must-revalidate
+# Directory/root HTML (/ and /encoder/ style URLs) is not matched by
+# /*.html on Pages/Netlify (patterns match the REQUEST path), so the root
+# and every tool/legal directory get an exact-path no-cache rule below —
+# the Apache FilesMatch equivalent. validate.py asserts parity with the
+# routed directory list, so a new route cannot silently miss its rule.
+/
+  Cache-Control: no-cache, must-revalidate
+/encoder/
+  Cache-Control: no-cache, must-revalidate
+/hash/
+  Cache-Control: no-cache, must-revalidate
+/aes/
+  Cache-Control: no-cache, must-revalidate
+/revshell/
+  Cache-Control: no-cache, must-revalidate
+/dork/
+  Cache-Control: no-cache, must-revalidate
+/jwt/
+  Cache-Control: no-cache, must-revalidate
+/ipdns/
+  Cache-Control: no-cache, must-revalidate
+/cidr/
+  Cache-Control: no-cache, must-revalidate
+/json/
+  Cache-Control: no-cache, must-revalidate
+/ts/
+  Cache-Control: no-cache, must-revalidate
+/regex/
+  Cache-Control: no-cache, must-revalidate
+/diff/
+  Cache-Control: no-cache, must-revalidate
+/codeshot/
+  Cache-Control: no-cache, must-revalidate
+/pwgen/
+  Cache-Control: no-cache, must-revalidate
+/uuid/
+  Cache-Control: no-cache, must-revalidate
+/crontab/
+  Cache-Control: no-cache, must-revalidate
+/chmod/
+  Cache-Control: no-cache, must-revalidate
+/privacy/
+  Cache-Control: no-cache, must-revalidate
+/terms/
+  Cache-Control: no-cache, must-revalidate
+/contact/
+  Cache-Control: no-cache, must-revalidate
+/disclaimer/
   Cache-Control: no-cache, must-revalidate
 /*.css
   Cache-Control: public, max-age=86400
 /*.js
   Cache-Control: public, max-age=86400
+# NOTE (Cloudflare Pages): /sw.js also matches /*.js above, and Pages MERGES
+# matching Cache-Control values (no-cache survives the merge, so revalidation
+# still happens; SW update checks bypass the HTTP cache after 24h anyway).
+# Placed AFTER /*.js so last-match-wins hosts also apply no-cache alone.
+# Apache (.htaccess) applies this rule alone. The Cloudflare-only detach
+# syntax (! Cache-Control) would corrupt Netlify parsing, so the merged
+# value on Pages is accepted deliberately.
+/sw.js
+  Cache-Control: no-cache, must-revalidate
 /*.mjs
   Cache-Control: public, max-age=86400
 /*.png

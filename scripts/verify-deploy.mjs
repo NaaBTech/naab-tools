@@ -26,7 +26,9 @@
  *
  * Header-only checks are advisory: GitHub Pages cannot set custom headers, so
  * the meta CSP and the SW precache are the real enforcement there. Anything
- * that must hold on every host is a hard failure.
+ * that must hold on every host is a hard failure. On hosts that CAN set
+ * headers (Apache, Cloudflare Pages, Netlify), run with
+ * DEPLOY_EXPECT_HEADERS=1 to promote missing security headers to failures.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -36,7 +38,37 @@ import { isValidIsoDate } from './iso-date.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_ORIGIN = 'https://naabtools.ir';
-const origin = (process.argv[2] || process.env.DEPLOY_URL || DEFAULT_ORIGIN).replace(/\/+$/, '');
+let origin = (process.argv[2] || process.env.DEPLOY_URL || DEFAULT_ORIGIN).replace(/\/+$/, '');
+// Origin allowlist: an https origin whose host is a DNS name (labels with a
+// letter TLD — IP literals, single-label intranet names and link-local
+// metadata addresses are refused), or loopback (http/https) for local
+// previews. No path/userinfo; ports must be <= 65535. Anything else
+// (workflow_dispatch input included) is refused instead of being fetched —
+// the verifier must never become an SSRF probe against arbitrary/internal
+// URLs. The accepted origin is normalized via URL (lowercase scheme/host,
+// default port dropped).
+{
+  let parsed = null;
+  try { parsed = new URL(origin); } catch { /* refused below */ }
+  const host = parsed ? parsed.hostname : '';
+  const portOk = !!parsed && (parsed.port === '' || Number(parsed.port) <= 65535);
+  const noCreds = !!parsed && !parsed.username && !parsed.password;
+  const isLoopbackHost = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  const valid = !!parsed && portOk && noCreds && parsed.pathname === '/' && (
+    (parsed.protocol === 'https:' && /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host)) ||
+    ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopbackHost)
+  );
+  if (!valid) {
+    console.error(`refusing to verify disallowed origin: ${JSON.stringify(origin)}`);
+    console.error('expected an https://host[:port] origin (DNS host, no path), or http loopback for local previews');
+    process.exit(1);
+  }
+  origin = parsed.origin;
+}
+// DEPLOY_EXPECT_HEADERS=1: hosts that CAN set headers (Apache/.htaccess,
+// Cloudflare Pages/Netlify _headers) — missing security headers then fail
+// instead of warning. GitHub Pages cannot set them; leave unset there.
+const EXPECT_HEADERS = process.env.DEPLOY_EXPECT_HEADERS === '1';
 
 let pass = 0;
 const failures = [];
@@ -71,13 +103,27 @@ const isLoopback = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.t
 async function get(path, init = {}) {
   let res;
   try {
-    res = await fetch(origin + path, { redirect: 'follow', ...init });
+    // Bounded fetch: a hung origin must fail inconclusive (exit 2), never
+    // burn the whole workflow timeout.
+    res = await fetch(origin + path, { redirect: 'follow', signal: AbortSignal.timeout(20000), ...init });
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
     err.environmental = isNetworkError(err);
     throw err;
   }
-  const body = init.method === 'HEAD' ? '' : await res.text();
+  let body = '';
+  if (init.method !== 'HEAD') {
+    try {
+      body = await res.text();
+    } catch (e) {
+      // Body-stream failures (reset mid-download, timeout) are environmental
+      // like connect failures — classify them the same way instead of
+      // escaping as an unclassified deployment failure.
+      const err = e instanceof Error ? e : new Error(String(e));
+      err.environmental = isNetworkError(err);
+      throw err;
+    }
+  }
   return { res, body, status: res.status, headers: res.headers };
 }
 
@@ -180,6 +226,23 @@ await check('sitemap.xml', async () => {
   const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   if (locs.length >= 20) ok(`sitemap lists ${locs.length} URLs`);
   else bad('sitemap lists every page', `only ${locs.length} URLs`);
+  // Exact routed-set parity with the repository sitemap (a bare count lets a
+  // swapped/duplicated URL pass while a real page goes missing).
+  const localSitemap = localFile('sitemap.xml');
+  if (localSitemap !== null) {
+    // Multiset comparison: a set comparison would pass a purely duplicated
+    // <loc> (same URLs, one listed twice) that the exact-match intent rejects.
+    const expectedList = [...localSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    const countOf = (arr) => { const m = new Map(); for (const u of arr) m.set(u, (m.get(u) || 0) + 1); return m; };
+    const expC = countOf(expectedList);
+    const depC = countOf(locs);
+    const missing = [];
+    const extra = [];
+    for (const [u, c] of expC) for (let i = depC.get(u) || 0; i < c; i++) missing.push(u);
+    for (const [u, c] of depC) for (let i = expC.get(u) || 0; i < c; i++) extra.push(u);
+    if (!missing.length && !extra.length) ok('sitemap URL set matches the repository exactly');
+    else bad('sitemap URL set matches the repository exactly', `missing=${missing.slice(0, 3).join(', ') || '—'} extra=${extra.slice(0, 3).join(', ') || '—'}`);
+  }
   const lastmods = [...body.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
   if (lastmods.length !== locs.length) bad('sitemap lastmod coverage', `${lastmods.length} lastmod values for ${locs.length} URLs`);
   else ok('sitemap has one lastmod per URL');
@@ -234,13 +297,20 @@ await check('service worker', async () => {
   else bad('deployed SW_VERSION matches the local release version', `deployed "${m[1]}" but the repository ships "${ml ? /naab-v\d+/.exec(ml[0])[0] : 'unparsable'}" — stale deploy or unreleased bump`);
   const cc = res.headers.get('cache-control') || '';
   if (/no-cache|must-revalidate|max-age=0/i.test(cc)) ok('sw.js is not long-cached');
+  else if (EXPECT_HEADERS) bad('sw.js is not long-cached (strict headers)', cc ? `"${cc}"` : 'Cache-Control header absent on a host expected to set .htaccess/_headers rules');
   else warn('sw.js cache-control', cc ? `"${cc}" — deploys may take a day to reach clients` : 'header absent (host default); rely on the SW update check');
 });
 
 // --- 404 handling: unknown paths must not look like a real page -----------
 await check('404 handling', async () => {
   const { res, body } = await get('/this-path-does-not-exist-deploy-probe/');
-  if (res.status === 404) ok('unknown path returns 404');
+  if (res.status === 404) {
+    // A bare status is not enough in production: a host-default 404 page
+    // (custom 404.html never wired) also returns 404. Loopback previews on a
+    // bare static server legitimately serve their own default — exempt.
+    if (isLoopback || /Page Not Found|NaaB Tools/.test(body)) ok('unknown path returns 404 (site error page)');
+    else bad('unknown path returns 404 (site error page)', 'status is 404 but the body is not the NaaB Tools 404 page — host error document not wired');
+  }
   else if (res.status === 200 && /not found|404/i.test(body) && !/id="main-content"/.test(body)) ok('unknown path served as a soft 404 page');
   else bad('unknown path is a 404', `status=${res.status}`);
 });
@@ -249,10 +319,14 @@ await check('404 handling', async () => {
 await check('security headers', async () => {
   const { headers } = await get('/', { method: 'HEAD' });
   const csp = headers.get('content-security-policy');
-  if (!csp) return warn('CSP header', 'absent — GitHub Pages ignores .htaccess/_headers; the meta CSP is the fallback');
+  if (!csp) {
+    if (EXPECT_HEADERS) return bad('CSP header present (strict headers)', 'absent on a host expected to set .htaccess/_headers rules — check the server config');
+    return warn('CSP header', 'absent — GitHub Pages ignores .htaccess/_headers; the meta CSP is the fallback');
+  }
   ok('CSP header present');
   for (const h of ['x-content-type-options', 'x-frame-options', 'referrer-policy']) {
     if (headers.get(h)) ok(`${h} header present`);
+    else if (EXPECT_HEADERS) bad(`${h} header present (strict headers)`, 'absent on a host expected to set .htaccess/_headers rules');
     else warn(`${h} header`, 'absent (set by .htaccess/_headers on supporting hosts)');
   }
   const connect = /connect-src([^;]*)/i.exec(csp);

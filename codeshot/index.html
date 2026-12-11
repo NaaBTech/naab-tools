@@ -267,11 +267,11 @@
         <h1>Code Screenshot Generator</h1>
         <p class="desc">Turn code snippets into shareable PNG images — window chrome, line numbers, and per-language highlighting, rendered at 2x retina entirely in your browser.</p>
 
-        <label class="field">
-          <span>Code</span>
+        <div class="field">
+          <label for="shotCode"><span>Code</span></label>
           <textarea id="shotCode" dir="auto" placeholder="Paste your code snippet here..." autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="shotCode">0 chars · 0 B</span>
-        </label>
+        </div>
 
         <div class="grid-3">
           <label class="field"><span>Language</span>
@@ -423,7 +423,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

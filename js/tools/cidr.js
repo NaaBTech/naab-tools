@@ -234,6 +234,7 @@ export function initCidrTool() {
     else if (a === 198 && b === 51 && c === 100) ipType = 'Documentation TEST-NET-2 (RFC 5737)';
     else if (a === 203 && b === 0 && c === 113) ipType = 'Documentation TEST-NET-3 (RFC 5737)';
     else if (a === 192 && b === 0 && c === 0) ipType = 'IETF Protocol Assignments (RFC 5736 - 192.0.0.0/24)';
+    else if (a === 192 && b === 88 && c === 99) ipType = '6to4 Relay Anycast, deprecated (RFC 7526 - 192.88.99.0/24)';
     else if (a === 198 && b >= 18 && b <= 19) ipType = 'Benchmarking (RFC 2544 - 198.18.0.0/15)';
     else if (a >= 224 && a <= 239) ipType = 'Multicast (RFC 5771 - 224.0.0.0/4)';
     else if (a >= 240) ipType = 'Reserved / Future Use (RFC 1112)';

@@ -473,7 +473,14 @@ export function initNavigation() {
         if (!items.length) return;
         const first = items[0];
         const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        // Focus outside the drawer (e. user opened it by mouse in Safari,
+        // which does not focus buttons on click, so the open-time handoff
+        // never ran): pull Tab into the aria-modal drawer instead of
+        // walking the page behind it.
+        if (!sidebar.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus({ preventScroll: true });
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {

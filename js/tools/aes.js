@@ -149,6 +149,10 @@ export function initAesTool() {
   let aesLastSnapshot = null;
   let lastAesMeta = null;
   let activeAesWorker = null;
+  // Settle callback for the in-flight worker task: terminateAesWorker must
+  // reject its promise, otherwise terminate (which fires neither onmessage
+  // nor onerror) strands every awaiting handler until the page is reloaded.
+  let activeAesSettle = null;
   const aesStaleEl = $('aesStale');
   const aesCopyBtn = $('aesCopy');
   const aesCancelBtn = $('aesCancel');
@@ -158,6 +162,11 @@ export function initAesTool() {
     if (activeAesWorker) {
       try { activeAesWorker.terminate(); } catch { /* ignore */ }
       activeAesWorker = null;
+    }
+    if (activeAesSettle) {
+      const settle = activeAesSettle;
+      activeAesSettle = null;
+      settle();
     }
   }
 
@@ -173,7 +182,14 @@ export function initAesTool() {
     activeAesWorker = worker;
     return new Promise((resolve, reject) => {
       let settled = false;
+      const settleCancelled = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('AES worker cancelled'));
+      };
+      activeAesSettle = settleCancelled;
       const cleanup = () => {
+        if (activeAesSettle === settleCancelled) activeAesSettle = null;
         if (activeAesWorker === worker) activeAesWorker = null;
         try { worker.terminate(); } catch { /* ignore */ }
       };
@@ -197,7 +213,13 @@ export function initAesTool() {
         // Fall back to main-thread Web Crypto when the module worker cannot load/compile.
         resolve(null);
       };
-      worker.postMessage({ ...task, id: runId }, transfers);
+      try {
+        worker.postMessage({ ...task, id: runId }, transfers);
+      } catch {
+        // Uncloneable task: settle as unavailable so callers take the
+        // main-thread fallback instead of hanging on a silent worker.
+        if (!settled) { settled = true; cleanup(); resolve(null); }
+      }
     });
   }
 
@@ -527,8 +549,11 @@ export function initAesTool() {
           // legacy layout before declaring failure. True legacy payloads
           // never retry (already in legacy layout); a wrong passphrase on a
           // v1 payload pays one extra derivation — the only cost.
+          // Legacy floor is 44 B (no header) — a crafted legacy salt starting
+          // with "NAL1" can make parseAesPayload reject a valid 44-51 B legacy
+          // payload as a too-short v1 header; the retry must still be allowed.
           const mayRetryLegacy = (parsed && parsed.version === 'v1') ||
-            (parseError && rawBytes.length >= 8 + AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
+            (parseError && rawBytes.length >= AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
           if (!mayRetryLegacy) {
             // Parse errors keep their specific message; GCM failures get the
             // uniform friendly text (no oracle detail).
@@ -579,7 +604,10 @@ export function initAesTool() {
         aesGoBtn.disabled = false;
         setAesBusy(false);
         setAesStale(false);
-        if (aesCopyBtn) aesCopyBtn.disabled = out.classList.contains('empty');
+        // syncAesActions owns the final Copy state: a successfully decrypted
+        // EMPTY plaintext has no 'empty' class but also no copyable text —
+        // the direct class-based assignment here used to re-enable Copy.
+        syncAesActions();
       }
     }
   });

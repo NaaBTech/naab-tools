@@ -17,10 +17,10 @@ if (typeof globalThis.crypto === 'undefined') {
 }
 import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
-import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode } from '../js/tools/encoder.js';
+import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode, encHtmlUnescape } from '../js/tools/encoder.js';
 import { md5, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, parseLegacyPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
-import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature } from '../js/tools/jwt.js';
+import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature, critHeaderError } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, attachFileDrop } from '../js/core/utils.js';
 import { hasUnsafeIntegers, hasJsonOverflow, maxJsonDepth, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
@@ -64,6 +64,16 @@ eq('hostname ok', isHostname('attacker.example.com'), true);
 eq('hostname rejects unicode', isHostname('münchen.de'), false);
 eq('hostname rejects single label', isHostname('intranet'), false);
 eq('domain accepts unicode IDN', isDomain('münchen.de'), true);
+eq('domain IDN punycode >63B rejected', isDomain('\u3042'.repeat(58) + '.com'), false);
+eq('domain IDN short label ok', isDomain('\u3042'.repeat(20) + '.com'), true);
+// HTML entity decode: WHATWG C1 remap, FFFD substitution, case-sensitive names.
+eq('html C1 remap euro', encHtmlUnescape('&#128;'), '€');
+eq('html C1 remap ldquo', encHtmlUnescape('&#147;'), '“');
+eq('html surrogate becomes FFFD', encHtmlUnescape('&#xD800;'), '�');
+eq('html out-of-range becomes FFFD', encHtmlUnescape('&#x110000;'), '�');
+eq('html AMP uppercase decodes', encHtmlUnescape('&AMP;'), '&');
+eq('html mixed-case stays literal', encHtmlUnescape('&Amp;'), '&Amp;');
+eq('html nbsp is U+00A0', encHtmlUnescape('a&nbsp;b').charCodeAt(1), 0xA0);
 
 // --- cidr ---
 eq('ip2num', ip2num('192.168.1.0'), 3232235776);
@@ -98,6 +108,14 @@ eq('ipv6 uncompressed ipv4-mapped private dotted blocked', isPrivateIpTarget('0:
 eq('ipv6 uncompressed ipv4-mapped public allowed', isPrivateIpTarget('0:0:0:0:0:ffff:8.8.8.8'), false);
 eq('ipv6 zero-padded ULA blocked', isPrivateIpTarget('fd00:0000:0000:0000::1'), true);
 eq('ipv6 zero-padded documentation blocked', isPrivateIpTarget('2001:0db8:0000::1'), true);
+eq('nat64 embedded private blocked', isPrivateIpTarget('64:ff9b::7f00:1'), true);
+eq('nat64 embedded public allowed', isPrivateIpTarget('64:ff9b::808:808'), false);
+eq('nat64 local-use prefix blocked', isPrivateIpTarget('64:ff9b:1::1'), true);
+eq('6to4 embedded private blocked', isPrivateIpTarget('2002:7f00:1::1'), true);
+eq('6to4 embedded public allowed', isPrivateIpTarget('2002:808:808::1'), false);
+eq('onion special-use blocked', isPrivateIpTarget('foo.onion'), true);
+eq('localdomain blocked', isPrivateIpTarget('host.localdomain'), true);
+eq('alt special-use blocked', isPrivateIpTarget('x.alt'), true);
 eq('public ipv4 still allowed', isPrivateIpTarget('8.8.8.8'), false);
 eq('public ipv6 still allowed', isPrivateIpTarget('2606:4700::1111'), false);
 eq('ipv4-mapped public still allowed', isPrivateIpTarget('::ffff:8.8.8.8'), false);
@@ -191,6 +209,14 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
   eq('finite exponent safe', hasUnsafeIntegers('{"a": 1e308}'), false);
   eq('overflow kind flagged', hasJsonOverflow('{"a": 1e999}'), true);
   eq('bigint is not overflow kind', hasJsonOverflow('{"a": 9007199254740993}'), false);
+  // Number-safety regressions: underflow to 0 and exponent-form integers
+  // whose re-serialization changes the value corrupt silently on Copy.
+  eq('underflow 1e-999 unsafe', hasUnsafeIntegers('{"a": 1e-999}'), true);
+  eq('zero mantissa underflow safe', hasUnsafeIntegers('{"a": 0e-999}'), false);
+  eq('exponent-form unsafe integer', hasUnsafeIntegers('9007199254740993e0'), true);
+  eq('exponent-form safe integer', hasUnsafeIntegers('9007199254740991e0'), false);
+  eq('decimal .0 unsafe integer', hasUnsafeIntegers('9007199254740993.0'), true);
+  eq('subnormal min safe', hasUnsafeIntegers('{"a": 5e-324}'), false);
   eq('depth flat', maxJsonDepth('{"a":[1,2]}'), 2);
   eq('depth ignores brackets in strings', maxJsonDepth('{"a":"[[[["}'), 1);
   eq('depth deep nesting counted', maxJsonDepth('['.repeat(5000) + '1' + ']'.repeat(5000)), 5000);
@@ -209,11 +235,21 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
   eq('cron 5/15 expands', parseCron('5/15 * * * *').parsed.minutes.join(','), '5,20,35,50');
   eq('cron dom */1 dow restricted', getNextCronRuns('0 12 */1 * 1', new Date(2024, 0, 1, 0, 0), 3).map((d) => d.getDate()).join(','), '1,8,15');
   eq('cron dow */1 dom restricted', getNextCronRuns('0 12 15 * */1', new Date(2024, 0, 1, 0, 0), 2).map((d) => d.getDate()).join(','), '15,15');
+  // Vixie star-flag: */2 is a star field AND-ed over its expanded set —
+  // odd-day Mondays only; dow */2 alone is Sun/Tue/Thu/Sat, not daily.
+  eq('cron dom */2 + Mon AND', getNextCronRuns('0 12 */2 * 1', new Date(2026, 0, 1, 0, 0), 4).map((d) => d.getDate()).join(','), '5,19,9,23');
+  eq('cron dow */2 alone', getNextCronRuns('0 12 * * */2', new Date(2026, 0, 1, 0, 0), 5).map((d) => d.getDate()).join(','), '1,3,4,6,8');
+  eq('cron explain OR semantics', explainCron('0 0 13 * 5'), 'At 00:00 (12:00 AM), on day 13 of the month, or on Friday (either day field matching is enough).');
+  eq('cron constructor invalid not throw', parseCron('constructor').valid, false);
+  eq('cron __proto__ invalid not throw', parseCron('__proto__').valid, false);
+  eq('cron ?/2 dom star-led AND', getNextCronRuns('0 12 ?/2 * 1', new Date(2026, 0, 1, 0, 0), 2).map((d) => d.getDate()).join(','), '5,19');
   // Chmod command builder: validated octal + '--' before dash-led paths.
   eq('chmod cmd basic', buildChmodCommand('755', '/tmp/x'), 'chmod 755 /tmp/x');
   eq('chmod cmd numeric octal', buildChmodCommand(755, '/tmp/x'), 'chmod 755 /tmp/x');
   eq('chmod cmd dashdash', buildChmodCommand('755', '-R'), 'chmod 755 -- -R');
   { let chmodThrew = false; try { buildChmodCommand('999; rm -rf /', '/tmp/x'); } catch { chmodThrew = true; } ok('chmod cmd rejects bad octal', chmodThrew); }
+  eq('chmod cmd empty path is no command', buildChmodCommand('755', ''), '');
+  eq('chmod cmd absent path keeps default', buildChmodCommand('755'), 'chmod 755 /var/www/html');
   // DoH normalizer: object record data renders fields; data-less records
   // are not counted as answers.
   eq('doh caa object data', normalizeDohAnswer('CAA', { Status: 0, Answer: [{ data: { flags: 0, tag: 'issue', value: 'letsencrypt.org' } }] }).answers, '0 issue letsencrypt.org');
@@ -252,6 +288,8 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
   eq('json locator valid scalar', je(' 42 '), null);
   const emptyDoc = je('');
   ok('json error empty document', emptyDoc && emptyDoc.index === 0 && /Unexpected end of input/.test(emptyDoc.message));
+  const deepTrailing = je('['.repeat(250) + '1' + ']'.repeat(250) + ',');
+  ok('json error deep trailing data index', deepTrailing && deepTrailing.index === 501 && /Unexpected data/.test(deepTrailing.message));
 }
 
 // --- hash vectors (FIPS 202 / RFC 2202) ---
@@ -362,6 +400,44 @@ ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
   eq('HS256 self-verify', await verifyJwtSignature(token, 'test-secret-123', 'HS256'), true);
   eq('HS256 wrong secret', await verifyJwtSignature(token, 'wrong-secret', 'HS256'), false);
   eq('HS256 whitespace-wrapped', await verifyJwtSignature(token.slice(0, 20) + '\n' + token.slice(20), 'test-secret-123', 'HS256'), true);
+  // alg strictness + crit enforcement regressions: non-string/case-folded
+  // alg and any crit header must refuse verification (RFC 7515 §4.1/§4.3).
+  {
+    let algThrew = false;
+    try { await verifyJwtSignature(token, 'test-secret-123', ['HS256']); } catch { algThrew = true; }
+    ok('jwt array alg rejected', algThrew);
+    let caseThrew = false;
+    try { await verifyJwtSignature(token, 'test-secret-123', 'hs256'); } catch { caseThrew = true; }
+    ok('jwt lowercase alg rejected', caseThrew);
+    const critHeader = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT', crit: ['exp2'], exp2: 1 }));
+    const critSig = nodeCrypto.createHmac('sha256', 'test-secret-123').update(critHeader + '.' + payload).digest();
+    let critThrew = false;
+    try { await verifyJwtSignature(`${critHeader}.${payload}.${b64u(critSig)}`, 'test-secret-123', 'HS256'); } catch (e) { critThrew = /critical/i.test(e.message); }
+    ok('jwt crit token refused', critThrew);
+    eq('crit absent ok', critHeaderError({ alg: 'HS256' }), null);
+    ok('crit non-array invalid', /non-empty array/.test(critHeaderError({ crit: 'b64' }) || ''));
+    ok('crit empty invalid', /non-empty array/.test(critHeaderError({ crit: [] }) || ''));
+    ok('crit reserved invalid', /standard header/.test(critHeaderError({ crit: ['alg'], alg: 'HS256' }) || ''));
+    ok('crit missing param invalid', /not present/.test(critHeaderError({ crit: ['nope'] }) || ''));
+    ok('crit toString not present (own-property)', /not present/.test(critHeaderError({ crit: ['toString'] }) || ''));
+    // Prototype-pollution alg names must miss the lookup (null-prototype
+    // record + hasOwn), not fall through every spec branch as undefined.
+    for (const badAlg of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      let threw = false;
+      try { await verifyJwtSignature(token, 'test-secret-123', badAlg); } catch { threw = true; }
+      ok(`jwt prototype alg rejected: ${badAlg}`, threw);
+    }
+    let spacedThrew = false;
+    try { await verifyJwtSignature(token, 'test-secret-123', ' HS256 '); } catch { spacedThrew = true; }
+    ok('jwt whitespace alg rejected (exact match)', spacedThrew);
+    // Duplicate-key header signed correctly must still refuse in the
+    // exported verifier (parser-differential guard lives there, not UI-only).
+    const dupHeader = b64u('{"alg":"none","alg":"HS256","typ":"JWT"}');
+    const dupSig = nodeCrypto.createHmac('sha256', 'test-secret-123').update(dupHeader + '.' + payload).digest();
+    let dupThrew = false;
+    try { await verifyJwtSignature(`${dupHeader}.${payload}.${b64u(dupSig)}`, 'test-secret-123', 'HS256'); } catch (e) { dupThrew = /Duplicate header key/.test(e.message || ''); }
+    ok('jwt duplicate header key refused by exported verifier', dupThrew);
+  }
 
   // ES256 / ES384 (PEM + JWK)
   const ec256 = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -546,6 +622,23 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('nested (a+){2} exact repeat flagged', hasNestedQuantifier('(a+){2}$'), true);
   eq('nested backref with variable group flagged', hasNestedQuantifier('(a+)' + bs + '1$'), true);
   eq('rx hex-escape redos refused', findMatches(String.raw`\x61+\x61+\x61+$`, '', 'a'.repeat(40) + '!').ok, false);
+  // Guard-bypass regressions (deep audit): lazy adjacent quantifiers must
+  // count as a quantified pair, and a doubly-wrapped alternation group must
+  // be unwrapped before branch analysis.
+  eq('nested lazy pair flagged', hasNestedQuantifier('a*?a*?b'), true);
+  eq('nested lazy {m,n} pair flagged', hasNestedQuantifier('a{1,3}?a{1,3}?b'), true);
+  eq('rx lazy pair redos refused', findMatches('a*?a*?b', 'g', 'a'.repeat(4000) + '!').ok, false);
+  eq('nested double-wrapped alt flagged', hasNestedQuantifier('((a|aa))+$'), true);
+  eq('nested triple-wrapped alt flagged', hasNestedQuantifier('(((a|aa)))+$'), true);
+  eq('nested double-wrapped disjoint linear', hasNestedQuantifier('((cat|dog))+$'), false);
+  eq('rx double-wrapped redos refused', findMatches('((a|aa))+$', '', 'a'.repeat(60) + '!').ok, false);
+  // Optional-atom chains: exponential include/skip splits (a?a?a?…).
+  eq('nested optional chain flagged', hasNestedQuantifier('a?'.repeat(25) + 'b'), true);
+  eq('nested lazy optional chain flagged', hasNestedQuantifier('a??'.repeat(25) + 'b'), true);
+  eq('nested {0,1} chain flagged', hasNestedQuantifier('a{0,1}'.repeat(10) + 'b'), true);
+  eq('rx optional chain refused', findMatches('a?'.repeat(25) + 'b', 'g', 'a'.repeat(25)).ok, false);
+  eq('nested two optionals allowed', hasNestedQuantifier('a?a?b'), false);
+  eq('nested disjoint optionals allowed', hasNestedQuantifier('a?b?c?d'), false);
   // Sticky semantics: 'y' without 'g' matches once (native), 'yg' iterates.
   eq('rx y-only single match', findMatches('a', 'y', 'aaa').matches.map((m) => m.index).join(','), '0');
   eq('rx yg iterates anchored', findMatches('a', 'yg', 'aaa').matches.map((m) => m.index).join(','), '0,1,2');

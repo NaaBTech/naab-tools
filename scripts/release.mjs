@@ -101,8 +101,11 @@ function precacheSurface() {
   const txt = readFileSync(join(ROOT, 'sw.js'), 'utf8');
   const block = /const APP_SHELL = \[([\s\S]*?)\];/.exec(txt);
   if (!block) throw new Error('APP_SHELL list not found in sw.js');
-  // Array-literal lines only; the block's explanatory comment quotes paths.
-  const entries = [...block[1].matchAll(/^\s*'([^']+)',?\s*$/gm)].map((m) => m[1]);
+  // Strip // comments first (the block's explanatory comment quotes paths),
+  // then take every quoted entry — shared semantics with validate.py and
+  // precache-budget.mjs, so a reflowed APP_SHELL cannot undercount here.
+  const stripped = block[1].replace(/\/\/[^\n]*/g, '');
+  const entries = [...stripped.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   if (!entries.length) throw new Error('APP_SHELL list is empty in sw.js');
   const paths = new Set();
   for (let e of entries) {
@@ -126,7 +129,7 @@ function isCacheRelevant(path, cachedPaths) {
 }
 
 function lastShippedVersionCommit() {
-  const commits = gitOutput(['log', '--format=%H', '-n', '500', '--', 'sw.js']).split('\n').filter(Boolean);
+  const commits = gitOutput(['log', '--format=%H', '-n', '2000', '--', 'sw.js']).split('\n').filter(Boolean);
   if (!commits.length) throw new Error('sw.js has no git history — cannot determine the release baseline');
   let baseline = null;
   let prevVal = null;
@@ -192,7 +195,9 @@ async function cacheVersionGate() {
   const cachedPaths = precacheSurface();
   const { commit: baselineCommit, version: baselineVersion } = lastShippedVersionCommit();
   const changed = changedSinceBaseline(baselineCommit, cachedPaths);
-  const bumped = current !== baselineVersion;
+  // Forward-only: reusing/rolling back to an older version number strands
+  // clients already on that cache, so only a strictly newer version covers.
+  const bumped = current > baselineVersion;
 
   if (changed.length && !bumped) {
     const shown = changed.slice(0, 8).join(', ') + (changed.length > 8 ? ` (+${changed.length - 8} more)` : '');

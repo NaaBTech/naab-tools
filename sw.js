@@ -19,7 +19,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v7';
+const SW_VERSION = 'naab-v8';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the
@@ -94,15 +94,33 @@ const APP_SHELL = [
   './disclaimer/',
 ];
 
+// Entries whose absence leaves a holey shell no visitor can recover from
+// offline. If any of these fail to precache, install FAILS (the previous
+// worker and its intact cache keep serving) instead of skipWaiting into a
+// broken shell and then activating over the good cache.
+// './' is deliberately NOT critical: it duplicates './index.html', and on
+// hosts that redirect / -> /index.html the cache.add of a redirected
+// response would fail install forever. The index entry is the real root.
+const CRITICAL_SHELL = new Set(['./index.html', './css/style.css', './js/app.js', './js/core/init.js']);
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SW_VERSION)
-      // Per-URL catch (not addAll): one missing asset must not void the
-      // whole pre-cache on partial deploys. Failures are logged in aggregate.
-      .then((cache) => Promise.all(APP_SHELL.map((u) => cache.add(u).catch((err) => {
+      // Per-URL catch (not addAll): one missing non-critical asset must not
+      // void the whole pre-cache on partial deploys. 'reload' bypasses the
+      // HTTP cache so a version-bump precache can never store yesterday's
+      // bytes (JS/CSS carry a 1-day HTTP TTL) under the new SW version.
+      .then((cache) => Promise.all(APP_SHELL.map((u) => cache.add(new Request(u, { cache: 'reload' })).catch((err) => {
         try { console.warn('[NaaB SW] precache skipped:', u, err && err.message); } catch { /* ignore */ }
+        return u;
       }))))
-      .then(() => self.skipWaiting())
+      .then((failed) => {
+        const criticalFailed = failed.filter((u) => u && CRITICAL_SHELL.has(u));
+        if (criticalFailed.length) {
+          throw new Error(`[NaaB SW] precache incomplete (${criticalFailed.join(', ')}) — keeping previous worker`);
+        }
+        return self.skipWaiting();
+      })
   );
 });
 
@@ -116,68 +134,107 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Absolute hrefs of every precached shell entry (query-free canonical
+// keys). Computed per fetch event; APP_SHELL is tiny and events are cheap.
+function shellHrefs() {
+  return new Set(APP_SHELL.map((u) => new URL(u, self.location.href).href));
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  // Range requests (media seeks, download resumes): never answer a full 200
+  // from cache and never try to store a 206 — let the browser handle them.
+  try { if (req.headers.get('range')) return; } catch { /* headers unreadable — continue */ }
   const url = new URL(req.url);
   // Only handle same-origin (third-party DoH/IP APIs must always hit network).
   if (url.origin !== self.location.origin) return;
-  // Navigations: network-first, fall back to cached index / offline cache.
+  const shell = shellHrefs();
+  // Navigations: network-first, fall back to the CURRENT version's cache.
   if (req.mode === 'navigate') {
+    // Deferred completion for the background put/eviction, registered with
+    // waitUntil synchronously so the worker cannot be killed mid-put.
+    let finishOps;
+    const opsPromise = new Promise((r) => { finishOps = r; });
+    event.waitUntil(opsPromise);
+    const isRootNav = url.pathname === new URL('./', self.location.href).pathname ||
+      url.pathname === new URL('./index.html', self.location.href).pathname;
+    const offlineFallback = () => caches.open(SW_VERSION)
+      .then((c) => c.match(req, { ignoreSearch: true })
+        // ignoreSearch: an offline navigation to /jwt/?utm=… must still land
+        // on the precached tool page, not fall through. Unknown paths get
+        // the 404 page (not a soft-200 Home); root navigations get index.
+        .then((hit) => hit || (isRootNav ? c.match('./index.html') : c.match('./404.html')))
+        .then((hit) => hit || c.match('./404.html')))
+      .catch(() => undefined);
     event.respondWith(
       fetch(req)
         .then((res) => {
           // Never poison the navigation cache with error pages.
           // Only cache clean pathnames (no query/hash blowup) + cap size.
-          if (res && res.ok) {
-            try {
-              if (!url.search || url.search.length < 200) {
-                const copy = res.clone();
-                caches.open(SW_VERSION).then((c) => {
-                  c.put(req, copy).catch(() => {});
-                  // Cap RUNTIME navigation entries (never the precached shell):
-                  // keep at most 50 non-shell entries, oldest first. Throttled
-                  // to ~1-in-10 navigations: c.keys() on every page load is
-                  // wasted I/O when the cap is rarely hit.
-                  if (Math.random() < 0.12) {
-                    c.keys().then((keys) => {
-                      try {
-                        const shell = new Set(APP_SHELL.map((u) => new URL(u, self.location.href).href));
-                        const runtime = keys.filter((k) => !shell.has(k.url));
-                        if (runtime.length > 50) {
-                          runtime.slice(0, runtime.length - 50).forEach((k) => c.delete(k).catch(() => {}));
-                        }
-                      } catch { /* cap is best-effort */ }
-                    }).catch(() => {});
+          if (res && res.ok && (!url.search || url.search.length < 200)) {
+            const copy = res.clone();
+            caches.open(SW_VERSION).then(async (c) => {
+              try { await c.put(req, copy); } catch { /* best-effort */ }
+              // Cap RUNTIME navigation entries (never the precached shell):
+              // keep at most 50 non-shell entries, oldest first. Throttled
+              // to ~1-in-10 navigations: c.keys() on every page load is
+              // wasted I/O when the cap is rarely hit.
+              if (Math.random() < 0.12) {
+                try {
+                  const keys = await c.keys();
+                  const runtime = keys.filter((k) => !shell.has(k.url));
+                  if (runtime.length > 50) {
+                    await Promise.all(runtime.slice(0, runtime.length - 50).map((k) => c.delete(k).catch(() => {})));
                   }
-                }).catch(() => {});
+                } catch { /* cap is best-effort */ }
               }
-            } catch { /* caching is best-effort */ }
+            }).then(finishOps, finishOps);
+          } else {
+            finishOps();
           }
           return res;
         })
-        // ignoreSearch: an offline navigation to /jwt/?utm=… must still land
-        // on the precached tool page, not fall through to Home.
-        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html').then((idx) => idx || caches.match('./404.html'))))
+        .catch(() => { finishOps(); return offlineFallback(); })
     );
     return;
   }
-  // Static assets: cache-first, revalidate in background.
-  const cached = caches.match(req);
-  const revalidated = cached.then((hit) => {
-    const net = fetch(req)
-      .then((res) => {
+  // Static assets: shell-only, canonical (query-stripped) keys, current
+  // cache only. Anything outside APP_SHELL (unique-query asset URLs, stray
+  // same-origin GETs) bypasses the SW entirely — no unbounded runtime
+  // growth, no cache poisoning by redirect/query variants.
+  const canonical = new URL(req.url);
+  canonical.search = '';
+  canonical.hash = '';
+  if (!shell.has(canonical.href)) return;
+  const cacheReq = new Request(canonical.href);
+  // Register the revalidation lifetime synchronously (deferred promise),
+  // like the navigation branch: waitUntil called after an await is the
+  // fragile pattern some engines may ignore once the event looks idle.
+  let finishStatic;
+  const staticOps = new Promise((r) => { finishStatic = r; });
+  event.waitUntil(staticOps);
+  event.respondWith((async () => {
+    let cache;
+    try {
+      cache = await caches.open(SW_VERSION);
+    } catch {
+      finishStatic();
+      return fetch(req);
+    }
+    const hit = await cache.match(cacheReq).catch(() => undefined);
+    // 'no-cache': conditional revalidation that cannot resurrect a stale
+    // HTTP-cached copy (1-day JS/CSS TTLs) into the SW cache.
+    const net = fetch(req, { cache: 'no-cache' })
+      .then(async (res) => {
         if (res && res.ok) {
-          const copy = res.clone();
-          return caches.open(SW_VERSION)
-            .then((c) => c.put(req, copy).catch(() => {}))
-            .then(() => res, () => res);
+          try { await cache.put(cacheReq, res.clone()).catch(() => {}); } catch { /* best-effort */ }
         }
         return res;
       })
-      .catch(() => hit || Response.error());
-    return { hit, net };
-  });
-  event.respondWith(revalidated.then(({ hit, net }) => hit || net));
-  event.waitUntil(revalidated.then(({ net }) => net).catch(() => {}));
+      .catch(() => hit || Response.error())
+      .then((res) => { finishStatic(); return res; });
+    if (!hit) return net;
+    return hit;
+  })());
 });

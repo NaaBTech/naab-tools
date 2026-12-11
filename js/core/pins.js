@@ -46,15 +46,17 @@ function loadPinned() {
 }
 
 function savePinned(pinned) {
-  storageSet(PIN_KEY, JSON.stringify(pinned));
+  return storageSet(PIN_KEY, JSON.stringify(pinned));
 }
 
 export function initPins() {
-  if (window.__naab_pins_inited) return;
-  window.__naab_pins_inited = true;
-
   const nav = document.getElementById('catnav');
   if (!nav) return;
+  // Burn the init guard only once the nav exists (same pattern as
+  // search.js/share.js), so a bootstrap against partial DOM can't
+  // permanently disable pinning.
+  if (window.__naab_pins_inited) return;
+  window.__naab_pins_inited = true;
   const byTab = new Map(toolMeta.map((t) => [t.tab, t]));
   let pinned = loadPinned();
 
@@ -82,8 +84,15 @@ export function initPins() {
       e.preventDefault();
       e.stopPropagation();
       const on = !pinned.includes(tab);
-      pinned = on ? [...new Set([...pinned, tab])] : pinned.filter((t) => t !== tab);
-      savePinned(pinned);
+      const next = on ? [...new Set([...pinned, tab])] : pinned.filter((t) => t !== tab);
+      // Persist first: if storage is unavailable (private mode/quota) the
+      // painted state must not lie about what survives a reload.
+      if (!savePinned(next)) {
+        paint(b, pinned.includes(tab), meta.name);
+        toast('Pin not saved — browser storage is unavailable');
+        return;
+      }
+      pinned = next;
       paint(b, on, meta.name);
       toast(on ? `Pinned ${meta.name}` : `Unpinned ${meta.name}`);
     });
