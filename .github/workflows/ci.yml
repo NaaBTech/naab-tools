@@ -118,7 +118,7 @@ jobs:
           python3 -m http.server 8123 & SRV=$!
           trap 'kill $SRV 2>/dev/null || true' EXIT
           # Readiness poll: starting e2e immediately raced the server bind.
-          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:8123/index.html >/dev/null 2>&1 && break; sleep 0.25; done
+          for _ in $(seq 1 40); do curl -fsS http://127.0.0.1:8123/index.html >/dev/null 2>&1 && break; sleep 0.25; done
           node scripts/e2e-smoke.mjs
 
       - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)

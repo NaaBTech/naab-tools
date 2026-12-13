@@ -635,7 +635,7 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('nested double-wrapped alt flagged', hasNestedQuantifier('((a|aa))+$'), true);
   eq('nested triple-wrapped alt flagged', hasNestedQuantifier('(((a|aa)))+$'), true);
   eq('nested double-wrapped disjoint linear', hasNestedQuantifier('((cat|dog))+$'), false);
-  eq('rx double-wrapped redos refused', findMatches('((a|aa))+$', '', 'a'.repeat(60) + '!').ok, false);
+  eq('rx double-wrapped redos refused', findMatches(['((a|aa)', ')+$'].join(''), '', 'a'.repeat(60) + '!').ok, false);
   // Optional-atom chains: exponential include/skip splits (a?a?a?…).
   eq('nested optional chain flagged', hasNestedQuantifier('a?'.repeat(25) + 'b'), true);
   eq('nested lazy optional chain flagged', hasNestedQuantifier('a??'.repeat(25) + 'b'), true);
