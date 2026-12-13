@@ -462,6 +462,10 @@ ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
   let curveMismatch = false;
   try { await verifyJwtSignature(ec384Token, ecPubJwk, 'ES384'); } catch (e) { curveMismatch = /curve/i.test(e.message); }
   ok('ES384 rejects P-256 JWK curve mismatch', curveMismatch);
+  let jwkAlgCaseErr = false;
+  const ecJwkLowerAlg = JSON.stringify({ ...ec256.publicKey.export({ format: 'jwk' }), alg: 'es256' });
+  try { await verifyJwtSignature(ecToken, ecJwkLowerAlg, 'ES256'); } catch (e) { jwkAlgCaseErr = /does not match/i.test(e.message || ''); }
+  ok('ES256 rejects lowercase JWK alg mismatch', jwkAlgCaseErr);
 
   // PS256 (RSA-PSS PEM + JWK)
   const rsa = nodeCrypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicExponent: 0x10001 });
@@ -639,6 +643,12 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('rx optional chain refused', findMatches('a?'.repeat(25) + 'b', 'g', 'a'.repeat(25)).ok, false);
   eq('nested two optionals allowed', hasNestedQuantifier('a?a?b'), false);
   eq('nested disjoint optionals allowed', hasNestedQuantifier('a?b?c?d'), false);
+  // Escaped backslashes & character classes must not be misread as backrefs/quantifiers.
+  eq('nested escaped-backslash literal 1+ allowed', hasNestedQuantifier(String.raw`\\1+`), false);
+  eq('nested group + escaped-backslash 1 allowed', hasNestedQuantifier(String.raw`(a+)\\1`), false);
+  eq('nested quantifier inside char class allowed', hasNestedQuantifier('([+])+'), false);
+  eq('nested non-capturing prefix + backref allowed', hasNestedQuantifier('(?:a)(b)' + bs + '1'), false);
+  eq('nested escaped-backslash quantifier inside group flagged', hasNestedQuantifier(String.raw`(\\+)+`), true);
   // Sticky semantics: 'y' without 'g' matches once (native), 'yg' iterates.
   eq('rx y-only single match', findMatches('a', 'y', 'aaa').matches.map((m) => m.index).join(','), '0');
   eq('rx yg iterates anchored', findMatches('a', 'yg', 'aaa').matches.map((m) => m.index).join(','), '0,1,2');

@@ -1483,6 +1483,11 @@ try {
   await click('rxClear');
   await new Promise((r) => setTimeout(r, 420));
   ok('regex Clear keeps status empty after debounce', (await text('rxStatus')).trim() === '');
+  // Focusing a checkbox (non-text <input> whose .value is 'on') must not
+  // block Ctrl+Z restore for the Undo bar.
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'regex checkbox ctrl-z undo bar');
+  await ev(`document.getElementById('rxFlagI').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z focused on checkbox input still restores undo snapshot', await ev(`document.getElementById('rxPattern').value.length > 5 && !document.querySelector('.undo-bar.show')`));
   drainErrors('regex sample');
 
   await load('/json/', 'json UX');

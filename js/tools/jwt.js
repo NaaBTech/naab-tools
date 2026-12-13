@@ -91,7 +91,7 @@ async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
     if (Array.isArray(parsed.key_ops) && !parsed.key_ops.includes('verify')) {
       throw new Error(`JWK key_ops [${parsed.key_ops.join(', ')}] does not permit "verify".`);
     }
-    if (parsed.alg && String(parsed.alg).toUpperCase().trim() !== normalizedAlg) {
+    if (parsed.alg !== undefined && parsed.alg !== null && parsed.alg !== normalizedAlg) {
       throw new Error(`JWK alg "${parsed.alg}" does not match token algorithm ${normalizedAlg}.`);
     }
     const kty = String(parsed.kty || '').toUpperCase();

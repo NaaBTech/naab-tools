@@ -222,13 +222,18 @@ export function showUndo(message, onUndo, duration = 8000) {
   // editable is the post-Clear state several tools focus right after
   // showUndo (script-set value: native undo has nothing to restore there),
   // so the bar shortcut applies there too.
+// Non-text inputs carry non-empty default .value strings ('on', slider numeric
+// value) yet have no browser text undo — never let them suppress Ctrl/Cmd+Z
+// for the Undo bar.
+const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'hidden', 'image']);
+
   undoKeyHandler = (e) => {
     if (e.repeat || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     if (String(e.key || '').toLowerCase() !== 'z') return;
     const t = e.target;
     try {
       if (t && t.tagName === 'SELECT') return;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
+      if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.has(String(t.type || '').toLowerCase())))) {
         if (typeof t.value === 'string' && t.value !== '') return;
       } else if (t && t.isContentEditable) {
         if ((t.textContent || '') !== '') return;

@@ -56,6 +56,17 @@ export function sanitizeFlags(flags) {
   return chars.join('');
 }
 
+function skipCharClass(str, i) {
+  let j = i + 1;
+  if (str[j] === '^') j++;
+  if (str[j] === ']') j++;
+  while (j < str.length && str[j] !== ']') {
+    if (str[j] === '\\') j++;
+    j++;
+  }
+  return j;
+}
+
 // Escape/class-aware group-span parser: returns [open, close] index pairs
 // for real groups only (escaped parens and [...] contents never count).
 // No lookbehind (Safari <16.4 would fail parsing the whole module).
@@ -66,14 +77,7 @@ function groupSpans(s) {
   for (let i = 0; i < str.length; i++) {
     const c = str[i];
     if (c === '\\') { i++; continue; }
-    if (c === '[') {
-      let j = i + 1;
-      if (str[j] === '^') j++;
-      if (str[j] === ']') j++;
-      while (j < str.length && str[j] !== ']') { if (str[j] === '\\') j++; j++; }
-      i = j;
-      continue;
-    }
+    if (c === '[') { i = skipCharClass(str, i); continue; }
     if (c === '(') stack.push(i);
     else if (c === ')' && stack.length) spans.push([stack.pop(), i]);
   }
@@ -94,10 +98,44 @@ function groupBody(inner) {
   return named ? b.slice(named[0].length) : b;
 }
 
-// Variable-repetition inside a group body: + * ? or an open {m,}/{m,n}
-// (an exact {m} alone is deterministic and safe).
+// Variable-repetition inside a group body: unescaped + * ? or {m,}/{m,n}
+// outside character classes ([+], [a*b] are literals; escaped atoms followed
+// by + like \\+ are real repeaters).
 function hasInnerVariable(inner) {
-  return /(?:^|[^\\])[+*?]|\{\d+\s*,/.test(inner);
+  const s = String(inner);
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '[') { i = skipCharClass(s, i); continue; }
+    if (c === '+' || c === '*' || c === '?') return true;
+    if (c === '{' && /^\{\s*\d+\s*,/.test(s.slice(i))) return true;
+  }
+  return false;
+}
+
+// Escape/class-aware backreference scanner: only real unescaped \1..\9 outside
+// [...] character classes count, so literal \\1+ or (a+)\\1 stay allowed.
+function inspectBackrefs(s) {
+  let hasBackref = false;
+  let hasQuantifiedBackref = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '[') { i = skipCharClass(s, i); continue; }
+    if (c === '\\') {
+      const next = s[i + 1];
+      if (next >= '1' && next <= '9') {
+        hasBackref = true;
+        let end = i + 2;
+        while (end < s.length && s[end] >= '0' && s[end] <= '9') end++;
+        if (/^\s*[+*{?]/.test(s.slice(end))) {
+          hasQuantifiedBackref = true;
+          break;
+        }
+      }
+      i++;
+    }
+  }
+  return { hasBackref, hasQuantifiedBackref };
 }
 
 // Repeat around a group that can actually loop more than once. '+', '*' and
@@ -403,10 +441,10 @@ export function hasNestedQuantifier(pat) {
   }
   // Quantified backreference (\1+), or a backreference combined with a
   // variable-repetition group anywhere: (a+)\1 (a bare (a)\1 is linear).
-  // The group needs no outer quantifier — (a+)\1 alone measured ~1.5s at
-  // 5,000 chars — so inner variability alone is the trigger here.
-  if (/\\[1-9]\s*[+*{?]/.test(s)) return true;
-  if (/\\[1-9]/.test(s) && spans.some(([l, r]) => hasInnerVariable(s.slice(l + 1, r)))) return true;
+  // Escape/class-aware so \\1+ and (a+)\\1 (escaped backslash) stay allowed.
+  const backref = inspectBackrefs(s);
+  if (backref.hasQuantifiedBackref) return true;
+  if (backref.hasBackref && spans.some(([l, r]) => hasInnerVariable(groupBody(s.slice(l + 1, r))))) return true;
   // Adjacent quantified atoms (a+a+a+b, .*.*). Only overlapping sets are
   // flagged: [a-z]+[0-9]+ and [\w-]+\.[\w-]+ are linear and must keep working.
   if (hasOverlappingAdjacentQuantifiers(s)) return true;
