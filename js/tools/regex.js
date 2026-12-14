@@ -196,9 +196,11 @@ function classPredicate(atom) {
   for (let i = 0; i < body.length; i++) {
     const ch = body[i];
     if (ch === '\\') {
-      const esc = body.slice(i, i + 2);
+      const rest = body.slice(i);
+      const longEsc = /^\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4})/.exec(rest);
+      const esc = longEsc ? longEsc[0] : body.slice(i, i + 2);
       tests.push(escapePredicate(esc));
-      i++;
+      i += esc.length - 1;
       continue;
     }
     // Range (a-z) — a trailing '-' is a literal member.
@@ -255,23 +257,59 @@ function atomsOverlap(a, b) {
   return false;
 }
 
-// An escape atom is the WHOLE escape sequence: \x61 and \u0061 are single
-// atoms, not "\x" followed by digits. Matching only two chars here made
-// \x61+\x61+… invisible to the adjacent-quantifier pair detector (tab-hang
-// bypass) even though escapePredicate already understood the long forms.
-const RX_ATOM = String.raw`\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|.)|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?]`;
-// The trailing \?? covers lazy quantifiers: without it a*?a*?b slipped past
-// the pair detector entirely (measured 40s on 8k chars of live-test input).
-const RX_VAR_QUANT = String.raw`(?:[+*]|\{\s*\d+\s*,\s*\d*\s*\})\??`;
+// Linear atom+quantifier scanner: walks escapes and [...] character classes as
+// single atomic units so global quantifier/slow-shape checks can never step
+// inside [...] (e.g. [a+a+] or [\]a+a+]) or split \x61/\u0061 escapes.
+function scanRegexAtoms(s) {
+  const tokens = [];
+  const str = String(s || '');
+  let i = 0;
+  while (i < str.length) {
+    const start = i;
+    const c = str[i];
+    let atom = '';
+    if (c === '\\') {
+      const m = /^\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|[\s\S])/.exec(str.slice(i));
+      if (!m) { i++; continue; }
+      atom = m[0];
+      i += atom.length;
+    } else if (c === '[') {
+      const close = skipCharClass(str, i);
+      const endClass = Math.min(close + 1, str.length);
+      atom = str.slice(i, endClass);
+      i = endClass;
+    } else if (c === ')') {
+      atom = ')';
+      i++;
+    } else if (/[\s\\[\](){}|+*?]/.test(c)) {
+      i++;
+      continue;
+    } else {
+      atom = c;
+      i++;
+    }
+    const qMatch = /^(?:\{\s*\d+\s*(?:,\s*\d*\s*)?\}\??|[+*]\??|\?+)/.exec(str.slice(i));
+    const quant = qMatch ? qMatch[0] : '';
+    i += quant.length;
+    const varQuant = /^(?:[+*]|\{\s*\d+\s*,\s*\d*\s*\})\??$/.test(quant);
+    const optional = quant.startsWith('?') || /^\{\s*0\s*(?:,|\})/.test(quant);
+    tokens.push({ atom, quant, varQuant, optional, start, end: i });
+  }
+  return tokens;
+}
 
 // Two quantified atoms back to back with overlapping character sets (a+a+a+b,
 // .*.*): genuinely catastrophic even at a few thousand characters. The same
 // shape with disjoint sets ([a-z]+[0-9]+, [\w-]+\.[\w-]+) is linear and safe.
 function hasOverlappingAdjacentQuantifiers(s) {
-  const pair = new RegExp(`(${RX_ATOM})${RX_VAR_QUANT}(${RX_ATOM})${RX_VAR_QUANT}`, 'g');
-  let m;
-  while ((m = pair.exec(s)) !== null) {
-    if (atomsOverlap(m[1], m[2])) return true;
+  const toks = scanRegexAtoms(s);
+  for (let i = 1; i < toks.length; i++) {
+    const prev = toks[i - 1];
+    const cur = toks[i];
+    if (prev.atom === ')' || cur.atom === ')') continue;
+    if (cur.start === prev.end && prev.varQuant && cur.varQuant && atomsOverlap(prev.atom, cur.atom)) {
+      return true;
+    }
   }
   return false;
 }
@@ -284,24 +322,23 @@ function hasOverlappingAdjacentQuantifiers(s) {
 // {0,…}) whose atoms all overlap the run's first atom. Disjoint optionals
 // (a?b?c?) and short runs (a?a?b) stay allowed.
 function hasOptionalChain(s) {
-  const unit = new RegExp(`(${RX_ATOM})(\\{\\s*\\d+\\s*,\\s*\\d*\\s*\\}\\??|[+*]\\??|\\?+)`, 'g');
+  const toks = scanRegexAtoms(s);
   let runFirstAtom = null;
   let runLastEnd = -1;
   let runLen = 0;
-  let m;
-  while ((m = unit.exec(s)) !== null) {
-    const atom = m[1];
-    const q = m[2];
-    const optional = q.startsWith('?') || /^\{\s*0\s*(?:,|\})/.test(q);
-    if (!optional) { runFirstAtom = null; runLen = 0; continue; }
-    const adjacent = m.index === runLastEnd;
-    if (adjacent && runFirstAtom !== null && atomsOverlap(runFirstAtom, atom)) {
+  for (const tok of toks) {
+    if (tok.atom === ')' || !tok.optional) {
+      runFirstAtom = null;
+      runLen = 0;
+      continue;
+    }
+    if (tok.start === runLastEnd && runFirstAtom !== null && atomsOverlap(runFirstAtom, tok.atom)) {
       runLen++;
     } else {
-      runFirstAtom = atom;
+      runFirstAtom = tok.atom;
       runLen = 1;
     }
-    runLastEnd = m.index + m[0].length;
+    runLastEnd = tok.end;
     if (runLen >= 3) return true;
   }
   return false;
@@ -324,7 +361,7 @@ function bodyStartsAnchored(inner) {
   // Alternation can enter the loop through another branch.
   if (splitTopLevel(b).length > 1) return false;
   // The final consuming atom must exclude the anchor character.
-  const last = /(\\.|\[[^\]]*\]|\.|[^\s\\\[\](){}|+*?])\s*(?:[+*?]|\{\s*\d+(?:\s*,\s*\d*)?\s*\})?\s*$/.exec(b);
+  const last = /(\\.|\[(?:\\.|[^\]\\])*\]|\.|[^\s\\\[\](){}|+*?])\s*(?:[+*?]|\{\s*\d+(?:\s*,\s*\d*)?\s*\})?\s*$/.exec(b);
   if (!last) return false;
   const pred = charSetPredicate(last[1]);
   if (!pred) return false;
@@ -499,11 +536,9 @@ function hasRequiredAtomAfter(s, start) {
 export function hasSlowShape(pat, flags = '') {
   const s = String(pat == null ? '' : pat);
   if (!s) return false;
-  if (String(flags || '').includes('y') || s.startsWith('^')) return false;
-  const q = new RegExp(`(?:\\)|${RX_ATOM})\\s*([+*]|\\{\\s*\\d+\\s*,\\s*\\d*\\s*\\})`, 'g');
-  let m;
-  while ((m = q.exec(s)) !== null) {
-    if (hasRequiredAtomAfter(s, m.index + m[0].length)) return true;
+  if (String(flags || '').includes('y') || splitTopLevel(s).every((br) => br.trim().startsWith('^'))) return false;
+  for (const tok of scanRegexAtoms(s)) {
+    if (tok.varQuant && hasRequiredAtomAfter(s, tok.end)) return true;
   }
   return false;
 }

@@ -297,10 +297,12 @@ export function initAesTool() {
     if (!clean) throw new Error('Ciphertext cannot be empty');
     // Normalize Base64URL (- and _) to standard Base64 (+ and /)
     clean = clean.replace(/-/g, '+').replace(/_/g, '/');
-    // Reject length % 4 === 1 explicitly (can never be valid Base64),
-    // otherwise normalize missing padding like the shared b64decode helper.
+    // Reject over-padding (e.g. YWI====) and empty payloads ("="/"==") explicitly,
+    // matching utils.b64decode / utils.b64urlToBytes.
+    const tailPad = (clean.match(/=+$/) || [''])[0].length;
+    if (tailPad > 2) throw new Error('Invalid Base64 format');
     const noPad = clean.replace(/=+$/, '');
-    if (noPad.length % 4 === 1) throw new Error('Invalid Base64 format');
+    if (!noPad || noPad.length % 4 === 1) throw new Error('Invalid Base64 format');
     clean = noPad;
     while (clean.length % 4) clean += '=';
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format');

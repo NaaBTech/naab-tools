@@ -373,7 +373,9 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
       // stays strictly after `current` (worst case current=hh:59 -> hh+1:00).
       const nextHour = new Date(current.getTime() + 3600000);
       nextHour.setMinutes(0, 0);
-      current.setTime(nextHour.getTime());
+      // In sub-hour DST fall-back zones (e.g. -30m) zeroing the wall minute
+      // could step <= current; fall back to pure +1h epoch advance if so.
+      current.setTime(nextHour.getTime() > current.getTime() ? nextHour.getTime() : current.getTime() + 3600000);
       continue;
     }
 

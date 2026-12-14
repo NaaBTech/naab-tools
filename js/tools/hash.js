@@ -100,12 +100,12 @@ function toByteArray(data, fnName) {
 
 export function md5RawBytes(input) {
   const bytes = toByteArray(input, 'md5RawBytes');
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 65536) {
-    const end = Math.min(i + 65536, bytes.length);
-    for (let j = i; j < end; j++) bin += String.fromCharCode(bytes[j]);
+  const len = bytes.length;
+  const binl = len === 0 ? [] : new Array((len + 3) >> 2).fill(0);
+  for (let i = 0; i < len; i++) {
+    binl[i >> 2] |= bytes[i] << ((i & 3) * 8);
   }
-  return md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(bin), bytes.length * 8)));
+  return md5Rstr2hex(md5Binl2rstr(md5Core(binl, len * 8)));
 }
 export function hmacMd5(key, data) {
   const keyUtf8 = strToUtf8BinStr(key);
@@ -629,6 +629,11 @@ export function initHashTool() {
       const hi = $('hashInput');
       const hk = $('hmacKey');
       if (!hi) return;
+      if (activeHashRun) {
+        clearHashRun();
+        resetHashRows();
+        setHashStatus(null);
+      }
       hi.value = 'The quick brown fox jumps over the lazy dog';
       if (hk) hk.value = '';
       hi.dispatchEvent(new Event('input', { bubbles: true }));

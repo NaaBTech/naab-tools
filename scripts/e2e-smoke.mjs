@@ -1018,8 +1018,19 @@ try {
   ok('jwt Clear cancels an in-flight verification', await ev(`(() => {
     return document.getElementById('jwtVerifyBtn').disabled === false &&
       document.getElementById('jwtInput').value === '' &&
+      document.getElementById('jwtVerifyStatus').getAttribute('aria-busy') === 'false' &&
       (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
   })()`));
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'jwt busy undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  await new Promise((r) => setTimeout(r, 100));
+  ok('jwt busy-clear undo restores inputs without a phantom spinner', await ev(`(() => {
+    const st = document.getElementById('jwtVerifyStatus');
+    return !!document.getElementById('jwtInput').value &&
+      !!st && !st.querySelector('.spinner') &&
+      st.getAttribute('aria-busy') === 'false';
+  })()`));
+  await click('jwtClear');
   await new Promise((r) => setTimeout(r, 1100));
   ok('jwt late verification cannot refill cleared status', await ev(`(() => {
     return document.getElementById('jwtVerifyBtn').disabled === false &&
@@ -1043,6 +1054,24 @@ try {
       (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
   })()`));
   await ev(`window.__jwtRestoreCrypto()`);
+  // Whitespace-only HMAC secret is preserved byte-for-byte in the UI.
+  const wsJwt = await ev(`(async () => {
+    const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    const te = new TextEncoder();
+    const hdr = b64u(te.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+    const pay = b64u(te.encode(JSON.stringify({ sub: 'ws-secret' })));
+    const key = await crypto.subtle.importKey('raw', te.encode('   '), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, te.encode(hdr + '.' + pay));
+    return hdr + '.' + pay + '.' + b64u(sig);
+  })()`);
+  await fill('jwtInput', wsJwt);
+  await click('jwtDecodeBtn');
+  await waitFor(`(document.getElementById('jwtHeader')?.textContent || '').includes('"HS256"')`, 'jwt ws-secret decode');
+  await fill('jwtSecretKey', '   ');
+  ok('jwt Clear enables for whitespace-only secret', await ev(`!document.getElementById('jwtClear').disabled`));
+  await click('jwtVerifyBtn');
+  await waitFor(`/Valid HS256 signature/.test(document.getElementById('jwtVerifyStatus')?.textContent || '')`, 'jwt ws-secret verify');
+  ok('jwt UI verifies whitespace-only HMAC secret', /Valid HS256 signature/.test(await text('jwtVerifyStatus')) && /Weak Secret/.test(await text('jwtVerifyStatus')));
   // Verify ES256 JWT using JWK JSON directly in the browser UI
   const esJwkToken = await ev(`(async () => {
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);

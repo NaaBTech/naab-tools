@@ -27,7 +27,7 @@ function prefersReducedMotion() {
 }
 
 export function enhanceSelect(sel) {
-  if (!sel) return;
+  if (!sel || !sel.parentNode) return;
   // Allow re-entry when a select was skipped as disabled but later enabled:
   // the 'disabled' marker is a skip-note, not a completed enhancement.
   if (sel.dataset.enhanced === 'disabled' && !sel.disabled) {
@@ -366,7 +366,7 @@ export function initNavigation() {
       sidebar.setAttribute('aria-label', 'Tools navigation');
     } catch { /* best-effort */ }
     try { document.body.classList.add('drawer-open'); } catch { /* ignore */ }
-    try { sidebar.removeAttribute('inert'); } catch { /* ignore */ }
+    try { sidebar.removeAttribute('inert'); sidebar.removeAttribute('aria-hidden'); } catch { /* ignore */ }
     try {
       if (document.body.dataset.prevOverflow === undefined) {
         document.body.dataset.prevOverflow = document.body.style.overflow || '';

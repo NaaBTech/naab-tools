@@ -18,7 +18,7 @@ if (typeof globalThis.crypto === 'undefined') {
 import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
 import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode, encHtmlUnescape } from '../js/tools/encoder.js';
-import { md5, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
+import { md5, md5RawBytes, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, parseLegacyPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature, critHeaderError } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
@@ -295,6 +295,13 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
 // --- hash vectors (FIPS 202 / RFC 2202) ---
 eq('md5("")', md5(''), 'd41d8cd98f00b204e9800998ecf8427e');
 eq('md5("abc")', md5('abc'), '900150983cd24fb0d6963f7d28e17f72');
+{
+  const nodeCrypto = await import('node:crypto');
+  for (const len of [0, 1, 2, 3, 4, 5, 63, 64, 65, 1025]) {
+    const buf = Uint8Array.from({ length: len }, (_, i) => (i * 31 + 7) & 0xff);
+    eq(`md5RawBytes len=${len}`, md5RawBytes(buf), nodeCrypto.createHash('md5').update(buf).digest('hex'));
+  }
+}
 eq('hmac-md5 RFC2202', hmacMd5('key', 'The quick brown fox jumps over the lazy dog'), '80070713463e7749b90c2dc24911e275');
 {
   const h = (bytes) => sha3_pure(256, bytes); // returns lowercase hex
@@ -400,6 +407,11 @@ ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
   eq('HS256 self-verify', await verifyJwtSignature(token, 'test-secret-123', 'HS256'), true);
   eq('HS256 wrong secret', await verifyJwtSignature(token, 'wrong-secret', 'HS256'), false);
   eq('HS256 whitespace-wrapped', await verifyJwtSignature(token.slice(0, 20) + '\n' + token.slice(20), 'test-secret-123', 'HS256'), true);
+  {
+    const wsSig = nodeCrypto.createHmac('sha256', '   ').update(header + '.' + payload).digest();
+    const wsToken = `${header}.${payload}.${b64u(wsSig)}`;
+    eq('HS256 whitespace-only secret', await verifyJwtSignature(wsToken, '   ', 'HS256'), true);
+  }
   // alg strictness + crit enforcement regressions: non-string/case-folded
   // alg and any crit header must refuse verification (RFC 7515 §4.1/§4.3).
   {
@@ -649,6 +661,12 @@ ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { 
   eq('nested quantifier inside char class allowed', hasNestedQuantifier('([+])+'), false);
   eq('nested non-capturing prefix + backref allowed', hasNestedQuantifier('(?:a)(b)' + bs + '1'), false);
   eq('nested escaped-backslash quantifier inside group flagged', hasNestedQuantifier(String.raw`(\\+)+`), true);
+  // Escaped closing brackets & hex escapes inside [...] and multi-branch ^ anchors.
+  eq('nested escaped-bracket pair flagged', hasNestedQuantifier(String.raw`[\]]+[\]]+b`), true);
+  eq('nested literal quantifiers inside escaped-bracket class allowed', hasNestedQuantifier(String.raw`[\]a+a+]`), false);
+  eq('nested hex-escape classes disjoint', hasNestedQuantifier(String.raw`[\x61]+[\x62]+`), false);
+  eq('slow multi-branch unanchored second branch flagged', hasSlowShape('^a+b|c+d', ''), true);
+  eq('slow multi-branch both anchored allowed', hasSlowShape('^a+b|^c+d', ''), false);
   // Sticky semantics: 'y' without 'g' matches once (native), 'yg' iterates.
   eq('rx y-only single match', findMatches('a', 'y', 'aaa').matches.map((m) => m.index).join(','), '0');
   eq('rx yg iterates anchored', findMatches('a', 'yg', 'aaa').matches.map((m) => m.index).join(','), '0,1,2');

@@ -229,7 +229,8 @@ const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 's
 
   undoKeyHandler = (e) => {
     if (e.repeat || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-    if (String(e.key || '').toLowerCase() !== 'z') return;
+    const k = String(e.key || '').toLowerCase();
+    if (k !== 'z' && !(e.code === 'KeyZ' && !/^[a-z]$/.test(k))) return;
     const t = e.target;
     try {
       if (t && t.tagName === 'SELECT') return;

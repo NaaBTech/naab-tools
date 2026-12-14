@@ -19,7 +19,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v9';
+const SW_VERSION = 'naab-v10';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the
@@ -170,9 +170,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          // Never poison the navigation cache with error pages.
+          // Never poison the navigation cache with error pages or redirects.
           // Only cache clean pathnames (no query/hash blowup) + cap size.
-          if (res && res.ok && (!url.search || url.search.length < 200)) {
+          if (res && res.ok && !res.redirected && (!url.search || url.search.length < 200)) {
             const copy = res.clone();
             caches.open(SW_VERSION).then(async (c) => {
               try { await c.put(req, copy); } catch { /* best-effort */ }
@@ -227,7 +227,7 @@ self.addEventListener('fetch', (event) => {
     // HTTP-cached copy (1-day JS/CSS TTLs) into the SW cache.
     const net = fetch(req, { cache: 'no-cache' })
       .then(async (res) => {
-        if (res && res.ok) {
+        if (res && res.ok && !res.redirected) {
           try { await cache.put(cacheReq, res.clone()).catch(() => {}); } catch { /* best-effort */ }
         }
         return res;

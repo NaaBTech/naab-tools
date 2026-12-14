@@ -329,7 +329,7 @@ export function initJwtTool() {
   function syncJwtActions() {
     const stale = !!jwtStaleEl && !jwtStaleEl.classList.contains('is-hidden');
     const token = ($('jwtInput')?.value || '').trim();
-    const secret = ($('jwtSecretKey')?.value || '').trim();
+    const secret = $('jwtSecretKey')?.value || '';
     const header = $('jwtHeader')?.textContent || '—';
     if (jwtClearBtn) jwtClearBtn.disabled = !token && !secret && header === '—';
     if (jwtCopyHeaderBtn) jwtCopyHeaderBtn.disabled = stale || !isCopyableJwt(header);
@@ -789,9 +789,9 @@ export function initJwtTool() {
       }
       const token = inputNode.value.replace(/\s+/g, '');
       // NOTE: HMAC secrets are significant byte-for-byte — spaces matter.
-      // Use the raw value for verification; only use trim() to detect "empty".
+      // Only a truly empty secret is missing for HMAC; asymmetric PEM/JWK
+      // inputs trim whitespace-only values to empty below once spec is known.
       const secretRaw = jwtSecretKey ? jwtSecretKey.value : '';
-      const secret = secretRaw && secretRaw.trim() ? secretRaw : '';
       clearChildren(jwtVerifyStatus);
 
       if (!token) {
@@ -877,6 +877,7 @@ export function initJwtTool() {
         return;
       }
 
+      const secret = spec.type === 'HMAC' ? secretRaw : (secretRaw && secretRaw.trim() ? secretRaw : '');
       if (!secret) {
         const isAsym = spec.type !== 'HMAC';
         jwtVerifyStatus.appendChild(makeBadge('warn', isAsym ? 'Public Key Required' : 'Secret Required'));
@@ -914,13 +915,15 @@ export function initJwtTool() {
             if (payParts.length >= 2) {
               const pay = JSON.parse(b64urlDecode(payParts[1]));
               const now = Date.now();
-              if (pay.exp != null) {
-                const expMs = tsToMs(pay.exp);
-                if (Number.isFinite(expMs) && now > expMs) timeNote = ' Note: token is expired (signature is correct but exp is in the past).';
-              }
-              if (!timeNote && pay.nbf != null) {
-                const nbfMs = tsToMs(pay.nbf);
-                if (Number.isFinite(nbfMs) && now < nbfMs) timeNote = ' Note: token is not yet valid (nbf is in the future).';
+              if (isPlainJsonObject(pay)) {
+                if (pay.exp != null) {
+                  const expMs = tsToMs(pay.exp);
+                  if (Number.isFinite(expMs) && now > expMs) timeNote = ' Note: token is expired (signature is correct but exp is in the past).';
+                }
+                if (!timeNote && pay.nbf != null) {
+                  const nbfMs = tsToMs(pay.nbf);
+                  if (Number.isFinite(nbfMs) && now < nbfMs) timeNote = ' Note: token is not yet valid (nbf is in the future).';
+                }
               }
             }
           } catch { /* time note is best-effort */ }
@@ -981,11 +984,13 @@ export function initJwtTool() {
         lastToken: jwtLastToken,
         wasDecoded: (!!hEl && hEl.textContent !== '—') || (!!pEl && pEl.textContent !== '—') || (!!sEl && sEl.textContent !== '—'),
         wasStale: !!jwtStaleEl && !jwtStaleEl.classList.contains('is-hidden'),
+        wasVerifying: !!(jwtVerifyBtn && jwtVerifyBtn.disabled),
         verifyStatus: jwtVerifyStatus ? jwtVerifyStatus.innerHTML : '',
       };
       jwtVerifySeq++;
       if (jwtVerifyBtn) jwtVerifyBtn.disabled = false;
       if (jwtVerifyCancelBtn) jwtVerifyCancelBtn.classList.add('is-hidden');
+      if (jwtVerifyStatus) jwtVerifyStatus.setAttribute('aria-busy', 'false');
       if (inputNode) {
         inputNode.value = '';
         inputNode.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1021,7 +1026,7 @@ export function initJwtTool() {
             inputNode.dispatchEvent(new Event('input', { bubbles: true }));
           }
           if (jwtSecretKey) jwtSecretKey.value = snapshot.secret;
-          if (!snapshot.wasStale && snapshot.verifyStatus && jwtVerifyStatus) {
+          if (!snapshot.wasStale && !snapshot.wasVerifying && snapshot.verifyStatus && jwtVerifyStatus) {
             jwtVerifyStatus.innerHTML = snapshot.verifyStatus;
           }
           syncJwtStale();
