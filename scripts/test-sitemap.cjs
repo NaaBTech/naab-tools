@@ -173,6 +173,18 @@ try {
   r = run([], '2030-06-13');
   ok('missing page source fails closed', r.status === 1 && /page source is missing/.test(r.stderr), r.stderr.slice(0, 200));
   git(['checkout', '--', 'privacy/index.html']);
+
+  // Non-UTC commit timestamps across midnight normalize to UTC YYYY-MM-DD
+  // so local commits just after midnight never drift ahead of UTC/CI.
+  write('privacy/index.html', '<title>/privacy/ tz</title>\n');
+  git(['add', 'privacy/index.html']);
+  git(['commit', '-q', '-m', 'privacy midnight tz update'], {
+    GIT_AUTHOR_DATE: '2030-05-02T00:30:00+03:30',
+    GIT_COMMITTER_DATE: '2030-05-02T00:30:00+03:30',
+  });
+  r = run([], '2030-06-14');
+  dates = lastmods();
+  ok('cross-midnight offset commit date normalizes to UTC', dates['/privacy/'] === '2030-05-01', JSON.stringify(dates['/privacy/']));
 } finally {
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* ignore */ }
 }

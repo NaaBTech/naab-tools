@@ -7,7 +7,8 @@
  *   page HTML + the page's tool module + the shared app shell (CSS, app.js,
  *   core modules) + the hash worker for the Hash tool.
  *
- * Dependency dates are the committer dates (`git log -1 --format=%cs`).
+ * Dependency dates are the committer dates in UTC (`git log -1 --format=%cI`
+ * converted to UTC `YYYY-MM-DD`, matching `todayUtc()` and `validate.py`).
  * An uncommitted, staged or untracked dependency is not yet in any commit, so
  * it deterministically falls back to today's UTC date (override with
  * --today=YYYY-MM-DD for tests/reproducible runs). Deleted page HTML is an
@@ -126,9 +127,12 @@ function collectDirty(root) {
 }
 
 function latestCommitDate(root, rel) {
-  const out = git(root, ['log', '-1', '--format=%cs', '--', rel]).trim();
+  const out = git(root, ['log', '-1', '--format=%cI', '--', rel]).trim();
   if (!out) return null;
-  return assertIsoDate(out.split(/\r?\n/)[0], `git date for ${rel}`);
+  const iso = out.split(/\r?\n/)[0].trim();
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) throw new Error(`invalid git date for ${rel}: ${iso}`);
+  return assertIsoDate(parsed.toISOString().slice(0, 10), `git date for ${rel}`);
 }
 
 function dependenciesFor(page) {
