@@ -178,17 +178,21 @@ def verify_pr_commits(
     pr_base: str,
     pr_author: str | None = None,
     pr_association: str | None = None,
-    is_fork: bool = False
+    is_fork: bool = False,
+    pr_head: str | None = None,
+    repo_root: Path | None = None
 ) -> list[str]:
     """Inspects PR commit authors and co-authors for anti-spoofing and DCO sign-offs."""
     local_errors: list[str] = []
+    target_root = repo_root or ROOT
+    head_ref = pr_head or "HEAD"
     try:
-        log_cmd = ["git", "log", f"{pr_base}..HEAD", "--format=%an|%ae|%B---COMMIT-DELIM---"]
-        log_res = subprocess.run(log_cmd, cwd=str(ROOT), capture_output=True, text=True, check=True)
+        log_cmd = ["git", "log", f"{pr_base}..{head_ref}", "--format=%an|%ae|%B---COMMIT-DELIM---"]
+        log_res = subprocess.run(log_cmd, cwd=str(target_root), capture_output=True, text=True, check=True)
         raw_log = log_res.stdout
 
         if not raw_log.strip():
-            ok(f"No commits found between {pr_base} and HEAD.")
+            ok(f"No commits found between {pr_base} and {head_ref}.")
             return []
 
         commits = raw_log.split("---COMMIT-DELIM---")
@@ -237,7 +241,7 @@ def verify_pr_commits(
         if missing_dco_commits > 0 and not is_external_pr:
             warn(f"{missing_dco_commits} commit(s) do not have a Signed-off-by (DCO) trailer.")
         elif missing_dco_commits == 0:
-            ok(f"All commits between {pr_base} and HEAD carry valid DCO sign-offs")
+            ok(f"All commits between {pr_base} and {head_ref} carry valid DCO sign-offs")
 
         if not local_errors:
             ok(f"PR commit author verification passed across {len(authors_to_check)} author(s)")
@@ -364,8 +368,41 @@ def run_self_tests() -> bool:
     # Scenario 6: Malicious Co-authored-by claiming maintainer identity
     evaluate_scenario("PR with spoofed maintainer Co-authored-by email", ["contributor@example.com", "legal@naabtech.ir"], ["js/tools/jwt.js"], True, "ext-contributor", "CONTRIBUTOR", True, True)
 
+    # Scenario 7: External/bot PR with DCO sign-off evaluated against pr_head when HEAD is an unsigned synthetic merge commit
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="naab-dco-") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        subprocess.run(["git", "init", "-q"], cwd=str(tmp_path), check=True)
+        subprocess.run(["git", "config", "user.email", "maintainer@example.invalid"], cwd=str(tmp_path), check=True)
+        subprocess.run(["git", "config", "user.name", "Maintainer"], cwd=str(tmp_path), check=True)
+        (tmp_path / "file.txt").write_text("base\n", encoding="utf-8")
+        subprocess.run(["git", "add", "file.txt"], cwd=str(tmp_path), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "base commit"], cwd=str(tmp_path), check=True)
+        base_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tmp_path), capture_output=True, text=True, check=True).stdout.strip()
+
+        subprocess.run(["git", "checkout", "-q", "-b", "dependabot/test"], cwd=str(tmp_path), check=True)
+        (tmp_path / "file.txt").write_text("bump\n", encoding="utf-8")
+        subprocess.run(["git", "add", "file.txt"], cwd=str(tmp_path), check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=dependabot[bot]", "-c", "user.email=49699333+dependabot[bot]@users.noreply.github.com",
+             "commit", "-q", "-s", "-m", "build: bump action"],
+            cwd=str(tmp_path), check=True
+        )
+        pr_head_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tmp_path), capture_output=True, text=True, check=True).stdout.strip()
+
+        # Simulate GitHub's synthetic refs/pull/<n>/merge commit on HEAD (no Signed-off-by)
+        subprocess.run(["git", "checkout", "-q", base_sha], cwd=str(tmp_path), check=True)
+        subprocess.run(["git", "merge", "-q", "--no-ff", "-m", f"Merge {pr_head_sha} into {base_sha}", pr_head_sha], cwd=str(tmp_path), check=True)
+
+        pr_errs = verify_pr_commits(base_sha, pr_author="dependabot[bot]", pr_association="CONTRIBUTOR", is_fork=False, pr_head=pr_head_sha, repo_root=tmp_path)
+        if pr_errs:
+            print(f"  FAIL: [Scenario] Signed PR commit with synthetic merge HEAD -> unexpected errors: {pr_errs}")
+            test_failures += 1
+        else:
+            print("  ok: [Scenario] Signed PR commit with synthetic merge HEAD -> As expected (ACCEPTED via pr_head)")
+
     if test_failures == 0:
-        print("SUCCESS: All 6 security & compliance self-tests passed cleanly.\n")
+        print("SUCCESS: All 7 security & compliance self-tests passed cleanly.\n")
         return True
     else:
         print(f"FAILED: {test_failures} self-test scenario(s) failed.\n")
@@ -374,6 +411,7 @@ def run_self_tests() -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description="NaaB Tools Legal & Open-Source Compliance Validator")
     parser.add_argument("--check-pr-base", type=str, default=None, help="Base git ref to verify PR commits against (e.g. origin/main)")
+    parser.add_argument("--check-pr-head", type=str, default=None, help="Head git ref/SHA of the PR (defaults to HEAD; pass PR head SHA to exclude synthetic merge commits)")
     parser.add_argument("--pr-author", type=str, default=None, help="GitHub username opening the PR")
     parser.add_argument("--pr-association", type=str, default=None, help="Author association of the PR submitter (e.g. OWNER, MEMBER, NONE)")
     parser.add_argument("--is-fork", action="store_true", help="Set if PR originates from an external fork")
@@ -389,7 +427,7 @@ def main() -> None:
     check_source_headers()
     check_no_contractual_infrastructure()
     if args.check_pr_base:
-        verify_pr_commits(args.check_pr_base, args.pr_author, args.pr_association, args.is_fork)
+        verify_pr_commits(args.check_pr_base, args.pr_author, args.pr_association, args.is_fork, args.check_pr_head)
     check_legal_policies()
     check_repo_documentation()
 
