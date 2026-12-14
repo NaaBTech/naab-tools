@@ -48,6 +48,7 @@ jobs:
             python scripts/compliance-check.py \
               --self-test \
               --check-pr-base "$PR_BASE_SHA" \
+              --check-pr-head "$PR_HEAD_SHA" \
               --pr-author "$PR_AUTHOR" \
               --pr-association "$PR_ASSOCIATION" \
               $FORK_FLAG
