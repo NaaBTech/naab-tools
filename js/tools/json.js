@@ -19,17 +19,25 @@
 
 import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
-// Pure (testable): true when a bare integer literal outside strings exceeds
-// Number.MAX_SAFE_INTEGER (9007199254740991). float64 JSON.parse rounds larger
-// values silently, so the tool warns instead of displaying/copying corrupted
-// digits. String contents (hashes, UUIDs, phone numbers) are skipped — only
-// real number tokens count.
-export function hasUnsafeIntegers(src) {
+// Pure (testable): scan every number token outside strings, whole-token aware
+// (intpart [.frac] [exp] consumed as one token, so fraction digits are never
+// rescanned as a plain integer). Reports two hazards float64 JSON.parse hides:
+//   unsafeInt — a plain integer beyond Number.MAX_SAFE_INTEGER (9007199254740991)
+//               that gets silently rounded;
+//   overflow  — a float/exponent token past float64 range (1e999) that parses
+//               to Infinity and would re-serialize as `null` on copy;
+//   underflow — a non-zero float too small for float64 (1e-999) that parses
+//               to exactly 0 and would re-serialize as `0` on copy.
+// String contents (hashes, UUIDs, phone numbers) are skipped.
+function scanNumberSafety(src) {
   const s = String(src == null ? '' : src);
   const n = s.length;
   let i = 0;
   let inStr = false;
   let esc = false;
+  let unsafeInt = false;
+  let overflow = false;
+  let underflow = false;
   while (i < n) {
     const c = s[i];
     if (inStr) {
@@ -43,24 +51,114 @@ export function hasUnsafeIntegers(src) {
     if ((c >= '0' && c <= '9') || c === '-') {
       let j = i;
       if (s[j] === '-') j++;
+      const intStart = j;
       while (j < n && s[j] >= '0' && s[j] <= '9') j++;
-      // Fractions/exponents are visibly approximate anyway — only plain ints.
-      const next = s[j] || '';
-      if (next !== '.' && next !== 'e' && next !== 'E') {
+      if (j === intStart) { i++; continue; } // bare '-' — not a number token
+      let isFloat = false;
+      if (s[j] === '.') {
+        isFloat = true;
+        j++;
+        while (j < n && s[j] >= '0' && s[j] <= '9') j++;
+      }
+      if (s[j] === 'e' || s[j] === 'E') {
+        isFloat = true;
+        j++;
+        if (s[j] === '+' || s[j] === '-') j++;
+        while (j < n && s[j] >= '0' && s[j] <= '9') j++;
+      }
+      if (!isFloat) {
         const sig = s.slice(i, j).replace(/^-/, '').replace(/^0+/, '');
         // Compare the magnitude against MAX_SAFE_INTEGER: a 16-digit value can
         // still be safe (9007199254740991 is exact), so digit count alone
         // warned on the largest representable integer. Longer values are
         // always larger; equal lengths compare correctly as digit strings.
-        if (sig.length > 16 || (sig.length === 16 && sig > '9007199254740991')) return true;
+        if (sig.length > 16 || (sig.length === 16 && sig > '9007199254740991')) unsafeInt = true;
+      } else {
+        const tok = s.slice(i, j);
+        const num = Number(tok);
+        if (!Number.isFinite(num)) {
+          overflow = true;
+        } else {
+          // Underflow: a non-zero mantissa that collapses to exactly 0
+          // (1e-999) — re-serialization would silently export 0.
+          if (num === 0 && /[1-9]/.test(tok.split(/[eE]/)[0])) underflow = true;
+          // Corruption check: does re-serializing the double change the
+          // MATHEMATICAL value? 9e99 / 1e308 round-trip exactly ("9e+99",
+          // "1e+308") and are safe float64 values; 9007199254740993e0 ->
+          // 9007199254740992 and 1e-999 -> 0 are not. Compare both token and
+          // String(num) as exact decimals D * 10^exp10 (zeros stripped).
+          const parseDecimal = (t) => {
+            const m = /^-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(t);
+            if (!m) return null;
+            let digits = (m[1] + (m[2] || '')).replace(/^0+/, '');
+            if (!digits) return { zero: true };
+            let exp10 = (m[3] ? parseInt(m[3], 10) : 0) - (m[2] ? m[2].length : 0);
+            let tz = 0;
+            while (tz < digits.length && digits[digits.length - 1 - tz] === '0') tz++;
+            if (tz) { digits = digits.slice(0, digits.length - tz); exp10 += tz; }
+            return { digits, exp10 };
+          };
+          const decA = parseDecimal(tok);
+          const decB = parseDecimal(String(num));
+          if (decA && decB) {
+            const equal = (decA.zero && decB.zero) ||
+              (!decA.zero && !decB.zero && decA.digits === decB.digits && decA.exp10 === decB.exp10);
+            // Only integer-valued tokens count as corruption here: long
+            // decimal fractions (0.12345678901234567890) are float64
+            // approximations by nature and round-trip the double exactly,
+            // while an integer token whose digits change (…993 -> …992)
+            // silently corrupts data. 9e99/1e308 are integer-valued but
+            // re-serialize to the identical mathematical value — safe.
+            const integerValued = decA.zero || decA.exp10 >= 0;
+            if (!equal && integerValued) unsafeInt = true;
+          }
+        }
       }
       i = j;
       continue;
     }
     i++;
   }
-  return false;
+  return { unsafeInt, overflow, underflow };
 }
+
+export function hasUnsafeIntegers(src) {
+  const r = scanNumberSafety(src);
+  return r.unsafeInt || r.overflow || r.underflow;
+}
+
+export function hasJsonOverflow(src) {
+  return scanNumberSafety(src).overflow;
+}
+
+// Pure (testable): deepest [/{ nesting outside strings. JSON.parse accepts
+// documents far deeper than JSON.stringify can serialize (V8 throws RangeError
+// around depth ~4000), so display paths pre-check this before stringifying.
+export function maxJsonDepth(src) {
+  const s = String(src == null ? '' : src);
+  let depth = 0;
+  let max = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === '[' || c === '{') { depth++; if (depth > max) max = depth; }
+    else if (c === ']' || c === '}') depth = Math.max(0, depth - 1);
+  }
+  return max;
+}
+
+// Depth at/under which JSON.stringify is relied on for pretty/minified copies.
+// V8's serializer comfortably handles 1000; the recursive view renderers are
+// separately depth-capped at 150, so deeper documents still display (capped).
+const JSON_STRINGIFY_SAFE_DEPTH = 1000;
 
 // Pure (testable): first duplicate object key, or null. JSON.parse applies
 // last-wins silently, so a formatter should surface it. String-aware scan;
@@ -176,7 +274,11 @@ export function findJsonSyntaxError(src) {
   }
 
   function parseValue(depth) {
-    if (depth > 200) return fail(i, 'Nesting is too deep');
+    // 2000 frames is far inside every engine's stack budget (parseValue is
+    // the only frame per level) and covers the whole stringify-safe range
+    // (1000): valid-prefix deep documents now report the REAL late error
+    // (e.g. a trailing comma after 250 closers) instead of a depth artifact.
+    if (depth > 2000) return fail(i, 'Nesting is too deep');
     ws();
     if (i >= n) return fail(i, 'Unexpected end of input');
     const c = s[i];
@@ -308,7 +410,9 @@ export function initJsonTool() {
     const rows = Array.from(jsonTree.querySelectorAll('.json-row'));
     for (const row of rows) {
       const text = (row.textContent || '').toLowerCase();
-      if (!text.includes(q)) continue;
+      // String leaves carry their full (untruncated) value for filtering.
+      const full = row.dataset && row.dataset.fullText ? row.dataset.fullText.toLowerCase() : '';
+      if (!text.includes(q) && !full.includes(q)) continue;
       const matchedNode = row.parentElement;
       if (matchedNode && matchedNode.classList && matchedNode.classList.contains('json-node')) {
         matchedNode.style.display = '';
@@ -428,10 +532,18 @@ export function initJsonTool() {
       // Cap huge arrays — rendering 1M nodes would OOM the tab
       const CAP = 1000;
       const shown = value.slice(0, CAP);
-      const items = shown.map((v, i) => {
+      // Break out once the node budget is spent: continuing to call
+      // formatJsonValue per remaining child appended a placeholder (and built
+      // its string) for every one of up to ~1M leaves.
+      const items = [];
+      for (let i = 0; i < shown.length; i++) {
+        if (jsonNodeCount > JSON_MAX_NODES) {
+          items.push(`\n${padInner}<span class="json-dim">… more items not shown (too many nodes)</span>`);
+          break;
+        }
         const comma = (i < shown.length - 1 || value.length > CAP) ? '<span class="json-comma">,</span>' : '';
-        return `${padInner}${formatJsonValue(v, indent + 1, `${path}[${i}]`, depth + 1)}${comma}`;
-      });
+        items.push(`${padInner}${formatJsonValue(shown[i], indent + 1, `${path}[${i}]`, depth + 1)}${comma}`);
+      }
       const trunc = value.length > CAP ? `\n${padInner}<span class="json-dim">… ${value.length - CAP} more items not shown (copy full JSON to see all)</span>` : '';
       return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">[</span></span>\n${items.join('\n')}${trunc}\n${padStr}<span class="json-bracket">]</span>`;
     }
@@ -441,10 +553,16 @@ export function initJsonTool() {
       if (keys.length === 0) return '<span class="json-bracket">{}</span>';
       const CAP = 1000;
       const shownKeys = keys.slice(0, CAP);
-      const entries = shownKeys.map((k, i) => {
+      const entries = [];
+      for (let i = 0; i < shownKeys.length; i++) {
+        if (jsonNodeCount > JSON_MAX_NODES) {
+          entries.push(`\n${padInner}<span class="json-dim">… more items not shown (too many nodes)</span>`);
+          break;
+        }
+        const k = shownKeys[i];
         const comma = (i < shownKeys.length - 1 || keys.length > CAP) ? '<span class="json-comma">,</span>' : '';
-        return `${padInner}<span class="json-key">${escapeHtml(JSON.stringify(k))}</span><span class="json-colon">:</span> ${formatJsonValue(value[k], indent + 1, path + keyToPathSegment(k), depth + 1)}${comma}`;
-      });
+        entries.push(`${padInner}<span class="json-key">${escapeHtml(JSON.stringify(k))}</span><span class="json-colon">:</span> ${formatJsonValue(value[k], indent + 1, path + keyToPathSegment(k), depth + 1)}${comma}`);
+      }
       const trunc = keys.length > CAP ? `\n${padInner}<span class="json-dim">… ${keys.length - CAP} more items not shown</span>` : '';
       return `<span class="json-region" data-path="${escapeAttr(path)}"><span class="json-bracket">{</span></span>\n${entries.join('\n')}${trunc}\n${padStr}<span class="json-bracket">}</span>`;
     }
@@ -523,11 +641,22 @@ export function initJsonTool() {
         hasChildren = true;
         preview.textContent = `Array(${value.length})`;
         const CAP = 1000;
-        value.slice(0, CAP).forEach((v, i) => {
+        const shownArr = value.slice(0, CAP);
+        for (let i = 0; i < shownArr.length; i++) {
+          // Stop materializing stop-divs once the budget is spent (the entry
+          // check in renderTree alone still created one node per remaining
+          // leaf — up to ~1M DOM nodes on adversarial input).
+          if (jsonNodeCount > JSON_MAX_NODES) {
+            const stop = document.createElement('div');
+            stop.className = 'field-hint';
+            stop.textContent = '… more items not shown (too many nodes)';
+            childrenContainer.appendChild(stop);
+            break;
+          }
           const cp = `${path}[${i}]`;
           pathParents.set(cp, path);
-          childrenContainer.appendChild(renderTree(String(i), v, cp, false, depth + 1));
-        });
+          childrenContainer.appendChild(renderTree(String(i), shownArr[i], cp, false, depth + 1));
+        }
         if (value.length > CAP) {
           const trunc = document.createElement('div');
           trunc.className = 'field-hint';
@@ -545,11 +674,20 @@ export function initJsonTool() {
         hasChildren = true;
         preview.textContent = `Object{${keys.length}}`;
         const CAP = 1000;
-        keys.slice(0, CAP).forEach((k) => {
+        const shownKeys = keys.slice(0, CAP);
+        for (let i = 0; i < shownKeys.length; i++) {
+          if (jsonNodeCount > JSON_MAX_NODES) {
+            const stop = document.createElement('div');
+            stop.className = 'field-hint';
+            stop.textContent = '… more items not shown (too many nodes)';
+            childrenContainer.appendChild(stop);
+            break;
+          }
+          const k = shownKeys[i];
           const cp = path + keyToPathSegment(k);
           pathParents.set(cp, path);
           childrenContainer.appendChild(renderTree(k, value[k], cp, false, depth + 1));
-        });
+        }
         if (keys.length > CAP) {
           const trunc = document.createElement('div');
           trunc.className = 'field-hint';
@@ -567,6 +705,9 @@ export function initJsonTool() {
         const displayStr = value.length > 48 ? value.slice(0, 45) + '…' : value;
         preview.textContent = JSON.stringify(displayStr);
         preview.className = 'json-preview json-string';
+        // Full value for tree filtering: the 45-char preview above would hide
+        // matches past the truncation point. Kept on the row, not rendered.
+        row.dataset.fullText = value;
       } else if (typeof value === 'number') {
         preview.textContent = String(value);
         preview.className = 'json-preview json-number';
@@ -671,7 +812,10 @@ export function initJsonTool() {
     // locate the first structural error ourselves rather than showing an
     // error with no line/column at all.
     if (!errorDetail) {
-      const located = findJsonSyntaxError(src);
+      // Depth-2000 recursion is fine in V8 but could RangeError on a
+      // smaller-stack engine — location is best-effort, never fatal.
+      let located = null;
+      try { located = findJsonSyntaxError(src); } catch { located = null; }
       if (located) {
         const { line, col } = getLineColFromPosition(src, located.index);
         errorLoc = ` [Line ${line}, Col ${col}]`;
@@ -756,8 +900,19 @@ export function initJsonTool() {
 
     clearPathState();
     resetNodeBudget();
-    const formatted = JSON.stringify(parsed, null, 2);
-    lastValidJsonText = formatted;
+    // JSON.stringify throws RangeError on very deep documents that JSON.parse
+    // accepted. Past the safe depth — or whenever re-serialization would
+    // corrupt unsafe numbers (1e999 -> null, big ints rounded) — the copy
+    // source falls back to the user's original text, which is always
+    // faithful. The renderers below are depth-capped, so deep input displays.
+    const srcDepth = maxJsonDepth(src);
+    const safety = scanNumberSafety(src);
+    const unsafeNums = safety.unsafeInt || safety.overflow || safety.underflow;
+    let formatted = null;
+    if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH) {
+      try { formatted = JSON.stringify(parsed, null, 2); } catch { formatted = null; }
+    }
+    lastValidJsonText = (formatted !== null && !unsafeNums) ? formatted : src;
     // Reset any minify styling — pretty view must wrap normally
     if (jsonFormatted) jsonFormatted.style.whiteSpace = '';
     setFormattedViewLabel(false);
@@ -781,9 +936,17 @@ export function initJsonTool() {
     jsonStatus.appendChild(document.createTextNode(Array.isArray(parsed) ? ` (${count} items)` : (parsed !== null && typeof parsed === 'object' ? ` (${count} keys)` : ' (primitive value)')));
     // float64 parses silently rounds integers with 16+ digits — flag the
     // document instead of displaying/copying corrupted digits.
-    if (hasUnsafeIntegers(src)) {
-      jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
-      jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the display and copies.'));
+    if (unsafeNums) {
+      jsonStatus.appendChild(makeBadge('warn', safety.overflow || safety.underflow ? 'Number out of range' : 'Large integers'));
+      jsonStatus.appendChild(document.createTextNode(safety.overflow
+        ? ' A number exceeds the float64 range (it parses to Infinity) — Copy exports your original text verbatim.'
+        : safety.underflow
+          ? ' A number is too small for float64 (it parses to 0) — Copy exports your original text verbatim.'
+          : ' Integers beyond the exact range may be rounded in the display — Copy exports your original text.'));
+    }
+    if (srcDepth > JSON_STRINGIFY_SAFE_DEPTH) {
+      jsonStatus.appendChild(makeBadge('warn', 'Deeply nested'));
+      jsonStatus.appendChild(document.createTextNode(` Nesting depth ${srcDepth} exceeds the pretty-print limit — views are depth-capped and Copy exports the original text.`));
     }
     // JSON.parse applies last-wins to duplicate keys without a word — a
     // formatter pasting configs should say so.
@@ -815,15 +978,22 @@ export function initJsonTool() {
 
   if ($('jsonExpandAll')) $('jsonExpandAll').addEventListener('click', () => setAllTreeNodes(true));
   if ($('jsonCollapseAll')) $('jsonCollapseAll').addEventListener('click', () => setAllTreeNodes(false));
+  let jsonFilterTimer = null;
   if (jsonFilterInput) {
+    // Debounced: applyJsonFilter scans every tree row, so per-keystroke runs
+    // on a large tree cost tens of ms/frame. The clear-button state stays
+    // immediate; only the scan waits for a typing pause.
     jsonFilterInput.addEventListener('input', (e) => {
-      applyJsonFilter(e.target.value);
       syncJsonFilterClear();
+      clearTimeout(jsonFilterTimer);
+      const val = e.target.value;
+      jsonFilterTimer = setTimeout(() => applyJsonFilter(val), 150);
     });
   }
   if (jsonFilterClear) {
     jsonFilterClear.addEventListener('click', () => {
       if (!jsonFilterInput) return;
+      clearTimeout(jsonFilterTimer);
       jsonFilterInput.value = '';
       applyJsonFilter('');
       syncJsonFilterClear();
@@ -874,8 +1044,44 @@ export function initJsonTool() {
     const src = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
     try {
       const parsed = JSON.parse(src);
-      const minified = JSON.stringify(parsed);
-      lastValidJsonText = minified;
+      // Same hazards as the Format path: very deep documents make
+      // JSON.stringify throw RangeError, and overflow numbers (1e999)
+      // silently serialize as null. Both fall back to the original text.
+      const srcDepth = maxJsonDepth(src);
+      const safety = scanNumberSafety(src);
+      let minified = null;
+      if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH && !safety.overflow && !safety.underflow) {
+        try { minified = JSON.stringify(parsed); } catch { minified = null; }
+      }
+      if (minified === null) {
+        lastValidJsonText = src;
+        jsonLastSnapshot = { input: raw };
+        setJsonStale(false);
+        resetJsonFilter();
+        clearPathState();
+        resetNodeBudget();
+        jsonFormatted.textContent = src;
+        jsonFormatted.style.whiteSpace = 'pre-wrap';
+        setFormattedViewLabel(false);
+        clearChildren(jsonTree);
+        resetNodeBudget();
+        jsonTree.appendChild(renderTree('$root', parsed, '$root', true, 0));
+        syncJsonActions();
+        clearChildren(jsonStatus);
+        jsonStatus.appendChild(makeBadge('ok', 'Valid JSON'));
+        jsonStatus.appendChild(makeBadge('warn', safety.overflow || safety.underflow ? 'Number out of range' : 'Too deeply nested to minify'));
+        jsonStatus.appendChild(document.createTextNode(safety.overflow
+          ? ' A number exceeds the float64 range — minification would corrupt it, so the original text is shown and copied verbatim.'
+          : safety.underflow
+            ? ' A number underflows float64 to 0 — minification would corrupt it, so the original text is shown and copied verbatim.'
+            : ` Nesting depth ${srcDepth} exceeds the serialization limit — the original text is shown and copied verbatim.`));
+        if (!skipFocus) focusResult(jsonFormatted);
+        toast('Valid JSON — shown verbatim (see notes)');
+        return;
+      }
+      // Big-but-finite integers: the minified display may round them, but
+      // Copy keeps the faithful original text.
+      lastValidJsonText = (safety.unsafeInt || safety.overflow || safety.underflow) ? src : minified;
       jsonLastSnapshot = { input: raw };
       setJsonStale(false);
       resetJsonFilter();
@@ -892,9 +1098,9 @@ export function initJsonTool() {
       clearChildren(jsonStatus);
       jsonStatus.appendChild(makeBadge('ok', 'Minified'));
       jsonStatus.appendChild(document.createTextNode(` (${minified.length} chars)`));
-      if (hasUnsafeIntegers(src)) {
+      if (safety.unsafeInt) {
         jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
-        jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output.'));
+        jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output — Copy exports your original text.'));
       }
       const dupKeyMin = findDuplicateKey(src);
       if (dupKeyMin !== null) {

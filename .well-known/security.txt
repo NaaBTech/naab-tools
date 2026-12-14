@@ -1,6 +1,7 @@
 Contact: https://naabtools.ir/contact/
 Contact: mailto:tools@naabtech.ir
+Contact: mailto:security@naabtech.ir
 Expires: 2027-05-31T23:59:59Z
 Preferred-Languages: en
 Canonical: https://naabtools.ir/.well-known/security.txt
-Policy: https://naabtools.ir/disclaimer/
+Policy: https://github.com/NaaBTech/naab-tools/security/policy

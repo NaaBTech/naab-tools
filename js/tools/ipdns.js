@@ -75,6 +75,20 @@ export function isPrivateIpTarget(v) {
       const n = ((h[6] << 16) | h[7]) >>> 0;
       return isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`);
     }
+    // Embedded-IPv4 translation prefixes: the public lookup query would
+    // carry the embedded address, so a private embedded IPv4 is still a
+    // private target. Well-known NAT64 (64:ff9b::/96, RFC 6052) embeds it
+    // in the last 32 bits; 6to4 (2002::/16, RFC 3056) in bits 16-47.
+    // The local-use NAT64 prefix (64:ff9b:1::/48) is never a public target.
+    if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0x0001) return true;
+    if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+      const n = ((h[6] << 16) | h[7]) >>> 0;
+      return isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`);
+    }
+    if (h[0] === 0x2002) {
+      const n = ((h[1] << 16) | h[2]) >>> 0;
+      if (isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`)) return true;
+    }
     // Unspecified (::), loopback (::1), and deprecated IPv4-compatible (::/96).
     if (prefixZero96 && h[5] === 0) return true;
     // ULA fc00::/7, link-local fe80::/10, deprecated site-local fec0::/10, multicast ff00::/8.
@@ -92,7 +106,8 @@ export function isPrivateIpTarget(v) {
   if (!isIPv4(s)) {
     // Internal-only hostnames identify local networks just like RFC 1918
     // addresses do — localhost, mDNS (.local), corp (.internal/.lan),
-    // residential (home.arpa, RFC 8375) and non-resolvable (.invalid).
+    // residential (home.arpa, RFC 8375), non-resolvable (.invalid/.onion/
+    // .localdomain/.alt special-use names, RFC 7686/9476).
     // Single-label intranet names and RFC 2606 .test/.example are blocked too,
     // as are known wildcard-DNS rebinding suffixes
     // (nip.io/sslip.io/xip.io/localtest.me/lvh.me).
@@ -105,7 +120,7 @@ export function isPrivateIpTarget(v) {
     const labels = host.split('.').filter(Boolean);
     if (!labels.length) return false;
     if (labels.length === 1) return true;
-    const INTERNAL_TLDS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid']);
+    const INTERNAL_TLDS = new Set(['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'test', 'example', 'invalid', 'onion', 'localdomain', 'alt']);
     if (INTERNAL_TLDS.has(labels[labels.length - 1])) return true;
     if (host.endsWith('.home.arpa')) return true;
     const WILD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me'];
@@ -152,8 +167,13 @@ export function parseHackertargetDoh(text) {
     const m = line.match(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*(.+?)\s*$/);
     if (!m) continue;
     const v = m[2].trim();
-    if (!v || /^error/i.test(m[1]) || /^error/i.test(v)) continue;
     const t = m[1].toUpperCase();
+    // Skip provider error lines, but never a real record value: a TXT record
+    // legitimately starting with "error" (error logging enabled) is data.
+    // The exemption is TXT-only — for A/AAAA/MX/... an "error ..." value is a
+    // provider failure string, not a record, whatever the type label says.
+    if (!v || /^error/i.test(m[1])) continue;
+    if (/^error/i.test(v) && t !== 'TXT') continue;
     (byType[t] = byType[t] || []).push(v);
   }
   return Object.keys(byType).length ? byType : null;
@@ -168,15 +188,30 @@ export function parseHackertargetDoh(text) {
 export function normalizeDohAnswer(type, data) {
   const dnsStatus = (data && typeof data.Status === 'number') ? data.Status : -1;
   const answerArr = (data && Array.isArray(data.Answer)) ? data.Answer : [];
-  const count = answerArr.length;
   // TXT records legitimately contain commas — join with '; ' to stay unambiguous.
-  const answers = answerArr.map((a) => {
+  const texts = answerArr.map((a) => {
     let raw = '';
     if (typeof a === 'string') raw = a;
-    else if (a && a.data !== undefined && a.data !== null) raw = String(a.data);
+    else if (a && a.data !== undefined && a.data !== null) {
+      if (typeof a.data === 'string') raw = a.data;
+      else if (typeof a.data === 'object') {
+        // Some providers send CAA/SRV data as objects ({flags,tag,value}):
+        // render the fields instead of "[object Object]".
+        const d = a.data;
+        if (d.tag !== undefined || d.value !== undefined) {
+          raw = [d.flags, d.tag, d.value].filter((x) => x !== undefined && x !== null && x !== '').join(' ');
+        } else {
+          try { raw = JSON.stringify(d); } catch { raw = ''; }
+        }
+      } else raw = String(a.data);
+    }
     raw = raw.trim();
     return raw.length > 2000 ? raw.slice(0, 2000) + '… [truncated]' : raw;
-  }).filter(Boolean).join('; ') || '—';
+  }).filter(Boolean);
+  // Count only records that actually produced displayable data: a data-less
+  // record must not inflate the total (previously "[object Object]"/count 1).
+  const count = texts.length;
+  const answers = texts.join('; ') || '—';
   const safeAnswers = answers.length > 8000 ? answers.slice(0, 8000) + '… [truncated]' : answers;
   return { type, answers: safeAnswers, count, success: true, dnsStatus };
 }
@@ -575,6 +610,17 @@ async function lookupIp(ip, allowFocus = true) {
     if (myIp) myIp.disabled = true;
     // Wire name: IDN lookups must use punycode or every provider returns 400.
     const qname = domainToAscii(domain) || domain;
+    // Defense-in-depth: re-check the wire name itself. IDNA normalization can
+    // turn a disguised input into a private address or internal hostname
+    // (fullwidth digits, U+3002 separators, soft hyphens…) — the normalized
+    // name must never reach a public resolver either.
+    if (isPrivateIpTarget(qname)) {
+      lookupBtn.disabled = false;
+      if (myIp) myIp.disabled = false;
+      resetLookupView();
+      setStatusBadge('warn', 'Internal hostname', 'Internal hostnames are never sent to public DNS resolvers.');
+      return;
+    }
     setStatusSpinner('Resolving DNS for ' + domain + (qname !== domain ? ` (${qname})` : '') + '...');
 
     const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA', 'SOA', 'SRV'];
@@ -717,8 +763,11 @@ async function lookupIp(ip, allowFocus = true) {
     // DoS guard: unbounded pastes would run validators on megabytes.
     if (v.length > 320) { resetLookupView(); setStatusBadge('err', 'Input too long', 'Input too long (max 320 characters).'); return; }
     // Privacy: private/reserved IPs (192.168.x, 10.x, 127.x…) are never sent
-    // to public lookup services — they identify internal networks.
-    const isPrivateTarget = isPrivateIpTarget(v);
+    // to public lookup services — they identify internal networks. The
+    // IDNA-normalized form is checked too: fullwidth digits and ideographic
+    // label separators (e.g. "192.168.1.１０") normalize to a private IP
+    // after the raw string has already passed, so both forms must be gated.
+    const isPrivateTarget = isPrivateIpTarget(v) || isPrivateIpTarget(domainToAscii(v));
     if (isIPv4(v) || isIPv6(v)) {
       // Never send RFC-1918/loopback to public geo-IP services.
       if (isPrivateTarget) { resetLookupView(); setStatusBadge('warn', 'Private address', 'Private/reserved addresses are not sent to public lookup services.'); return; }
@@ -830,8 +879,11 @@ async function lookupIp(ip, allowFocus = true) {
           if (done) return;
           results.push(data);
           const ip = extractIp(data);
-          // IPv4 wins immediately — resolve early and abort stragglers
-          if (ip && isIPv4(ip)) {
+          // IPv4 wins immediately — resolve early and abort stragglers.
+          // A provider returning a private/reserved address is ignored: the
+          // detection result is fed straight into lookupIp(), bypassing the
+          // manual-path privacy gate, so it must be gated here.
+          if (ip && isIPv4(ip) && !isPrivateIpTarget(ip)) {
             done = true;
             try { if (master) master.abort(); } catch { /* ignore */ }
             finish(resolve, { ip, version: 'IPv4' });
@@ -842,7 +894,7 @@ async function lookupIp(ip, allowFocus = true) {
             // All done, no IPv4 found — look for any IPv6, else fail
             for (const data of results) {
               const ip = extractIp(data);
-              if (ip && isIPv6(ip)) { done = true; finish(resolve, { ip, version: 'IPv6' }); return; }
+              if (ip && isIPv6(ip) && !isPrivateIpTarget(ip)) { done = true; finish(resolve, { ip, version: 'IPv6' }); return; }
             }
             done = true;
             finish(reject, new Error('All public-IP endpoints failed to respond'));

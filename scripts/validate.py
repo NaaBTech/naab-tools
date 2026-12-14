@@ -52,6 +52,47 @@ SKIP_BUILD_DIRS = {"dist", "node_modules", "naab-tools-check", "__pycache__"}
 HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if not any(part in SKIP_BUILD_DIRS or (part.startswith(".") and part != ".well-known") for part in p.parts)) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
 print(f"Checking {len(HTML_FILES)} HTML files...")
 
+# Exact meta-CSP pinning: directive -> source set. Substring checks pass
+# widenings like `connect-src 'self' https://evil.example` or `img-src *`;
+# exact maps do not. The ipdns page is the only one with a widened
+# connect-src (the lookup APIs its module fetches).
+_IPDNS_CONNECT = frozenset({"'self'", "https://ipwho.is", "https://freeipapi.com",
+                            "https://api.ipquery.io", "https://api.ipify.org",
+                            "https://api6.ipify.org", "https://dns.google",
+                            "https://doh.sb", "https://api.hackertarget.com",
+                            "https://cloudflare-dns.com"})
+def _expected_meta_csp(is_ipdns_page):
+    return {
+        "default-src": frozenset({"'self'"}),
+        "script-src": frozenset({"'self'"}),
+        "worker-src": frozenset({"'self'"}),
+        "style-src": frozenset({"'self'"}),
+        "font-src": frozenset({"'self'"}),
+        "manifest-src": frozenset({"'self'"}),
+        "frame-src": frozenset({"'none'"}),
+        "child-src": frozenset({"'none'"}),
+        "connect-src": _IPDNS_CONNECT if is_ipdns_page else frozenset({"'self'"}),
+        "img-src": frozenset({"'self'", "data:"}),
+        "object-src": frozenset({"'none'"}),
+        "base-uri": frozenset({"'none'"}),
+        "form-action": frozenset({"'none'"}),
+        "upgrade-insecure-requests": frozenset(),
+    }
+
+def _parse_csp(text):
+    """(directive -> frozenset(sources), has_duplicate_directive)."""
+    out = {}
+    dup = False
+    for part in text.split(";"):
+        toks = part.split()
+        if not toks:
+            continue
+        name = toks[0].lower()
+        if name in out:
+            dup = True
+        out[name] = frozenset(toks[1:])
+    return out, dup
+
 for f in HTML_FILES:
     rel = f.relative_to(ROOT).as_posix()
     t = f.read_text(encoding="utf-8")
@@ -66,28 +107,49 @@ for f in HTML_FILES:
         m = m2
     if not m:
         fail(f"{rel}: missing canonical")
+    if len(re.findall(r'''rel=(["'])canonical\1''', t)) != 1:
+        fail(f"{rel}: exactly one canonical link required")
     if canon and not canon.startswith("https://naabtools.ir/"):
         fail(f"{rel}: canonical host mismatch: {canon}")
+    # Per-page canonical path: a page canonicalising to a DIFFERENT tool's URL
+    # must fail (the host prefix check above alone let encoder/ -> /hash/ pass).
+    # 404.html deliberately canonicalises to the homepage.
+    if canon and m:
+        if rel in ("index.html", "404.html"):
+            expected_canon = "https://naabtools.ir/"
+        elif rel.endswith("/index.html"):
+            expected_canon = "https://naabtools.ir/" + rel[:-len("index.html")]
+        else:
+            expected_canon = ""
+        if expected_canon and canon != expected_canon:
+            fail(f"{rel}: canonical mismatch: {canon} (want {expected_canon})")
     ogm = (re.search(r'''property=(["'])og:url\1\s+content=(["'])(?P<ou>.+?)\2''', t)
            or re.search(r'''content=(["'])(?P<ou>.+?)\1\s+property=(["'])og:url\3''', t))
     og = ogm.group("ou") if ogm else ""
-    if og and m and og != canon:
+    if m and not og:
+        fail(f"{rel}: missing og:url")
+    elif og and m and og != canon:
         fail(f"{rel}: og:url != canonical ({og} vs {canon})")
-    # CSP (attribute order + quote style agnostic via backreference)
+    # CSP (attribute order + quote style agnostic via backreference).
+    # Exactly one meta CSP per page, pinned to the exact directive map —
+    # substring checks cannot see widenings (extra hosts, `img-src *`).
+    csp_count = len(re.findall(r'''http-equiv=(["'])Content-Security-Policy\1''', t))
     csp = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', t)
            or re.search(r'''content=(["'])(?P<cc>.+?)\1\s+http-equiv=(["'])Content-Security-Policy\3''', t))
     if not csp:
         fail(f"{rel}: missing meta CSP")
+    elif csp_count != 1:
+        fail(f"{rel}: expected exactly 1 meta CSP, found {csp_count}")
     else:
-        c = csp.group("cc")
-        for token in ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]:
-            if token not in c:
-                fail(f"{rel}: CSP missing `{token}`")
         is_ipdns = rel == "ipdns/index.html"
-        if is_ipdns and "ipwho.is" not in c:
-            fail(f"{rel}: ipdns CSP must allow lookup APIs")
-        if not is_ipdns and "ipwho.is" in c:
-            fail(f"{rel}: non-ipdns page must keep connect-src 'self' only")
+        parsed, dup_directive = _parse_csp(csp.group("cc"))
+        expected = _expected_meta_csp(is_ipdns)
+        if dup_directive:
+            fail(f"{rel}: CSP has a duplicate directive")
+        if parsed != expected:
+            diff = sorted(set(parsed) ^ set(expected)) or sorted(
+                k for k in expected if parsed.get(k) != expected[k])
+            fail(f"{rel}: meta CSP differs from the pinned policy in directive(s): {', '.join(diff)}")
     # duplicate ids
     ids = re.findall(r'id="([^"]+)"', t)
     for k, v in Counter(ids).items():
@@ -173,7 +235,8 @@ for f in HTML_FILES:
     # handle, not an accessible name.
     for sm in re.finditer(r"<select([^>]*)>", t):
         attrs = sm.group(1)
-        if 'aria-label=' in attrs or 'aria-labelledby=' in attrs:
+        if (re.search(r'aria-(?:label|labelledby)="[^"]+"', attrs)
+                or re.search(r"aria-(?:label|labelledby)='[^']+'", attrs)):
             continue
         start = t.rfind('<label', 0, sm.start())
         endlabel = t.find('</label>', sm.end())
@@ -472,20 +535,58 @@ if not (ROOT / "js" / "workers" / "hash-worker.js").exists():
 if not (ROOT / "sw.js").exists():
     fail("sw.js missing (registered by js/core/pwa.js)")
 ok("app.js core imports resolve")
+# Sitemap dependency classification must cover every core module: a new
+# js/core/*.js imported by app.js but absent from bump-sitemap.cjs's SHARED
+# list (or its per-page counters/validators mapping) would silently stop
+# refreshing <lastmod> dates while --check still passes.
+try:
+    _bs = (ROOT / "scripts" / "bump-sitemap.cjs").read_text(encoding="utf-8")
+    _unclassified = False
+    for _cf in sorted((ROOT / "js" / "core").glob("*.js")):
+        _rel = _cf.relative_to(ROOT).as_posix()
+        if f"'{_rel}'" not in _bs:
+            fail(f"sitemap generator does not classify core module {_rel} (SHARED or per-page mapping)")
+            _unclassified = True
+    if not _unclassified:
+        ok("sitemap generator classifies all core modules")
+except Exception as e:
+    fail(f"sitemap core-classification check failed: {e}")
 
 # Manifest + icons
 man = ROOT / "assets" / "manifest.webmanifest"
+def _png_ihdr_size(pth):
+    """(width, height) from a PNG IHDR header, or None."""
+    import struct
+    try:
+        data = pth.read_bytes()[:24]
+    except Exception:
+        return None
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", data[16:24])
+def _check_manifest_icon(ic, where):
+    src = ic.get("src", "")
+    fp = ROOT / "assets" / src
+    if not fp.exists():
+        fail(f"manifest {where} icon missing: {src}")
+        return
+    sizes = (ic.get("sizes") or "").split()
+    if src.endswith(".png") and sizes and sizes[0] != "any":
+        want = sizes[0].split("x")
+        actual = _png_ihdr_size(fp)
+        if len(want) != 2 or actual is None or (str(actual[0]), str(actual[1])) != (want[0], want[1]):
+            fail(f"manifest {where} icon {src}: declared sizes {ic.get('sizes')!r} != PNG IHDR {actual}")
 try:
     md = json.loads(man.read_text(encoding="utf-8"))
+    if md.get("start_url") != "/" or md.get("scope") != "/" or md.get("display") != "standalone":
+        fail(f"manifest start_url/scope/display drift: {md.get('start_url')!r}/{md.get('scope')!r}/{md.get('display')!r}")
     for ic in md.get("icons", []):
-        if not (ROOT / "assets" / ic["src"]).exists():
-            fail(f"manifest icon missing: {ic['src']}")
+        _check_manifest_icon(ic, "icon")
     for sc in md.get("shortcuts", []):
         if "icons" not in sc or not sc["icons"]:
             fail(f"manifest shortcut missing icons: {sc.get('name', sc.get('url'))}")
         for sic in sc.get("icons", []):
-            if not (ROOT / "assets" / sic["src"]).exists():
-                fail(f"manifest shortcut icon missing: {sic['src']}")
+            _check_manifest_icon(sic, "shortcut")
         url = sc.get("url", "")
         if url.startswith("/"):
             fp = ROOT / url.lstrip("/") / "index.html" if url != "/" else ROOT / "index.html"
@@ -502,12 +603,17 @@ if not (ROOT / "assets" / "og-image.png").exists():
 try:
     _sw = (ROOT / "sw.js").read_text(encoding="utf-8")
     _shell_block = re.search(r"const APP_SHELL = \[([\s\S]*?)\];", _sw)
-    _shell = re.findall(r"(?m)^\s*'(\./[^']+)',?\s*$", _shell_block.group(1)) if _shell_block else []
+    # Same unified parse as the precache gate below + precache-budget.mjs /
+    # release.mjs: strip // comments, then take every quoted entry (a
+    # line-anchored parse would undercount a reflowed APP_SHELL).
+    _shell = [e for e in re.findall(r"'([^']+)'", re.sub(r"//[^\n]*", "", _shell_block.group(1))) if e.startswith("./")] if _shell_block else []
     if not _shell:
         fail("sw.js APP_SHELL list is missing or empty")
     _shell_paths = set()
     for _u in _shell:
-        if _u.endswith("/"):
+        if _u == "./":
+            _rel = "index.html"  # root alias of ./index.html (dedupe via set below)
+        elif _u.endswith("/"):
             _rel = _u[2:].rstrip("/") + "/index.html"
         else:
             _rel = _u[2:]
@@ -568,8 +674,33 @@ except Exception as e:
     fail(f"sitemap invalid: {e}")
 
 rob = (ROOT / "robots.txt").read_text(encoding="utf-8")
-if "Sitemap: https://naabtools.ir/sitemap.xml" not in rob:
-    fail("robots.txt missing sitemap pointer")
+_rob_lines = [ln.strip() for ln in rob.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+if "Sitemap: https://naabtools.ir/sitemap.xml" not in _rob_lines:
+    fail("robots.txt missing sitemap pointer (line-anchored)")
+if "Disallow: /404.html" not in _rob_lines:
+    fail("robots.txt missing Disallow: /404.html")
+
+# Markdown local links must resolve (only HTML refs were checked before this).
+# External URLs, pure anchors, and <placeholder> targets in code examples are
+# out of scope; directory targets count as existing.
+md_bad = 0
+for mf in sorted(ROOT.rglob("*.md")):
+    _parts = mf.relative_to(ROOT).parts
+    if any(p in ("dist", ".git", "node_modules") for p in _parts):
+        continue
+    mrel = mf.relative_to(ROOT).as_posix()
+    for lm in re.finditer(r"\]\(([^)\s]+)\)", mf.read_text(encoding="utf-8")):
+        target = lm.group(1).strip()
+        if not target or target.startswith(("#", "http://", "https://", "mailto:", "tel:")):
+            continue
+        target = target.split("#")[0].split("?")[0]
+        if not target or "<" in target or ">" in target:
+            continue
+        if not (mf.parent / target).exists():
+            fail(f"{mrel}: broken local markdown link: {target}")
+            md_bad += 1
+if md_bad == 0:
+    ok("markdown local links resolve")
 
 # JS hygiene (full-line // comments stripped: documenting the ban must not
 # fail the build; inline code still scanned)
@@ -578,7 +709,7 @@ for jf in sorted(list((ROOT / "js").rglob("*.js")) + ([ROOT / "sw.js"] if (ROOT 
     t = jf.read_text(encoding="utf-8")
     rel = jf.relative_to(ROOT).as_posix()
     t_nc = re.sub(r"(?m)^\s*//.*$", "", t)
-    for pat, label in [(r"console\.log", "console.log"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
+    for pat, label in [(r"console\.log", "console.log"), (r"console\.debug", "console.debug"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
                        (r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function"),
                        (r"document\.write\s*\(", "document.write")]:
         if re.search(pat, t_nc):
@@ -587,25 +718,47 @@ for jf in sorted(list((ROOT / "js").rglob("*.js")) + ([ROOT / "sw.js"] if (ROOT 
 if bad == 0:
     ok("JS hygiene (no log/debugger/eval)")
 
-# security.txt
+# security.txt (RFC 9116 field parse — substrings alone let garbage pass:
+# `Contact: garbage`, duplicate Expires, a time with no timezone, or a
+# missing/wrong Canonical all used to be green)
 sec = ROOT / ".well-known" / "security.txt"
 st = sec.read_text(encoding="utf-8") if sec.exists() else ""
-if "Contact:" not in st or "Expires:" not in st:
-    fail("security.txt missing Contact/Expires")
+_sec_lines = [ln.strip() for ln in st.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+def _sec_values(field):
+    return [ln.split(":", 1)[1].strip() for ln in _sec_lines if ln.lower().startswith(field.lower() + ":")]
+_sec_contacts = _sec_values("Contact")
+_sec_expires = _sec_values("Expires")
+_sec_canonical = _sec_values("Canonical")
+_sec_ok = True
+if not _sec_contacts or any(not (c.startswith("mailto:") or c.startswith("https://")) for c in _sec_contacts):
+    fail("security.txt needs at least one Contact with a mailto:/https:// URI")
+    _sec_ok = False
+if len(_sec_expires) != 1:
+    fail(f"security.txt needs exactly one Expires field, found {len(_sec_expires)}")
+    _sec_ok = False
 else:
-    m = re.search(r"Expires:\s*(\d{4}-\d{2}-\d{2})", st)
-    if m:
-        try:
-            d = date.fromisoformat(m.group(1))
-            delta = (d - _today).days
-            if delta < 0:
+    try:
+        from datetime import datetime as _dt
+        _exp = _dt.fromisoformat(_sec_expires[0].replace("Z", "+00:00"))
+        if _exp.tzinfo is None:
+            fail("security.txt Expires must carry a timezone (RFC 9116)")
+            _sec_ok = False
+        else:
+            _delta = (_exp.date() - _today).days
+            if _delta < 0:
                 fail("security.txt Expires is in the past")
-            elif delta > 366:
+                _sec_ok = False
+            elif _delta > 366:
                 fail("security.txt Expires >1y out (RFC 9116 SHOULD be <1y)")
-            else:
-                ok("security.txt")
-        except ValueError:
-            fail("security.txt bad Expires date")
+                _sec_ok = False
+    except ValueError:
+        fail(f"security.txt bad Expires value: {_sec_expires[0]!r}")
+        _sec_ok = False
+if _sec_canonical != ["https://naabtools.ir/.well-known/security.txt"]:
+    fail("security.txt Canonical must be exactly https://naabtools.ir/.well-known/security.txt")
+    _sec_ok = False
+if _sec_ok:
+    ok("security.txt")
 
 # CNAME
 cname = (ROOT / "CNAME").read_text(encoding="utf-8").strip() if (ROOT / "CNAME").exists() else ""
@@ -674,6 +827,25 @@ try:
     _hd_hosts = _connect_hosts(_htext) if _hm else set()
     for _hh in sorted(_ht_hosts - _hd_hosts):
         fail(f"_headers connect-src drift vs .htaccess: missing {_hh}")
+    # Exact server-CSP parity in BOTH directions: _headers and .htaccess
+    # must be identical directive maps, and that map must be exactly the
+    # ipdns meta policy plus frame-ancestors (which meta cannot enforce).
+    # The one-directional host check above passes extra widened hosts.
+    _expected_server = _expected_meta_csp(True)
+    _expected_server["frame-ancestors"] = frozenset({"'none'"})
+    _ht_csp_m = re.search(r'Content-Security-Policy\s+"([^"]+)"', ht)
+    _ht_csp, _ht_dup = _parse_csp(_ht_csp_m.group(1)) if _ht_csp_m else ({}, True)
+    _hd_csp, _hd_dup = _parse_csp(_hcsp) if _hm else ({}, True)
+    if _ht_dup or _hd_dup:
+        fail("server CSP has a duplicate directive (.htaccess or _headers)")
+    if _ht_csp != _expected_server:
+        _diff = sorted(set(_ht_csp) ^ set(_expected_server)) or sorted(k for k in _expected_server if _ht_csp.get(k) != _expected_server[k])
+        fail(f".htaccess CSP differs from the pinned server policy in directive(s): {', '.join(_diff)}")
+    if _hd_csp != _ht_csp:
+        _diff = sorted(set(_hd_csp) ^ set(_ht_csp)) or sorted(k for k in _ht_csp if _hd_csp.get(k) != _ht_csp[k])
+        fail(f"_headers CSP differs from .htaccess CSP in directive(s): {', '.join(_diff)}")
+    if not re.search(r"Strict-Transport-Security:\s*max-age=31536000", _htext):
+        fail("_headers missing HSTS (max-age=31536000)")
 except NameError:
     fail("_headers check ran before fetch-host discovery (order drift?)")
 except Exception as e:
@@ -700,6 +872,33 @@ try:
         if not (_nxt and _nxt[0].isspace()):
             fail(f"_headers:{_i}: pattern {_s!r} has no indented header line below it")
     ok(f"_headers rule syntax ({_hpat} patterns)")
+    # /sw.js Cache-Control: the no-cache rule must come AFTER /*.js so
+    # last-match-wins hosts don't resurrect the 1-day JS TTL for the worker
+    # script, and its block must actually set no-cache. The root `/` rule
+    # gives directory HTML the no-cache treatment /*.html cannot express.
+    _pats = [ln.strip() for ln in _hlines if ln.strip() and not ln[0].isspace() and not ln.strip().startswith("#")]
+    if "/sw.js" not in _pats or "/*.js" not in _pats or _pats.index("/sw.js") < _pats.index("/*.js"):
+        fail("_headers: /sw.js rule must appear after the /*.js rule")
+    if "/" not in _pats:
+        fail("_headers: missing the `/` root HTML no-cache rule")
+    _sw_i = _hlines.index("/sw.js")
+    _sw_next = next((x for x in _hlines[_sw_i:][1:] if x.strip()), "")
+    if "Cache-Control: no-cache" not in _sw_next:
+        fail("_headers: /sw.js rule does not set Cache-Control: no-cache")
+    # Directory-URL parity: /*.html cannot match /encoder/-style request
+    # paths on Pages/Netlify, so every routed directory needs its own
+    # exact-path no-cache rule (Apache covers these via FilesMatch).
+    for _idx in sorted(ROOT.glob("*/index.html")):
+        if _idx.parent.name in SKIP_BUILD_DIRS:
+            continue
+        _pat = "/" + _idx.parent.name + "/"
+        if _pat not in _pats:
+            fail(f"_headers: missing exact directory rule for {_pat} (directory HTML would miss no-cache)")
+        else:
+            _pi = _hlines.index(_pat)
+            _pn = next((x for x in _hlines[_pi:][1:] if x.strip()), "")
+            if "Cache-Control: no-cache" not in _pn:
+                fail(f"_headers: {_pat} rule does not set Cache-Control: no-cache")
 except Exception as e:
     fail(f"_headers rule syntax check failed: {e}")
 
@@ -828,7 +1027,7 @@ try:
                 _wraps.append((_stack.pop(), _pos))
         for _m in re.finditer(r"<(?:input|select|textarea)\b[^>]*>", _t):
             _tg = _m.group(0)
-            if re.search(r"aria-(?:label|labelledby)=|title=", _tg):
+            if re.search(r'''aria-(?:label|labelledby)=("[^"]+"|'[^']+')|title=("[^"]+"|'[^']+')''', _tg):
                 continue
             _m2 = re.search(r'\bid="([^"]+)"', _tg)
             if _m2 and re.search(r'<label\b[^>]*\bfor="' + re.escape(_m2.group(1)) + r'"', _t):

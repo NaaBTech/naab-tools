@@ -22,7 +22,8 @@
 function fmtSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 // Grapheme-aware length: emoji/ZWJ sequences count as users see them.
@@ -92,8 +93,10 @@ export function initCounters() {
   document.querySelectorAll('[data-count-for]').forEach((out) => {
     const target = document.getElementById(out.dataset.countFor);
     if (!target) return;
-    // rAF-throttle only large payloads (> 50 KB): normal typing and programmatic
-    // updates (Clear/Undo/Load example) apply synchronously without frame lag.
+    // rAF-coalesce every update: countText full-encodes + grapheme-segments the
+    // value, so at most one run per frame regardless of payload size. Typing
+    // bursts between frames collapse into a single count instead of paying
+    // encode+segment per keystroke. Explicit refreshCounters() stays sync.
     let queued = false;
     const run = () => {
       queued = false;
@@ -101,9 +104,12 @@ export function initCounters() {
         out.textContent = countText(targetValue(target));
       } catch { /* best-effort */ }
     };
-    const update = () => {
-      const val = targetValue(target);
-      if (val.length <= 50000 || document.hidden || !window.requestAnimationFrame) {
+    const update = (e) => {
+      // Programmatic (untrusted) input events — Undo restores, Clear, sample
+      // loaders, file drops — are discrete completed actions: refresh the
+      // readout synchronously instead of leaving a stale value until the
+      // next animation frame. Trusted typing keeps the rAF coalescing above.
+      if (!e || e.isTrusted === false || document.hidden || !window.requestAnimationFrame) {
         run();
         return;
       }

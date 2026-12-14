@@ -70,6 +70,10 @@ export function buildV1Payload(salt, iv, ct, iterations = AES_DEFAULT_ITERATIONS
   const c = ct instanceof Uint8Array ? ct : new Uint8Array(ct);
   if (s.length !== AES_SALT_LEN) throw new Error('Salt must be 16 bytes');
   if (v.length !== AES_IV_LEN) throw new Error('IV must be 12 bytes');
+  // Ciphertext from WebCrypto always carries the 16-byte GCM tag (even an
+  // empty plaintext yields a 16-byte ct) — refuse shorter inputs instead of
+  // minting a payload parseAesPayload then rejects as too short.
+  if (c.length < AES_TAG_LEN) throw new Error('Ciphertext must be at least 16 bytes (includes the GCM tag)');
   if (!Number.isInteger(iterations) || iterations < AES_MIN_ITERATIONS || iterations > AES_MAX_ITERATIONS) {
     throw new Error('PBKDF2 iterations must be 50,000–1,000,000.');
   }
@@ -82,6 +86,28 @@ export function buildV1Payload(salt, iv, ct, iterations = AES_DEFAULT_ITERATIONS
   out.set(v, header.length + s.length);
   out.set(c, header.length + s.length + v.length);
   return out;
+}
+
+// Pure legacy-layout parser (testable): salt‖iv‖ct at the fixed default
+// iteration count. Exported separately because the v1/legacy boundary is
+// inherently ambiguous — a legacy salt beginning with "NAL1" followed by
+// in-range iteration bytes is indistinguishable from a v1 header at parse
+// time (probability ~2^-32 for random salts, but deterministic for crafted
+// known-salt payloads). The decrypt path retries with this layout after a
+// v1 GCM failure, which is the only correct resolution.
+export function parseLegacyPayload(combined) {
+  const bytes = combined instanceof Uint8Array ? combined : new Uint8Array(combined);
+  const minLen = AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN;
+  if (bytes.length < minLen) {
+    throw new Error('Ciphertext payload is too short: serialized format requires at least 44 bytes (16-byte salt, 12-byte IV, and 16-byte authentication tag).');
+  }
+  return {
+    version: 'legacy',
+    iterations: AES_DEFAULT_ITERATIONS,
+    salt: bytes.slice(0, AES_SALT_LEN),
+    iv: bytes.slice(AES_SALT_LEN, AES_SALT_LEN + AES_IV_LEN),
+    ct: bytes.slice(AES_SALT_LEN + AES_IV_LEN),
+  };
 }
 
 // Pure payload parser (testable): detects v1 vs legacy, validates shapes
@@ -109,17 +135,7 @@ export function parseAesPayload(combined) {
       ct: bytes.slice(8 + AES_SALT_LEN + AES_IV_LEN),
     };
   }
-  const minLen = AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN;
-  if (bytes.length < minLen) {
-    throw new Error('Ciphertext payload is too short: serialized format requires at least 44 bytes (16-byte salt, 12-byte IV, and 16-byte authentication tag).');
-  }
-  return {
-    version: 'legacy',
-    iterations: AES_DEFAULT_ITERATIONS,
-    salt: bytes.slice(0, AES_SALT_LEN),
-    iv: bytes.slice(AES_SALT_LEN, AES_SALT_LEN + AES_IV_LEN),
-    ct: bytes.slice(AES_SALT_LEN + AES_IV_LEN),
-  };
+  return parseLegacyPayload(bytes);
 }
 
 export function initAesTool() {
@@ -133,6 +149,10 @@ export function initAesTool() {
   let aesLastSnapshot = null;
   let lastAesMeta = null;
   let activeAesWorker = null;
+  // Settle callback for the in-flight worker task: terminateAesWorker must
+  // reject its promise, otherwise terminate (which fires neither onmessage
+  // nor onerror) strands every awaiting handler until the page is reloaded.
+  let activeAesSettle = null;
   const aesStaleEl = $('aesStale');
   const aesCopyBtn = $('aesCopy');
   const aesCancelBtn = $('aesCancel');
@@ -142,6 +162,11 @@ export function initAesTool() {
     if (activeAesWorker) {
       try { activeAesWorker.terminate(); } catch { /* ignore */ }
       activeAesWorker = null;
+    }
+    if (activeAesSettle) {
+      const settle = activeAesSettle;
+      activeAesSettle = null;
+      settle();
     }
   }
 
@@ -157,7 +182,14 @@ export function initAesTool() {
     activeAesWorker = worker;
     return new Promise((resolve, reject) => {
       let settled = false;
+      const settleCancelled = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('AES worker cancelled'));
+      };
+      activeAesSettle = settleCancelled;
       const cleanup = () => {
+        if (activeAesSettle === settleCancelled) activeAesSettle = null;
         if (activeAesWorker === worker) activeAesWorker = null;
         try { worker.terminate(); } catch { /* ignore */ }
       };
@@ -181,7 +213,13 @@ export function initAesTool() {
         // Fall back to main-thread Web Crypto when the module worker cannot load/compile.
         resolve(null);
       };
-      worker.postMessage({ ...task, id: runId }, transfers);
+      try {
+        worker.postMessage({ ...task, id: runId }, transfers);
+      } catch {
+        // Uncloneable task: settle as unavailable so callers take the
+        // main-thread fallback instead of hanging on a silent worker.
+        if (!settled) { settled = true; cleanup(); resolve(null); }
+      }
     });
   }
 
@@ -259,10 +297,12 @@ export function initAesTool() {
     if (!clean) throw new Error('Ciphertext cannot be empty');
     // Normalize Base64URL (- and _) to standard Base64 (+ and /)
     clean = clean.replace(/-/g, '+').replace(/_/g, '/');
-    // Reject length % 4 === 1 explicitly (can never be valid Base64),
-    // otherwise normalize missing padding like the shared b64decode helper.
+    // Reject over-padding (e.g. YWI====) and empty payloads ("="/"==") explicitly,
+    // matching utils.b64decode / utils.b64urlToBytes.
+    const tailPad = (clean.match(/=+$/) || [''])[0].length;
+    if (tailPad > 2) throw new Error('Invalid Base64 format');
     const noPad = clean.replace(/=+$/, '');
-    if (noPad.length % 4 === 1) throw new Error('Invalid Base64 format');
+    if (!noPad || noPad.length % 4 === 1) throw new Error('Invalid Base64 format');
     clean = noPad;
     while (clean.length % 4) clean += '=';
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format');
@@ -449,60 +489,105 @@ export function initAesTool() {
         if (rawBytes.length > AES_MAX_CIPHER_BYTES) {
           throw new Error('Decoded payload exceeds the 1 MB plaintext limit — split it and try again.');
         }
-        const parsed = parseAesPayload(rawBytes);
+        let parsed = null;
+        let parseError = null;
+        try {
+          parsed = parseAesPayload(rawBytes);
+        } catch (e) {
+          parseError = e;
+        }
         // Same rebuild problem as the passphrase warning: this note must be
         // re-created for the derivation phase AND for the success message,
         // otherwise the success clearChildren hides it completely.
-        const appendKdfNote = (parent) => {
-          if (parsed.iterations > AES_DEFAULT_ITERATIONS) {
+        const appendKdfNote = (parent, p) => {
+          if (p.iterations > AES_DEFAULT_ITERATIONS) {
             parent.appendChild(makeBadge('warn', 'High iteration count'));
-            parent.appendChild(document.createTextNode(` Payload uses ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may take several seconds.`));
-          } else if (parsed.iterations < AES_DEFAULT_ITERATIONS) {
+            parent.appendChild(document.createTextNode(` Payload uses ${p.iterations.toLocaleString('en-US')}× PBKDF2 — key derivation may take several seconds.`));
+          } else if (p.iterations < AES_DEFAULT_ITERATIONS) {
             parent.appendChild(makeBadge('warn', 'Weak key derivation'));
-            parent.appendChild(document.createTextNode(` Payload uses only ${parsed.iterations.toLocaleString('en-US')}× PBKDF2 (below the ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}× default) — brute-force resistance is reduced.`));
+            parent.appendChild(document.createTextNode(` Payload uses only ${p.iterations.toLocaleString('en-US')}× PBKDF2 (below the ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}× default) — brute-force resistance is reduced.`));
           }
         };
+        // One decrypt attempt (worker first, main-thread fallback). Resolves
+        // null only when the run was superseded mid-attempt; GCM failures
+        // reject so the caller can apply the legacy-retry policy below.
+        const tryDecrypt = async (p) => {
+          const ctCopy = new Uint8Array(p.ct);
+          let ptLocal = await runAesWorkerTask(
+            { mode: 'decrypt', pass, salt: p.salt, iv: p.iv, iterations: p.iterations, ctBuffer: ctCopy.buffer },
+            [ctCopy.buffer],
+            (phase) => {
+              if (phase === 'decrypting') {
+                clearChildren(status);
+                status.appendChild(makeSpinner('Decrypting…'));
+              }
+            },
+            runId
+          );
+          if (runId !== aesRunSeq) return null;
+          if (!ptLocal) {
+            const key = await deriveAesKey(pass, p.salt, p.iterations);
+            if (runId !== aesRunSeq) return null;
+            clearChildren(status);
+            status.appendChild(makeSpinner('Decrypting…'));
+            const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: p.iv, tagLength: AES_TAG_LEN * 8 }, key, p.ct);
+            ptLocal = new Uint8Array(buf);
+          }
+          return ptLocal;
+        };
         clearChildren(status);
-        appendKdfNote(status);
+        if (parsed) appendKdfNote(status, parsed);
         status.appendChild(makeSpinner(' Deriving key…'));
-        const ctCopy = new Uint8Array(parsed.ct);
-        let pt = await runAesWorkerTask(
-          { mode: 'decrypt', pass, salt: parsed.salt, iv: parsed.iv, iterations: parsed.iterations, ctBuffer: ctCopy.buffer },
-          [ctCopy.buffer],
-          (phase) => {
-            if (phase === 'decrypting') {
-              clearChildren(status);
-              status.appendChild(makeSpinner('Decrypting…'));
-            }
-          },
-          runId
-        );
-        if (runId !== aesRunSeq) return;
-        if (!pt) {
-          const key = await deriveAesKey(pass, parsed.salt, parsed.iterations);
+        let active = parsed;
+        let pt = null;
+        try {
+          if (!active) throw parseError;
+          pt = await tryDecrypt(active);
+        } catch (firstErr) {
           if (runId !== aesRunSeq) return;
+          // Legacy-magic collision fallback: a genuine legacy payload whose
+          // salt starts with "NAL1" + in-range iteration bytes is misread as
+          // v1 above (or rejected as a bogus v1 header). Retry once with the
+          // legacy layout before declaring failure. True legacy payloads
+          // never retry (already in legacy layout); a wrong passphrase on a
+          // v1 payload pays one extra derivation — the only cost.
+          // Legacy floor is 44 B (no header) — a crafted legacy salt starting
+          // with "NAL1" can make parseAesPayload reject a valid 44-51 B legacy
+          // payload as a too-short v1 header; the retry must still be allowed.
+          const mayRetryLegacy = (parsed && parsed.version === 'v1') ||
+            (parseError && rawBytes.length >= AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
+          if (!mayRetryLegacy) {
+            // Parse errors keep their specific message; GCM failures get the
+            // uniform friendly text (no oracle detail).
+            throw parseError ? firstErr : new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
+          }
+          let legacy = null;
+          try { legacy = parseLegacyPayload(rawBytes); } catch { legacy = null; }
+          if (!legacy) throw firstErr;
+          active = legacy;
           clearChildren(status);
-          status.appendChild(makeSpinner('Decrypting…'));
+          appendKdfNote(status, legacy);
+          status.appendChild(makeSpinner(' Deriving key (legacy format retry)…'));
           try {
-            const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsed.iv, tagLength: AES_TAG_LEN * 8 }, key, parsed.ct);
-            pt = new Uint8Array(buf);
+            pt = await tryDecrypt(legacy);
           } catch {
             throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
           }
         }
         if (runId !== aesRunSeq) return;
+        if (!pt) throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
         try {
-          out.textContent = new TextDecoder('utf-8', { fatal: true }).decode(pt);
+          out.textContent = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(pt);
           out.classList.remove('empty');
         } catch {
           throw new Error('Decryption produced non-UTF-8 bytes — this tool only supports UTF-8 text payloads.');
         }
         clearChildren(status);
         status.appendChild(makeBadge('ok', 'Decrypted'));
-        status.appendChild(document.createTextNode(` Decrypted and verified · format ${parsed.version} · PBKDF2 ${parsed.iterations.toLocaleString('en-US')}×.`));
-        appendKdfNote(status);
-        renderAesMeta(parsed.salt, parsed.iv, parsed.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${parsed.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
+        status.appendChild(document.createTextNode(` Decrypted and verified · format ${active.version} · PBKDF2 ${active.iterations.toLocaleString('en-US')}×.`));
+        appendKdfNote(status, active);
+        renderAesMeta(active.salt, active.iv, active.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${active.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         aesLastSnapshot = { mode, pass, input };
         setAesStale(false);
         focusResult(out);
@@ -521,7 +606,10 @@ export function initAesTool() {
         aesGoBtn.disabled = false;
         setAesBusy(false);
         setAesStale(false);
-        if (aesCopyBtn) aesCopyBtn.disabled = out.classList.contains('empty');
+        // syncAesActions owns the final Copy state: a successfully decrypted
+        // EMPTY plaintext has no 'empty' class but also no copyable text —
+        // the direct class-based assignment here used to re-enable Copy.
+        syncAesActions();
       }
     }
   });

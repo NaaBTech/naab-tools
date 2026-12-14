@@ -91,10 +91,15 @@ async function initTools() {
     // must surface the reload hint instead of leaving counters/outputs
     // stuck at placeholders forever.
     const IMPORT_TIMEOUT_MS = 15000;
-    const withTimeout = (p) => Promise.race([
-      p,
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${IMPORT_TIMEOUT_MS}ms`)), IMPORT_TIMEOUT_MS)),
-    ]);
+    const withTimeout = (p) => {
+      let timer = null;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out after ${IMPORT_TIMEOUT_MS}ms`)), IMPORT_TIMEOUT_MS);
+      });
+      // Clear the timer once the import settles — otherwise every fast load
+      // leaves a 15 s timer (and its rejection) dangling for the page life.
+      return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+    };
     jobs.push(
       withTimeout(import(path)).then(
         (mod) => {

@@ -161,6 +161,19 @@ def check_no_contractual_infrastructure() -> None:
 # ---------------------------------------------------------------------------
 MAINTAINER_EMAILS = {"mamad.mh11@gmail.com", "tools@naabtech.ir", "legal@naabtech.ir", "compliance@naabtech.ir", "security@naabtech.ir"}
 
+def _is_external_pr(is_fork: bool, pr_association: str | None) -> bool:
+    """Single source of truth for externality — used by verify_pr_commits()
+    AND by the --self-test scenarios, so the self-test exercises the real
+    decision logic instead of a hand-copied re-implementation."""
+    return bool(is_fork or (pr_association is not None and pr_association.upper() in ["NONE", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR"]))
+
+def _dco_outcome(is_external: bool, has_dco: bool) -> str:
+    """DCO policy: external contributions MUST carry a sign-off (error);
+    maintainer commits without one are warned only (squash merges)."""
+    if has_dco:
+        return "ok"
+    return "error" if is_external else "warn"
+
 def verify_pr_commits(
     pr_base: str,
     pr_author: str | None = None,
@@ -181,6 +194,7 @@ def verify_pr_commits(
         commits = raw_log.split("---COMMIT-DELIM---")
         authors_to_check: set[str] = set()
         missing_dco_commits = 0
+        is_external_pr = _is_external_pr(is_fork, pr_association)
 
         for c in commits:
             c = c.strip()
@@ -203,9 +217,12 @@ def verify_pr_commits(
 
             if not has_dco:
                 missing_dco_commits += 1
+                if _dco_outcome(is_external_pr, has_dco) == "error":
+                    err = "Missing DCO sign-off: external contribution commit(s) must carry a Signed-off-by trailer."
+                    fail(err)
+                    local_errors.append(err)
 
         # Anti-Spoofing: If PR is from a fork or external contributor, they cannot claim maintainer emails
-        is_external_pr = is_fork or (pr_association is not None and pr_association.upper() in ["NONE", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR"])
         if is_external_pr:
             for author in authors_to_check:
                 if author in MAINTAINER_EMAILS or author.endswith("@naabtech.ir"):
@@ -217,9 +234,9 @@ def verify_pr_commits(
                     fail(err)
                     local_errors.append(err)
 
-        if missing_dco_commits > 0:
+        if missing_dco_commits > 0 and not is_external_pr:
             warn(f"{missing_dco_commits} commit(s) do not have a Signed-off-by (DCO) trailer.")
-        else:
+        elif missing_dco_commits == 0:
             ok(f"All commits between {pr_base} and HEAD carry valid DCO sign-offs")
 
         if not local_errors:
@@ -306,8 +323,8 @@ def run_self_tests() -> bool:
         nonlocal test_failures
         scenario_errors: list[str] = []
 
-        # Check anti-spoofing
-        is_external = is_fork or pr_assoc.upper() in ["NONE", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR"]
+        # Check anti-spoofing (shared helpers with verify_pr_commits)
+        is_external = _is_external_pr(is_fork, pr_assoc)
         if is_external:
             for a in authors:
                 if a in MAINTAINER_EMAILS or a.endswith("@naabtech.ir"):
@@ -318,8 +335,8 @@ def run_self_tests() -> bool:
             if "cla-registry.json" in f or "COMMERCIAL-LICENSING" in f or "CORPORATE-CLA" in f:
                 scenario_errors.append("Prohibited contractual file reintroduction detected")
 
-        # Check DCO requirement
-        if not has_dco and is_external:
+        # Check DCO requirement (shared policy with verify_pr_commits)
+        if _dco_outcome(is_external, has_dco) == "error":
             scenario_errors.append("Missing DCO sign-off")
 
         passed = (len(scenario_errors) > 0) == expect_fail

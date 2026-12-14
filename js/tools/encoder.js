@@ -18,34 +18,47 @@
 
 import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, b64decode, b64urlEncode, b64urlDecode, stripBom, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
-// HTML entity decode (internal codec; not imported anywhere else)
-function encHtmlUnescape(s) {
+// HTML entity decode (pure codec, exported for tests)
+export function encHtmlUnescape(s) {
   const namedEntities = {
     '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'",
-    '&amp;': '&', '&nbsp;': ' ', '&copy;': '©', '&reg;': '®', '&trade;': '™',
+    '&amp;': '&', '&nbsp;': '\u00A0', '&copy;': '©', '&reg;': '®', '&trade;': '™',
     '&euro;': '€', '&pound;': '£', '&yen;': '¥', '&cent;': '¢',
     '&ndash;': '–', '&mdash;': '—', '&hellip;': '…', '&laquo;': '«', '&raquo;': '»',
     '&middot;': '·', '&bull;': '•', '&ldquo;': '“', '&rdquo;': '”',
     '&lsquo;': '‘', '&rsquo;': '’', '&sect;': '§', '&deg;': '°',
     '&plusmn;': '±', '&times;': '×', '&divide;': '÷', '&alpha;': 'α',
     '&beta;': 'β',
+    // Uppercase forms that exist in the HTML table (&AMP; &LT; &GT; &QUOT;
+    // &COPY; &REG; &TRADE;). HTML named references are otherwise
+    // case-SENSITIVE: the previous lowercased retry also decoded
+    // non-references like &Amp; or &Lt;.
+    '&AMP;': '&', '&LT;': '<', '&GT;': '>', '&QUOT;': '"',
+    '&COPY;': '©', '&REG;': '®', '&TRADE;': '™',
+  };
+  // WHATWG numeric-reference remapping for 0x80-0x9F (Windows-1252 table):
+  // &#128; is €, not the invisible U+0080 control. Unlisted C1 values
+  // (81, 8D, 8F, 90, 9D) pass through unchanged, per spec.
+  const C1_REMAP = {
+    0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026,
+    0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
+    0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D, 0x91: 0x2018, 0x92: 0x2019,
+    0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014,
+    0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153,
+    0x9E: 0x017E, 0x9F: 0x0178,
   };
 
   return s.replace(/&(#[Xx][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
     if (namedEntities[match]) return namedEntities[match];
-    const isValidCodePoint = (code) =>
-      Number.isInteger(code) && code > 0 && code <= 0x10FFFF &&
-      !(code >= 0xD800 && code <= 0xDFFF);
-    if (entity.startsWith('#x') || entity.startsWith('#X')) {
-      const code = parseInt(entity.slice(2), 16);
-      if (!isNaN(code) && isValidCodePoint(code)) {
-        try { return String.fromCodePoint(code); } catch { return match; }
-      }
-    } else if (entity.startsWith('#')) {
-      const code = parseInt(entity.slice(1), 10);
-      if (!isNaN(code) && isValidCodePoint(code)) {
-        try { return String.fromCodePoint(code); } catch { return match; }
-      }
+    if (entity.startsWith('#')) {
+      const isHex = entity[1] === 'x' || entity[1] === 'X';
+      const code = parseInt(entity.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+      if (Number.isNaN(code)) return match;
+      // HTML mandates U+FFFD for 0, surrogates, and out-of-range references
+      // (previously these were left literal, unlike browsers).
+      if (code === 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) return '�';
+      const mapped = C1_REMAP[code] !== undefined ? C1_REMAP[code] : code;
+      try { return String.fromCodePoint(mapped); } catch { return '�'; }
     }
     return match;
   });
@@ -75,7 +88,7 @@ export function hexDecode(s) {
   for (let i = 0; i < clean.length; i += 2) {
     bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16);
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 // URL decoding is character-exact: whitespace is legitimate content here
@@ -163,7 +176,7 @@ export function baseNDecode(s, radix) {
     bytes[i] = val;
   }
 
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 // Pure format guesser (testable): suggests a decode format for pasted text,
@@ -224,7 +237,14 @@ export function initEncoderTool() {
     // interior newlines must decode like the JWT/hash paths already do.
     b64dec: s => b64decode(s),
     b64urlenc: s => b64urlEncode(s),
-    b64urldec: s => b64urlDecode(s),
+    // Strict alphabet for this codec: standard-alphabet '+'/'/' must not be
+    // silently accepted as Base64URL (the forgiving utils decoder is shared
+    // with the JWT debugger, where tolerance is the point).
+    b64urldec: s => {
+      const t = String(s || '').replace(/\s+/g, '');
+      if (!/^[A-Za-z0-9_-]*={0,2}$/.test(t)) throw new Error('Invalid Base64URL characters');
+      return b64urlDecode(s);
+    },
     urlenc: s => encodeURIComponent(s),
     urldec: s => urlDecode(s),
     hexenc: s => hexEncode(s),
@@ -260,7 +280,7 @@ export function initEncoderTool() {
     // Measure UTF-8 bytes, not UTF-16 chars (emoji is ~4x larger in bytes).
     const byteLen = new TextEncoder().encode(input).length;
     if (byteLen > 1024 * 1024) {
-      encOutput.textContent = 'Error: Input too large for live processing (max 1 MB UTF-8). Split the input and try again.';
+      encOutput.textContent = 'Error: Input too large (max 1 MB UTF-8). Split the input and try again.';
       encOutput.classList.add('empty');
       syncEncActions();
       return;
@@ -271,7 +291,10 @@ export function initEncoderTool() {
       if (isBatch && /[\r\n]/.test(input)) {
         const lines = input.replace(/\r\n?/g, '\n').split('\n');
         out = lines.map((line, idx) => {
-          if (!line.trim()) return line;
+          // Only truly empty lines pass through. Whitespace-only lines are
+          // real content on the encode side ('   ' -> '202020'); leaving them
+          // raw made a batch decode silently drop the spaces.
+          if (line === '') return line;
           try {
             return encOps[op](line);
           } catch (err) {
@@ -281,9 +304,17 @@ export function initEncoderTool() {
       } else {
         out = encOps[op](input);
       }
-      encOutput.textContent = out;
-      encOutput.classList.remove('empty');
       encLastOp = op;
+      if (out === '') {
+        // e.g. Hex-decoding whitespace-only input: an empty result is not a
+        // result — show the placeholder (Copy stays disabled) instead of a
+        // blank box that looks broken.
+        encOutput.textContent = 'Output will appear here.';
+        encOutput.classList.add('empty');
+      } else {
+        encOutput.textContent = out;
+        encOutput.classList.remove('empty');
+      }
     } catch (e) {
       encOutput.textContent = 'Error: ' + e.message;
       encOutput.classList.add('empty');
@@ -375,12 +406,22 @@ export function initEncoderTool() {
   // Format guess hint: suggests (never auto-applies) a decode format
   const encDetect = $('encDetect');
   let encDetectTimer = null;
+  let encDetectFormat = null;
   function refreshDetect() {
     if (!encDetect) return;
-    clearChildren(encDetect);
     const found = detectFormat(encInput.value);
+    // Same suggestion as already rendered: keep the existing button node so a
+    // focused "Decode as …" button is never destroyed under the keyboard user.
+    if (found && found.format === encDetectFormat && encDetect.querySelector('button')) {
+      encDetect.classList.remove('is-hidden');
+      return;
+    }
+    const hadFocusInside = encDetect.contains(document.activeElement);
+    clearChildren(encDetect);
+    encDetectFormat = found ? found.format : null;
     if (!found) {
       encDetect.classList.add('is-hidden');
+      if (hadFocusInside) encInput.focus({ preventScroll: true });
       return;
     }
     encDetect.appendChild(document.createTextNode(`Looks like ${found.label} — `));
@@ -397,6 +438,11 @@ export function initEncoderTool() {
     });
     encDetect.appendChild(apply);
     encDetect.classList.remove('is-hidden');
+    // The previous button (if focused) was just destroyed — land on its
+    // replacement instead of dropping focus to <body>.
+    if (hadFocusInside) {
+      try { apply.focus({ preventScroll: true }); } catch { /* best-effort */ }
+    }
   }
   encInput.addEventListener('input', () => {
     clearTimeout(encDetectTimer);

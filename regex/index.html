@@ -283,11 +283,11 @@
         </div>
         <div id="rxError" aria-live="polite"></div>
 
-        <label class="field">
-          <span>Test text</span>
+        <div class="field">
+          <label for="rxText"><span>Test text</span></label>
           <textarea id="rxText" placeholder="Paste text to test against the pattern..." autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="rxText">0 chars · 0 B</span>
-        </label>
+        </div>
 
         <div class="btn-row">
           <button type="button" class="btn primary" id="rxTest">Test Regex</button>
@@ -416,7 +416,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

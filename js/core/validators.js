@@ -31,8 +31,11 @@ export function isIPv4(str) {
 export function isIPv6(str) {
   if (typeof str !== 'string') return false;
   const s = str.trim();
-  // ReDoS/CPU guard: IPv6 text form never exceeds ~45 chars (+ zone id); reject huge inputs before the big regex
-  if (!s || s.length > 100) return false;
+  // ReDoS/CPU guard: the longest text form is ~45 chars of address tail
+  // (+ "%" + a 64-char zone below = 110); reject anything longer up front,
+  // before the big regex. (Was 100, which rejected a valid 39-char address
+  // carrying a maximal-length zone.)
+  if (!s || s.length > 110) return false;
   // Split off RFC 4007 zone id ("%eth0", "%en0", "%vlan-10") before validating the address part.
   // Zone ids may contain alphanumerics plus . _ - (e.g. "%eth.1", "%en_0", "%vlan-10").
   let addr = s;
@@ -88,6 +91,15 @@ export function isDomain(str) {
   // Letters (incl. Unicode IDN), or internationalized punycode (xn--...) which mixes letters,
   // digits and hyphens but never starts/ends with one
   if (!/^(?:[a-z\u00a1-\uffff]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/u.test(tld)) return false;
+  // DNS limits apply to the ENCODED (punycode) wire form, not JS characters:
+  // a 58-char CJK label passes the char check above but encodes past 63 bytes.
+  if (/[^\x00-\x7F]/.test(s)) {
+    try {
+      const ascii = new URL('http://' + s).hostname;
+      if (!ascii || ascii.length > 253) return false;
+      if (ascii.split('.').some((l) => !l || l.length > 63)) return false;
+    } catch { return false; }
+  }
   return true;
 }
 
@@ -114,6 +126,8 @@ export function isHostname(str) {
     if (lbl.startsWith('-') || lbl.endsWith('-')) return false;
   }
   const tld = labels[labels.length - 1];
-  if (!/^[a-z]{2,63}$/.test(tld)) return false;
+  // Letters, or a punycode TLD (xn--…) like isDomain allows: "host.xn--p1ai"
+  // (.рф) was rejected here while every other validator accepted it.
+  if (!/^(?:[a-z]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/.test(tld)) return false;
   return true;
 }

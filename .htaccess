@@ -95,10 +95,13 @@ ErrorDocument 403 /404.html
   ExpiresByType text/css "access plus 1 day"
   ExpiresByType text/javascript "access plus 1 day"
   ExpiresByType application/javascript "access plus 1 day"
-  ExpiresByType application/manifest+json "access plus 1 week"
-  ExpiresByType application/json "access plus 1 week"
-  ExpiresByType application/xml "access plus 1 week"
-  ExpiresByType text/xml "access plus 1 week"
+  # Aligned with the Cache-Control max-age=3600 below (Expires governs
+  # HTTP/1.0 caches, so a 1-week Expires would undo the 1-hour propagation).
+  ExpiresByType application/manifest+json "access plus 1 hour"
+  ExpiresByType application/json "access plus 1 hour"
+  ExpiresByType application/xml "access plus 1 hour"
+  ExpiresByType text/xml "access plus 1 hour"
+  ExpiresByType text/plain "access plus 1 hour"
   ExpiresByType text/html "access plus 0 seconds"
 </IfModule>
 <IfModule mod_headers.c>

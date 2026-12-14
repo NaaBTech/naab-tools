@@ -19,6 +19,9 @@
 
 import { $, toast, copyText, escapeHtml } from '../core/utils.js';
 
+// Object.hasOwn is ES2022 (Safari 15.4+); fall back for older engines.
+const hasOwn = (o, k) => (Object.hasOwn ? Object.hasOwn(o, k) : Object.prototype.hasOwnProperty.call(o, k));
+
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -65,8 +68,10 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
 
     let step = 1;
     let rangePart = part;
+    let hasStep = false;
 
     if (part.includes('/')) {
+      hasStep = true;
       const slashParts = part.split('/');
       if (slashParts.length !== 2) throw new Error(`Invalid step syntax: ${part}`);
       rangePart = slashParts[0];
@@ -93,7 +98,10 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
       if (!/^\d+$/.test(rangePart)) throw new Error(`Invalid numeric value: ${rangePart}`);
       const num = Number(rangePart);
       start = num;
-      end = num;
+      // Single value with a step (5/15) means "starting at 5, every 15"
+      // (Quartz/croniter semantics) — it must expand to the field maximum,
+      // not collapse to the lone value.
+      end = hasStep ? maxVal : num;
     }
 
     if (start < minVal || start > maxVal) throw new Error(`Value ${start} out of range (${minVal}-${maxVal})`);
@@ -135,7 +143,9 @@ export function parseCron(expr) {
     return { valid: false, error: 'Expression too long (max 500 characters)' };
   }
   const lower = trimmed.toLowerCase();
-  const resolved = CRON_MACROS[lower] || trimmed;
+  // hasOwn, not truthiness: "constructor"/"__proto__" would otherwise hit
+  // Object.prototype members and throw on .split below (outside the try).
+  const resolved = hasOwn(CRON_MACROS, lower) ? CRON_MACROS[lower] : trimmed;
 
   const parts = resolved.split(/\s+/);
   if (parts.length !== 5) {
@@ -185,7 +195,7 @@ export function explainCron(expr) {
   const month = normWild(res.fields.month);
   const dow = normWild(res.fields.dow);
   const isInt = (s) => /^\d+$/.test(s);
-  const stepMatch = (s) => /^\*\/(\d+)$/.exec(s);
+  const stepMatch = (s) => /^[*?]\/(\d+)$/.exec(s);
   const minuteStep = stepMatch(minute);
   const hourStep = stepMatch(hour);
   const domStep = stepMatch(dom);
@@ -227,11 +237,12 @@ export function explainCron(expr) {
     timeStr = `At minute ${minute}`;
   }
 
-  // Day of month
+  // Day of month (*/1 is a star field with the full set — saying "every
+  // day" next to a restricted dow would contradict the AND day rule).
   let domStr = '';
   if (dom !== '*') {
     domStr = domStep
-      ? (domStep[1] === '1' ? 'every day' : `every ${domStep[1]} days`)
+      ? (domStep[1] === '1' ? '' : `every ${domStep[1]} days`)
       : `on day ${dom} of the month`;
   }
 
@@ -251,7 +262,17 @@ export function explainCron(expr) {
 
   // Day of week
   let dowStr = '';
-  if (dow !== '*') {
+  const dowStepMatch = /^[*?]\/(\d+)$/.exec(dow);
+  if (dow === '*') {
+    dowStr = '';
+  } else if (dowStepMatch && dowStepMatch[1] === '1') {
+    dowStr = ''; // */1 dow is unrestricted for wording purposes (see dom)
+  } else if (dowStepMatch) {
+    // Name the actual days the step selects (*/2 -> Sun/Tue/Thu/Sat) instead
+    // of echoing the raw "*/2" token, which reads as unrestricted.
+    const dayNames = res.parsed.dow.map((d) => DAY_NAMES[d]);
+    dowStr = `on ${dayNames.join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
+  } else if (dow !== '*') {
     const normDow = normalizeCronAliases(dow, false, true);
     if (normDow === '1-5') {
       dowStr = 'on weekdays (Monday through Friday)';
@@ -265,6 +286,14 @@ export function explainCron(expr) {
     }
   }
 
+  // Both day fields restricted (neither star-led): cron fires when EITHER
+  // matches — a plain comma list reads as AND ("Friday the 13th"), so say
+  // "or" explicitly, mirroring getNextCronRuns.
+  const isStarField = (f) => typeof f === 'string' && (f.startsWith('*') || f.startsWith('?'));
+  if (domStr && dowStr && !isStarField(dom) && !isStarField(dow)) {
+    const mid = monStr ? `, ${monStr}` : '';
+    return `${timeStr}, ${domStr}${mid}, or ${dowStr} (either day field matching is enough).`;
+  }
   const qualifiers = [domStr, monStr, dowStr].filter(Boolean);
   if (qualifiers.length > 0) {
     return `${timeStr}, ${qualifiers.join(', ')}.`;
@@ -293,7 +322,9 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
   const results = [];
   const current = new Date(fromDate.getTime());
   current.setSeconds(0, 0);
-  current.setMinutes(current.getMinutes() + 1); // Start from next minute
+  // Epoch steps, not local-field setters: setMinutes/setHours jump over the
+  // repeated wall-clock hour at fall-back (the second 01:00 would be lost).
+  current.setTime(current.getTime() + 60000); // Start from next minute
 
   // Search forward up to 25 years (covers leap-day Feb 29 crons without stalling)
   const horizonMs = fromDate.getTime() + 25 * 366 * 86400 * 1000;
@@ -312,22 +343,20 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
     const d = current.getDate(); // 1-31
     const day = current.getDay(); // 0-6 (Sun-Sat)
 
-    // Cron standard: if both dom and dow are restricted, either matching fires.
-    // Treat '?' as unrestricted wildcard (matching parseFieldNumbers).
-    const isWild = (f) => f === '*' || f === '?';
-    const domRestricted = !isWild(res.fields.dom);
-    const dowRestricted = !isWild(res.fields.dow);
-    let dayMatch = false;
-
-    if (domRestricted && dowRestricted) {
-      dayMatch = dom.includes(d) || dow.includes(day);
-    } else if (domRestricted) {
-      dayMatch = dom.includes(d);
-    } else if (dowRestricted) {
-      dayMatch = dow.includes(day);
-    } else {
-      dayMatch = true;
-    }
+    // Vixie/cronie day rule (cron.c): a field whose FIRST character is '*'
+    // (bare *, */1, */2, *,15...) sets the DOM_STAR/DOW_STAR flag. When
+    // either star flag is set the two fields are AND-ed over their expanded
+    // value sets; otherwise (both restricted) they are OR-ed. Treating */2
+    // as simply "unrestricted" was wrong twice over: 0 12 * * */2 fired
+    // daily instead of Sun/Tue/Thu/Sat, and 0 12 */2 * 1 fired every Monday
+    // instead of odd-day Mondays. '?' (Quartz-style, accepted by the parser
+    // as a full-range wildcard) counts as a star field with the full set.
+    const isStarField = (f) => typeof f === 'string' && (f.startsWith('*') || f.startsWith('?'));
+    const domMatch = dom.includes(d);
+    const dowMatch = dow.includes(day);
+    const dayMatch = (isStarField(res.fields.dom) || isStarField(res.fields.dow))
+      ? (domMatch && dowMatch)
+      : (domMatch || dowMatch);
 
     if (!dayMatch) {
       current.setDate(current.getDate() + 1);
@@ -337,18 +366,27 @@ export function getNextCronRuns(expr, fromDate = new Date(), count = 5) {
 
     const h = current.getHours(); // 0-23
     if (!hours.includes(h)) {
-      current.setHours(current.getHours() + 1, 0, 0, 0);
+      // +1h of epoch time, then zero the WALL minute on the copy: a local
+      // setHours(+1,0,0,0) setter would skip the repeated fall-back hour,
+      // while a bare epoch step would preserve a :37 offset forever and
+      // never land on wall minute 0. Zeroing subtracts <60m, so the result
+      // stays strictly after `current` (worst case current=hh:59 -> hh+1:00).
+      const nextHour = new Date(current.getTime() + 3600000);
+      nextHour.setMinutes(0, 0);
+      // In sub-hour DST fall-back zones (e.g. -30m) zeroing the wall minute
+      // could step <= current; fall back to pure +1h epoch advance if so.
+      current.setTime(nextHour.getTime() > current.getTime() ? nextHour.getTime() : current.getTime() + 3600000);
       continue;
     }
 
     const min = current.getMinutes(); // 0-59
     if (!minutes.includes(min)) {
-      current.setMinutes(current.getMinutes() + 1);
+      current.setTime(current.getTime() + 60000);
       continue;
     }
 
     results.push(new Date(current.getTime()));
-    current.setMinutes(current.getMinutes() + 1);
+    current.setTime(current.getTime() + 60000);
   }
 
   return results;
@@ -413,8 +451,16 @@ export function initCrontabTool() {
     if (cronCopy) cronCopy.disabled = false;
   }
 
-  cronInput.addEventListener('input', updateUi);
-  if (cronCommand) cronCommand.addEventListener('input', updateUi);
+  // Debounced: updateUi parses the expression three times (validate/explain/
+  // next-runs) and rebuilds three outputs. Running it per keystroke also made
+  // the polite live region announce every intermediate state while typing.
+  let cronUiTimer = null;
+  const scheduleUpdateUi = () => {
+    clearTimeout(cronUiTimer);
+    cronUiTimer = setTimeout(updateUi, 200);
+  };
+  cronInput.addEventListener('input', scheduleUpdateUi);
+  if (cronCommand) cronCommand.addEventListener('input', scheduleUpdateUi);
 
   // Preset buttons
   document.querySelectorAll('[data-cron-preset]').forEach((btn) => {

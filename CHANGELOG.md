@@ -6,6 +6,235 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the product version in [`VERSION`](./VERSION) follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Deep-audit hardening pass (security, correctness, accessibility, performance,
+CI wiring) on top of the post-1.0.0 feature commits (AES background worker,
+HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
+
+### Security
+
+- **IP/DNS privacy gate closed against IDNA bypass**: the private/reserved
+  target check now also runs on the IDNA-normalized wire name (fullwidth
+  digits and ideographic separators previously normalized into a private IP
+  *after* the raw-string check passed) and inside `lookupDomain` itself.
+- **"My Public IP" detection** no longer forwards provider-returned private
+  or reserved addresses into the geo-IP providers — they are ignored in
+  favour of the remaining detectors.
+- **Regex tester ReDoS guard bypasses closed**: whole `\xHH` / `\uHHHH` escape
+  atoms are now recognized by the adjacent-quantifier detector, exact
+  `{m≥2}` repeats of variable bodies (`(a+){2}`) count as nested, and a
+  backreference next to a variable group (`(a+)\1`) is flagged. Sticky-only
+  `y` now returns a single native match instead of iterating like `g`.
+- **Service Worker**: pages reload once when a new worker takes control
+  mid-session (no stale-core/new-tool version skew after a deploy), and
+  offline navigations with a query string resolve to the precached tool page
+  instead of Home.
+
+### Fixed
+
+- **JSON Parser**: deeply nested documents no longer crash `JSON.stringify`
+  (copy falls back to the original text past the safe depth); `1e999`-class
+  overflow numbers are detected and copied verbatim instead of becoming
+  `null`; the unsafe-integer scanner no longer false-alarms on long
+  fractions; node-budget loops break out instead of rendering ~1M
+  placeholders; tree filtering matches beyond the 45-char preview.
+- **Crontab**: `5/15`-style value/step expands from the value (`5,20,35,50`)
+  instead of collapsing to one value; `*/1` in dom/dow is unrestricted
+  (Vixie star semantics), so `0 12 */1 * 1` fires on Mondays, not daily.
+- **Chmod**: `buildChmodCommand` validates the octal (rejecting
+  `999; rm -rf /`), accepts numeric input, and emits `--` before dash-led
+  paths so they cannot become chmod options.
+- **Encoder**: batch mode now encodes whitespace-only lines instead of
+  leaving them raw (round-trip data loss); byte codecs preserve a leading
+  U+FEFF (`ignoreBOM`); uppercase HTML entities (`&AMP;`, `&LT;`) decode and
+  `&#0;` yields U+FFFD per spec.
+- **IP/DNS**: DoH object record data (CAA/SRV) renders its fields instead of
+  `[object Object]`; data-less records are not counted as answers; the
+  HackerTarget fallback keeps TXT values that merely start with "error".
+- **Code Screenshot**: block-comment state no longer leaks past >2000-char
+  lines into following lines.
+- **JWT**: whitespace-only HMAC secrets are accepted as legitimate keys.
+- **Validators**: punycode TLD hostnames (`host.xn--p1ai`) validate for
+  reverse-shell targets; maximal IPv6 zone ids fit the length cap.
+- **CIDR**: multicast 224/4 classified with the other special ranges.
+
+### Accessibility & performance
+
+- Back-to-top button leaves the tab order while hidden (`visibility`).
+- Toasts announce exactly once (visual toast pinned `aria-hidden`; the e2e
+  live-region contract is unchanged).
+- Removed per-keystroke `aria-live` spam (crontab outputs, chmod outputs,
+  password-length readout, encoder suggestion region — the latter also no
+  longer destroys a focused suggestion button); crontab updates, the JSON
+  tree filter, and char counters are debounced/rAF-coalesced.
+- Focus ring alpha raised to ≥3:1 in both themes; small-text opacity floors
+  raised to ≥4.5:1; ethical-banner close target meets WCAG 2.5.8 (24px+).
+- Search results no longer duplicate pinned/recent tools under their
+  categories; stored-tab parsing dedupes case-insensitively in both
+  `search.js` and `pins.js`; the date picker uses roving tabindex.
+- Share button drops phantom menu semantics where native share exists;
+  core init guards burn only after required elements exist.
+
+### Infrastructure
+
+- CI now runs the gates that previously only `release.mjs` ran locally:
+  shared-shell sync, sitemap lastmod drift (full-history checkout), the
+  real-tree SW_VERSION cache gate, legal compliance, and a from-scratch
+  `dist/` build+verify; the e2e server bind is readiness-polled.
+- `release.mjs` runs the missing compliance/sync-shell/fixture/dist gates
+  and fails on an expired or unparseable `security.txt` instead of warning.
+- `validate.py` hardening: per-page canonical paths and required `og:url`,
+  CSP `unsafe-inline`/`unsafe-eval` ban plus exact `script-src 'self'`,
+  unparseable `security.txt` Expires fails, empty `aria-label=""` fails,
+  `console.debug` covered by the hygiene gate.
+- `build-dist.mjs` ships `CNAME` + `.nojekyll`, filters dotfiles/backups out
+  of runtime directories, and refuses to run while a page directory is
+  unlisted in `RUNTIME_DIRS`.
+- `security.txt`: Policy points at the GitHub security policy; the
+  `security@` contact is listed. LICENSE appendix notice aligned to
+  AGPL-3.0-only; DCO sign-off is now a hard failure for external PRs
+  (maintainer commits warn only), with the self-test sharing the real
+  decision helpers.
+- E2E harness: PATH-based Chrome discovery, loud failure on a bogus
+  `E2E_CHROME`, SHA-384 verification for cached/`AXE_PATH` axe bundles, a
+  real 404-content probe, profile-cleanup retries, and a non-zero exit when
+  `--filter` matches no sections.
+
+### Fixed — second deep-audit pass
+
+- **Service Worker (`naab-v8`)**: fetches now match only the current
+  version's cache (the previous unscoped `caches.match` could resurrect the
+  old shell during the install/activate overlap), static runtime caching is
+  shell-only with canonical query-stripped keys (no unbounded growth from
+  unique-query asset URLs), precache uses `cache: 'reload'` and revalidation
+  `no-cache` so stale HTTP-cached bytes can no longer be stored under the new
+  version, install fails closed when a critical shell entry is missing
+  instead of activating a holey shell over the intact old cache, Range
+  requests bypass the worker, navigation puts are registered with
+  `waitUntil`, and unknown offline paths render the 404 page instead of a
+  soft-200 Home. SW_VERSION bumped to `naab-v8`.
+- **Regex tester**: closed two ReDoS guard bypasses — lazy adjacent
+  quantifiers (`a*?a*?b`, ~40s on 8k chars of live-test input) now count as
+  a quantified pair, and doubly-wrapped alternations (`((a|aa))+$`) are
+  unwrapped before branch analysis.
+- **Crontab**: next-runs now follow the Vixie/cronie star-flag rule exactly
+  (either star-led day field ⇒ AND over the expanded sets, otherwise OR),
+  so `* * */2` in day-of-week means Sun/Tue/Thu/Sat instead of daily;
+  minute/hour stepping uses epoch increments so the repeated fall-back
+  hour is no longer skipped; the explainer now states the OR rule when
+  both day fields are restricted and names the days a `*/n` dow selects.
+- **JWT**: `alg` must be a string and is matched case-sensitively
+  (`["HS256"]` and `hs256` no longer verify as HS256); `crit` headers are
+  validated per RFC 7515 §4.3 and refused (this tool implements no critical
+  extensions); duplicate header/payload JSON keys warn on decode and refuse
+  verification (parser-differential guard).
+- **JSON**: number-safety scan flags float64 underflow (`1e-999` → 0) and
+  integer-valued exponent/decimal tokens whose re-serialization changes the
+  value (`9007199254740993e0`, `…993.0`); the syntax-error locator's depth
+  cap is raised to 2000 so deep documents report the real error position.
+- **Hash**: large HMAC jobs now run in the cancellable hash worker instead
+  of freezing the tab; pure helpers reject non-byte inputs instead of
+  silently hashing empty input.
+- **UUIDv7**: same-millisecond generation switched to RFC 9562 Method 1
+  (12-bit `rand_a` counter + fresh 62-bit `rand_b` per UUID) so successive
+  same-ms UUIDs are no longer predictable from any one of them;
+  `formatOneUuid` returns non-UUID input untouched.
+- **AES**: cancelling a worker run now settles its promise (no stranded
+  handlers), legacy payloads with a `NAL1`-prefixed salt retry at the true
+  44-byte floor, and Copy stays disabled after decrypting an empty
+  plaintext.
+- **Password generator**: uniform sampling over coverage-satisfying
+  passwords (whole-password rejection sampling) instead of the biased
+  overwrite-then-shuffle construction; the entropy readout is the exact
+  `log2(valid password count)`.
+- **Encoder**: HTML entity decoding follows HTML5 semantics for the
+  supported set (C1 numeric remapping, U+FFFD for surrogates/out-of-range,
+  case-sensitive named references with the defined uppercase forms);
+  Base64URL decode rejects the standard alphabet; empty decode results show
+  the placeholder instead of a blank box; the 1 MB cap message no longer
+  says "live processing" on explicit clicks.
+- **Reverse shell**: RFC 6874 `%25` zone ids are normalised to the literal
+  `%zone` socket form; the Python payload uses `create_connection` so
+  AAAA-only hostnames work.
+- **IP/DNS + validators**: `.onion`/`.localdomain`/`.alt` are blocked by
+  the privacy gate like other internal suffixes; HackerTarget `error …`
+  values are only kept for TXT records; `isDomain` enforces the 63-byte
+  limit on the punycode-encoded label.
+- **Chmod/CIDR**: clearing the path field yields no command instead of
+  silently targeting `/var/www/html`; `192.88.99.0/24` is classified
+  consistently as (deprecated) 6to4 relay anycast.
+- **Counters/undo (the e2e-visible defect)**: programmatic input events
+  (Undo, Clear, samples, file drops) refresh char counters synchronously;
+  trusted typing keeps rAF coalescing. The Undo bar also answers
+  Ctrl/Cmd+Z outside editable fields.
+- **Navigation/theme/share/pins/search**: the drawer focus trap pulls Tab
+  back in when focus is outside the drawer (Safari mouse-open);
+  double-clicking the theme toggle toggles twice; share-menu intent clicks
+  restore focus and the fallback menu restores `aria-haspopup`; a failed
+  pin write no longer paints a lying state; search quick-access lists all
+  pinned tools (not just five) and Arrow keys open+select in one press;
+  PWA install `prompt()` rejections are handled and a deploy-triggered
+  reload never discards text being typed.
+- **Accessibility**: char counters moved out of wrapping `<label>`s (the
+  live counter no longer pollutes — and constantly changes — the field's
+  accessible name), the toast is `aria-hidden` from first paint, the JSON
+  tree filter-clear target reaches the WCAG 2.5.8 24px minimum, and hero
+  entrance states use `backwards` fill so content stays visible when CSS
+  animations are unavailable.
+- **Second-pass follow-ups**: NAT64/6to4 addresses embedding a private IPv4
+  are blocked by the IP/DNS privacy gate; the JWT decoder flags
+  non-canonical base64url segments (standard alphabet / non-zero pad bits)
+  while staying tolerant; search results use proper APG
+  listbox → group → option structure; `.gitleaks.toml` exemptions narrowed
+  from whole files to the exact published jwt.io token and the exact
+  `keyUtf8.length` false positive (verified with gitleaks 8.30.1: history
+  stays clean and a planted look-alike JWT is still caught); the release
+  gate's sw.js history window widened to 2000 commits; E2E coverage added
+  for the large-HMAC worker path and the JWT crit/non-canonical UI.
+- **Third-pass (diff-review) fixes**: optional-atom chains (`a?a?a?…b`) are
+  now flagged by the ReDoS guard; JWT alg lookups are prototype-safe
+  (null-prototype record + `hasOwn`, exact untrimmed matching) and the
+  exported verifier itself enforces header-object/duplicate-key rules;
+  `&nbsp;` decodes to U+00A0 again; Ctrl/Cmd+Z undo works from the empty
+  post-Clear field while typed content keeps native undo; crontab macro
+  lookup is prototype-safe and `?/n` day fields are star-led consistently;
+  `build-dist` fails on unshippable files inside runtime dirs instead of
+  silently dropping them on both sides of `--check`; the share button's
+  `aria-haspopup` is restored after the fallback menu closes; the SW
+  static revalidation registers its `waitUntil` synchronously and the
+  duplicate `./` precache entry is no longer install-critical.
+- **Browser-compat pass**: `Object.hasOwn` fallbacks for pre-15.4 Safari;
+  `-webkit-user-select` paired everywhere; same-rule `vh` fallback before
+  `dvh`; hover rules split from `:focus-visible` rules so engines without
+  `:focus-visible` no longer drop hover/pinned-indicator styles wholesale;
+  the theme pending-hint is cleared only on actual paint (no lost toggle
+  after a paint-starved transition); exact-path no-cache rules for all 21
+  directory routes in `_headers` with a validate.py parity gate.
+- **Infrastructure**: `validate.py` pins meta CSPs to exact directive maps
+  (one per page), requires exact `_headers`↔`.htaccess` server-CSP parity,
+  HSTS and `/sw.js`-after-`/*.js` ordering, a full RFC 9116
+  `security.txt` parse, line-anchored `robots.txt`, PNG-IHDR-checked
+  manifest icons, and sitemap classification of every core module;
+  `verify-deploy.mjs` validates the origin allowlist, bounds fetches with
+  timeouts, compares the deployed sitemap URL set exactly, verifies the
+  site 404 page body, and supports `DEPLOY_EXPECT_HEADERS=1`;
+  `build-dist.mjs` allowlists shipped extensions, fails closed on
+  unclassified root files, and reports all drifted files; the release
+  gate requires a strictly newer `SW_VERSION`; APP_SHELL parsers are
+  unified across budget/release/validate; compliance workflow inputs pass
+  through `env:`; auto-merge passes only its one optional secret instead
+  of `inherit`; `.htaccess` Expires TTLs align with Cache-Control;
+  `favicon.ico` trimmed from 35 KB to 6.6 KB (≤48px entries) and the
+  precache baseline re-measured.
+
+### Changed
+
+- Dead CSS selectors removed (`.brand h1`, `.footer-col h4`,
+  `.cat-menu li.active` variants); stale docstring claims corrected in
+  `init-smoke.mjs`; README architecture tree and adding-a-tool checklist
+  completed.
+
 ## [1.0.0] - 2026-12-01
 
 Initial public release of **NaaB Tools** — a zero-dependency, 100% client-side

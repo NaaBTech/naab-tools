@@ -267,11 +267,11 @@
         <h1>Hash Generator</h1>
         <p class="desc">Generate MD5, SHA-1, SHA-256, SHA-512 and SHA-3 digests — plus HMAC mode with your own key. MD5 and SHA-3 run on built-in pure-JavaScript implementations; SHA-1, SHA-256 and SHA-512 use the Web Crypto API.</p>
 
-        <label class="field">
-          <span>Input text</span>
+        <div class="field">
+          <label for="hashInput"><span>Input text</span></label>
           <textarea id="hashInput" dir="auto" placeholder="Text to hash..." autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="hashInput">0 chars · 0 B</span>
-        </label>
+        </div>
         <div class="field">
           <span id="hmacKeyLabel">HMAC key (optional — enables HMAC mode)</span>
           <div class="pw-field">
@@ -419,7 +419,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

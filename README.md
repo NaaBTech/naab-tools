@@ -75,7 +75,7 @@
 | **AES Encrypt / Decrypt** | [`/aes/`](./aes/) | AES-256-GCM symmetric encryption with 16-byte salt, 12-byte IV, PBKDF2 (600k rounds), versioned v1 payloads with legacy-payload backward compatibility, weak-passphrase warning, file drag-and-drop, and explicit wrong passphrase / corrupted ciphertext detection. |
 | **Reverse Shell** | [`/revshell/`](./revshell/) | 16 payload templates (Bash, Python, PHP, PowerShell, Netcat, Socat, Ruby, Perl, Node.js, Go, etc.) with input sanitization, explicit target/port required (no silent defaults), and instant copy. |
 | **Google Dork Builder** | [`/dork/`](./dork/) | 99 GHDB-aligned dorks across 13 categories (Directory Listings, Config Files, DB Backups, Login Panels, IoT/Cameras, Vulnerabilities…) with live filter and Google Search launch. |
-| **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
+| **JWT Debugger** | [`/jwt/`](./jwt/) | Header and payload decoder, RFC 7519 registered claims analyzer, live expiration countdown timer, `alg:none` vulnerability detection, strict case-sensitive string-`alg` and RFC 7515 `crit` enforcement, duplicate-JSON-key and non-canonical base64url warnings, untrusted-`kid` warning, missing-signature and unknown-algorithm warnings, and algorithm confusion warnings. |
 | **Password Generator** | [`/pwgen/`](./pwgen/) | Cryptographically secure random password generator (`crypto.getRandomValues`) with custom character sets, similar-character exclusion, guaranteed per-set coverage (length 4–256), and Shannon entropy meter. |
 | **IP / DNS Lookup** | [`/ipdns/`](./ipdns/) | Multi-provider IP geolocation (ipwho.is, freeipapi.com, api.ipquery.io), public IP detection with IPv4 priority (api.ipify.org, api6.ipify.org), parallel DoH resolution raced across Cloudflare, Google and DNS.SB for A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records, a HackerTarget fallback API when all DoH providers are unreachable, and a DNS records & common ports quick reference. |
 | **Subnet / CIDR** | [`/cidr/`](./cidr/) | IPv4 CIDR calculator, network/broadcast addresses, wildcard masks, usable host ranges, binary masks, subnet division calculator, and an IPv4 subnet & RFC 1918 private ranges cheat sheet. |
@@ -118,6 +118,10 @@ NaaBTools/
 │   ├── ATTRIBUTION-POLICY.md       # UI & source notice retention guidelines
 │   ├── ENFORCEMENT-POLICY.md       # 30-day graceful cure & compliance principles
 │   └── LICENSE-FAQ.md              # Frequently asked questions (hosting, forking, SaaS)
+├── .editorconfig                   # Editor indentation/charset defaults
+├── .gitattributes                  # Line-ending normalization rules
+├── .gitignore                      # Ignored paths (dist/, local tooling state)
+├── .gitleaks.toml                  # Secret-scanning allowlist for history scans
 ├── .nojekyll                       # GitHub Pages: disable Jekyll processing
 ├── .markdownlint.json              # Markdown lint rules (aligned with NaaBTech/.github)
 ├── .markdownlintignore             # Paths excluded from Markdown linting
@@ -126,6 +130,7 @@ NaaBTools/
 │   └── security.txt                # Contact point for security reports (RFC 9116)
 ├── .github/                        # GitHub community and automation configuration
 │   ├── workflows/                  # GitHub Actions continuous integration workflows
+│   │   ├── auto-merge.yml          # Dependabot auto-merge (org reusable, scoped token)
 │   │   ├── ci.yml                  # CI: syntax, behavioral, init, E2E, validate, budget tests
 │   │   ├── codeql.yml              # CodeQL SAST scanning (JavaScript/TypeScript + Python)
 │   │   ├── scorecard.yml           # OpenSSF Scorecard supply-chain security analysis
@@ -338,7 +343,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v5`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v9`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -370,8 +375,8 @@ not a deployment defect.
 ### 📦 Offline Precache Budget
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
-shipped JS/CSS module (`64` APP_SHELL entries covering `63` unique files,
-`1,473,135` uncompressed bytes at the `2026-12-01` `1.0.0` baseline).
+shipped JS/CSS module (`65` APP_SHELL entries covering `64` unique files,
+`1,523,097` uncompressed bytes at the `2026-12-11` deep-audit baseline).
 `scripts/precache-budget.json` records the baseline, per-file sizes, a
 `1,600,000`-byte warning threshold and a `1,815,000`-byte hard limit.
 `node scripts/precache-budget.mjs` prints totals, categories, largest

@@ -280,10 +280,11 @@
             </div>
           </div>
         </div>
-        <label class="field"><span>Plaintext or Base64 ciphertext</span>
+        <div class="field">
+          <label for="aesInput"><span>Plaintext or Base64 ciphertext</span></label>
           <textarea id="aesInput" dir="auto" placeholder="Enter plaintext to encrypt, or paste Base64 ciphertext to decrypt..." aria-describedby="aesInputHint" autocomplete="off" spellcheck="false"></textarea>
           <span class="char-count" data-count-for="aesInput">0 chars · 0 B</span>
-        </label>
+        </div>
         <p class="field-hint" id="aesInputHint">Encrypt mode takes plaintext; decrypt mode takes Base64/Base64URL ciphertext produced by this tool. Max 1 MB UTF-8. Passphrase 8+ chars recommended, 1024 max.</p>
         <div class="btn-row">
           <button type="button" class="btn primary" id="aesGo">Execute Operation</button>
@@ -397,7 +398,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

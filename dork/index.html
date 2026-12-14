@@ -288,10 +288,11 @@
               <label class="field"><span>filetype:</span><input type="text" id="dorkFiletype" placeholder="pdf, docx, xlsx" autocomplete="off" spellcheck="false"></label>
               <label class="field"><span>Keyword / Phrase</span><input type="text" id="dorkKeyword" placeholder='annual report "Q2 2026"' autocomplete="off"></label>
             </div>
-            <label class="field u-mt12"><span>Free-form Dork</span>
+            <div class="field u-mt12">
+              <label for="dorkFreeform"><span>Free-form Dork</span></label>
               <textarea id="dorkFreeform" dir="auto" placeholder="Type or edit the complete query here..." autocomplete="off" spellcheck="false"></textarea>
               <span class="char-count" data-count-for="dorkFreeform">0 chars · 0 B</span>
-            </label>
+            </div>
             <div class="dork-preview">
               <div class="dlabel">Live Preview</div>
               <div class="dvalue" id="dorkPreview">(empty query)</div>
@@ -399,7 +400,7 @@
 </footer>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
-<div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true">Copied!</div>
 <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
 
 <script type="module" src="../js/app.js"></script>

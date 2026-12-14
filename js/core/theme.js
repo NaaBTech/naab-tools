@@ -29,6 +29,18 @@ const THEME_COLORS = {
 };
 
 let themeTransitioning = false;
+// Theme requested by the latest applyTheme call but not yet painted (the
+// View Transition callback runs after the click). The toggle bases its
+// next choice on this so a rapid double-click toggles twice instead of
+// re-reading the stale data-theme and re-applying the same target.
+let pendingTheme = null;
+// Monotonic applyTheme generation: a View Transition callback from a
+// superseded request must not repaint its stale target over a newer one
+// (rapid double-click, cross-tab sync mid-transition).
+let themeSeq = 0;
+// Generation that owns the currently-running View Transition, so a stale
+// transition's done() cannot clear the live one's flags/hints.
+let vtSeq = 0;
 
 function getStoredTheme() {
   const newKey = storageGet(NEW_THEME_KEY);
@@ -64,8 +76,12 @@ function syncThemeColor(theme) {
 export function applyTheme(theme, origin, isManual = true) {
   const root = document.documentElement;
   const targetTheme = (theme === 'light') ? 'light' : 'dark';
+  pendingTheme = targetTheme;
+  const seq = ++themeSeq;
 
   const apply = () => {
+    if (seq !== themeSeq) return; // superseded by a newer applyTheme call
+    pendingTheme = null;
     root.setAttribute('data-theme', targetTheme);
     root.style.colorScheme = targetTheme;
     const label = $('themeLabel');
@@ -94,18 +110,25 @@ export function applyTheme(theme, origin, isManual = true) {
     const oy = Number(origin && origin.y);
     if (!Number.isFinite(ox) || !Number.isFinite(oy)) { apply(); return; }
     themeTransitioning = true;
+    vtSeq = seq;
     root.style.setProperty('--theme-x', ox + 'px');
     root.style.setProperty('--theme-y', oy + 'px');
     let tx = null;
     try {
       tx = document.startViewTransition(() => apply());
     } catch (err) {
-      themeTransitioning = false;
+      if (vtSeq === seq) { themeTransitioning = false; vtSeq = 0; }
       apply();
       return;
     }
     try {
-      const done = () => { themeTransitioning = false; };
+      // Only the owning transition resets the flags, and pendingTheme is
+      // cleared exclusively by apply() when the theme actually paints: a
+      // safety timeout firing while paint is starved (hidden tab) must not
+      // lose the toggle-direction hint for the next click.
+      const done = () => {
+        if (vtSeq === seq) { themeTransitioning = false; vtSeq = 0; }
+      };
       // Safety net: never leave the flag stuck if the transition hangs.
       const safety = setTimeout(done, 800);
       const clear = () => { clearTimeout(safety); done(); };
@@ -115,10 +138,10 @@ export function applyTheme(theme, origin, isManual = true) {
         tx.ready.then(clear, clear);
       } else {
         clearTimeout(safety);
-        themeTransitioning = false;
+        done();
       }
     } catch {
-      themeTransitioning = false;
+      if (vtSeq === seq) { themeTransitioning = false; vtSeq = 0; }
     }
   } else {
     apply();
@@ -138,7 +161,7 @@ export function initTheme() {
   const toggle = $('themeToggle');
   if (toggle) {
     toggle.addEventListener('click', (e) => {
-      const cur = document.documentElement.getAttribute('data-theme');
+      const cur = pendingTheme || document.documentElement.getAttribute('data-theme');
       const next = cur === 'light' ? 'dark' : 'light';
       const r = (e.currentTarget || toggle).getBoundingClientRect();
       applyTheme(next, {

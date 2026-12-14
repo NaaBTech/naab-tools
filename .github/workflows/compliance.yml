@@ -32,17 +32,24 @@ jobs:
           python-version: "3.12.16"
 
       - name: Run Legal & Compliance Audit
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          PR_IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
             FORK_FLAG=""
-            if [ "${{ github.event.pull_request.head.repo.fork }}" = "true" ]; then
+            if [ "$PR_IS_FORK" = "true" ]; then
               FORK_FLAG="--is-fork"
             fi
             python scripts/compliance-check.py \
               --self-test \
-              --check-pr-base "${{ github.event.pull_request.base.sha }}" \
-              --pr-author "${{ github.event.pull_request.user.login }}" \
-              --pr-association "${{ github.event.pull_request.author_association }}" \
+              --check-pr-base "$PR_BASE_SHA" \
+              --pr-author "$PR_AUTHOR" \
+              --pr-association "$PR_ASSOCIATION" \
               $FORK_FLAG
           else
             python scripts/compliance-check.py --self-test
@@ -50,10 +57,13 @@ jobs:
 
       - name: Check Contributor DCO Sign-off on Pull Requests
         if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           echo "Checking commits in PR for Signed-off-by (DCO provenance)..."
           MISSING_SIGNOFF=0
-          for commit in $(git rev-list ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}); do
+          for commit in $(git rev-list "$PR_BASE_SHA".."$PR_HEAD_SHA"); do
             if ! git log -n 1 --format="%B" "$commit" | grep -qi "Signed-off-by:"; then
               echo "Notice: Commit $commit does not carry a 'Signed-off-by:' trailer."
               MISSING_SIGNOFF=$((MISSING_SIGNOFF + 1))

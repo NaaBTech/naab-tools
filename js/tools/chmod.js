@@ -208,19 +208,28 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   let verbose = false;
 
   if (typeof path === 'object' && path !== null) {
-    p = (path.path || '').trim() || '/var/www/html';
+    // Absent path key keeps the default; an explicitly EMPTY path produces
+    // no command at all (silently substituting /var/www/html when the user
+    // cleared the field would target a directory they didn't choose).
+    p = path.path === undefined ? '/var/www/html' : String(path.path ?? '').trim();
     rec = Boolean(path.recursive);
     verbose = Boolean(path.verbose);
   } else {
-    p = (path || '').trim() || '/var/www/html';
+    p = String(path ?? '').trim();
     rec = Boolean(isRecursive);
   }
+  if (!p) return '';
 
   const flags = [];
   if (rec) flags.push('-R');
   if (verbose) flags.push('-v');
   const flagStr = flags.length ? `${flags.join(' ')} ` : '';
-  const oct = (octalStr || '755').trim();
+  // Validate like every other converter in this module: an unchecked octal
+  // interpolated raw let '999; rm -rf /' become part of the command line.
+  // The user's digit count is preserved ('755' stays '755', not '0755');
+  // String() coercion also accepts numeric input instead of throwing on .trim.
+  const oct = String(octalStr ?? '').trim() || '755';
+  parseOctalDigits(oct);
   const inner = p.length >= 2 ? p.slice(1, -1) : '';
   // Accept pre-quoted paths only when their delimiters cannot break out or expand:
   // single quotes cannot contain `'`, and double quotes must not contain unescaped `"`, `$`, `` ` ``, or trailing `\`.
@@ -230,7 +239,12 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   );
   const needsShellQuote = /[\s"'$`;&|()<>*?\[\]\\#~!{}]/.test(p);
   const target = (needsShellQuote && !isQuoted) ? `"${p.replace(/([\\"$`])/g, '\\$1')}"` : p;
-  return `chmod ${flagStr}${oct} ${target}`;
+  // A path starting with '-' would be parsed by chmod as its own option
+  // (-R recursion, --reference=…) even when shell-quoted — the `--` separator
+  // forces operand position. Check the effective (unquoted) path text.
+  const effectivePath = isQuoted ? inner : p;
+  const dashDash = effectivePath.startsWith('-') ? ' --' : '';
+  return `chmod ${flagStr}${oct}${dashDash} ${target}`;
 }
 
 /**

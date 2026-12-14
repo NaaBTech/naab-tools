@@ -64,7 +64,18 @@ function closeMenu(btn, menu) {
     menu.__naabClosing = true;
     try { menu.remove(); } catch { /* already detached */ }
   }
-  if (btn) btn.setAttribute('aria-expanded', 'false');
+  if (btn) {
+    btn.setAttribute('aria-expanded', 'false');
+    // Restore the init-time state on native-share-capable browsers: the
+    // fallback menu restored aria-haspopup when it opened, but leaving it
+    // behind would keep announcing a phantom menu for the whole session.
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        btn.removeAttribute('aria-haspopup');
+        btn.removeAttribute('aria-expanded');
+      }
+    } catch { /* ignore */ }
+  }
   if (closeMenu._onDoc) {
     try { document.removeEventListener('click', closeMenu._onDoc, true); } catch { /* ignore */ }
     closeMenu._onDoc = null;
@@ -111,7 +122,12 @@ function openFallbackMenu(btn) {
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     a.textContent = t.name;
-    a.addEventListener('click', () => closeMenu(btn, menu));
+    a.addEventListener('click', () => {
+      closeMenu(btn, menu);
+      // Removing the focused anchor would drop focus to <body>; return it
+      // to the Share button (same as the Copy-link path above).
+      try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
+    });
     menu.appendChild(a);
   }
 
@@ -126,6 +142,10 @@ function openFallbackMenu(btn) {
     menu.style.top = below ? `${r.bottom + 8}px` : `${Math.max(8, r.top - h - 8)}px`;
     menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
   } catch { /* keep default placement */ }
+  // Restore menu semantics: initShare strips aria-haspopup where the
+  // native sheet exists, but this fallback can still open after a
+  // non-AbortError share rejection — the button must announce its menu.
+  btn.setAttribute('aria-haspopup', 'menu');
   btn.setAttribute('aria-expanded', 'true');
 
   // Roving focus: Up/Down moves between menu items per ARIA menu pattern.
@@ -198,10 +218,19 @@ async function sharePage(btn) {
 
 export function initShare() {
   if (window.__naab_share_inited) return;
-  window.__naab_share_inited = true;
 
   const btn = $('shareBtn') || document.querySelector('[data-action="share"]');
+  // Burn the guard only once the button exists (see initSearch).
   if (!btn) return;
+  window.__naab_share_inited = true;
+  // The button opens a menu only where the Web Share API is unavailable;
+  // with native share it opens the OS sheet — don't announce a phantom menu.
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      btn.removeAttribute('aria-haspopup');
+      btn.removeAttribute('aria-expanded');
+    }
+  } catch { /* ignore */ }
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     const expanded = btn.getAttribute('aria-expanded') === 'true';

@@ -22,7 +22,11 @@ import { $, toast, copyText } from '../core/utils.js';
 
 const TS_MAX_INPUT_DIGITS = 30;
 const TS_DETECT_LIMIT = 9999999999n;
-const TS_MAX_SCALED = 1000000000000000000000n;
+// Largest scaled input accepted before unit detection: 8.64e21 ns is exactly
+// the JS Date limit (±8.64e12 s, ±275k years). The previous 1e21 cap rejected
+// valid nanosecond timestamps for years ~33,658+ before scaling even ran;
+// the post-scale range check below (TS_DATE_LIMIT_SEC) is the real guard.
+const TS_MAX_SCALED = 8640000000000000000000n;
 const TS_DATE_LIMIT_SEC = 8640000000000n;
 
 // Shared BigInt epoch scaler (s/ms/µs/ns auto-detect, floor for negatives).
@@ -254,11 +258,17 @@ export function initTsTool() {
       const py = viewMonth === 0 ? viewYear - 1 : viewYear;
       html += `<button class="dtp-day other" type="button" tabindex="-1" data-y="${py}" data-m="${pm}" data-d="${day}" aria-label="Select ${py}-${pad(pm + 1)}-${pad(day)}">${day}</button>`;
     }
+    // Roving tabindex: exactly one current-month day button is in the Tab
+    // order (selected day, else today, else the 1st); arrow keys move focus
+    // within the grid. Without this, Tab walks every day button (~30 stops).
+    let rovingDay = 1;
+    if (dtpHasValue && selYear === viewYear && selMonth === viewMonth) rovingDay = selDay;
+    else if (today.getFullYear() === viewYear && today.getMonth() === viewMonth) rovingDay = today.getDate();
     for (let d = 1; d <= daysInMonth; d++) {
       let cls = 'dtp-day';
       if (today.getFullYear() === viewYear && today.getMonth() === viewMonth && today.getDate() === d) cls += ' today';
       if (dtpHasValue && selYear === viewYear && selMonth === viewMonth && selDay === d) cls += ' selected';
-      html += `<button class="${cls}" type="button" data-y="${viewYear}" data-m="${viewMonth}" data-d="${d}" aria-label="Select ${viewYear}-${pad(viewMonth + 1)}-${pad(d)}">${d}</button>`;
+      html += `<button class="${cls}" type="button" tabindex="${d === rovingDay ? '0' : '-1'}" data-y="${viewYear}" data-m="${viewMonth}" data-d="${d}" aria-label="Select ${viewYear}-${pad(viewMonth + 1)}-${pad(d)}">${d}</button>`;
     }
     const total = startDow + daysInMonth;
     const rem = (7 - (total % 7)) % 7;

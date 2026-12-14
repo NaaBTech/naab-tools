@@ -82,13 +82,30 @@ export function md5(str) {
   const utf8 = strToUtf8BinStr(str);
   return md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(utf8), utf8.length * 8)));
 }
-export function md5RawBytes(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 65536) {
-    const end = Math.min(i + 65536, bytes.length);
-    for (let j = i; j < end; j++) bin += String.fromCharCode(bytes[j]);
+// Byte-input normalizer for the pure helpers: accepts Uint8Array, ArrayBuffer,
+// any ArrayBuffer view, or a plain byte array. Anything else (a string, an
+// object) used to silently hash as EMPTY input — fail loudly instead.
+function toByteArray(data, fnName) {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (Array.isArray(data)) {
+    for (const v of data) {
+      if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error(`${fnName} expects byte values 0-255`);
+    }
+    return Uint8Array.from(data);
   }
-  return md5Rstr2hex(md5Binl2rstr(md5Core(md5Rstr2binl(bin), bytes.length * 8)));
+  throw new Error(`${fnName} expects Uint8Array, ArrayBuffer, a typed array, or a byte array`);
+}
+
+export function md5RawBytes(input) {
+  const bytes = toByteArray(input, 'md5RawBytes');
+  const len = bytes.length;
+  const binl = len === 0 ? [] : new Array((len + 3) >> 2).fill(0);
+  for (let i = 0; i < len; i++) {
+    binl[i >> 2] |= bytes[i] << ((i & 3) * 8);
+  }
+  return md5Rstr2hex(md5Binl2rstr(md5Core(binl, len * 8)));
 }
 export function hmacMd5(key, data) {
   const keyUtf8 = strToUtf8BinStr(key);
@@ -111,7 +128,7 @@ function sha3RawBytes(bits, dataBytes) {
   if (bits !== 256 && bits !== 512) {
     throw new Error('Unsupported SHA-3 output size (only 256 and 512 are supported)');
   }
-  const bytes = dataBytes instanceof Uint8Array ? dataBytes : new Uint8Array(dataBytes);
+  const bytes = toByteArray(dataBytes, 'sha3_pure');
   const rate = (1600 - bits * 2) / 8;
   const state = new BigUint64Array(25);
 
@@ -214,8 +231,9 @@ export function hmacSha3(bits, key, data) {
   }
   const blockSize = (1600 - bits * 2) / 8;
   const enc = new TextEncoder();
-  let keyBytes = key instanceof Uint8Array ? key : enc.encode(String(key));
-  const msgBytes = data instanceof Uint8Array ? data : enc.encode(String(data));
+  const asBytes = (v) => (typeof v === 'string' ? enc.encode(v) : toByteArray(v, 'hmacSha3'));
+  let keyBytes = asBytes(key);
+  const msgBytes = asBytes(data);
   if (keyBytes.length > blockSize) keyBytes = sha3RawBytes(bits, keyBytes);
   const inner = new Uint8Array(blockSize + msgBytes.length);
   const outer = new Uint8Array(blockSize + bits / 8);
@@ -463,14 +481,57 @@ export function initHashTool() {
         el.classList.toggle('muted', !!muted);
       };
       if (isHmac) {
-        setHash('h-md5', hmacMd5(key, input), false);
         for (const id in shaAlgos) {
           const v = await hmac(shaAlgos[id], key, input);
           if (!isActiveHashRun(run)) return;
           setHash(id, v, false);
         }
-        setHash('h-sha3_256', hmacSha3(256, key, inputBytes), false);
-        setHash('h-sha3_512', hmacSha3(512, key, inputBytes), false);
+        // HMAC-MD5 + HMAC-SHA3 are pure-JS too: above the worker threshold run
+        // them off-thread with the same cancellable handle as plain hashing,
+        // instead of freezing the tab for seconds on a 1 MB text.
+        if (inputBytes.length >= HASH_WORKER_MIN_BYTES) {
+          let handle = null;
+          let completed = false;
+          try {
+            handle = hashInWorker(inputBytes.buffer, 120000, new TextEncoder().encode(key).buffer);
+            const cancel = () => { try { if (handle) handle.cancel(); } catch { /* ignore */ } };
+            setHashRunCancel(run, cancel);
+            showHashCancel(run, cancel);
+            const res = await handle.promise;
+            if (!isActiveHashRun(run)) return;
+            setHash('h-md5', res.md5, false);
+            setHash('h-sha3_256', res.sha3_256, false);
+            setHash('h-sha3_512', res.sha3_512, false);
+            completed = true;
+          } catch (workerErr) {
+            if (!isActiveHashRun(run)) return;
+            if (workerErr && /cancelled by user/i.test(workerErr.message || '')) {
+              for (const id in hashIds) {
+                const el = $(id);
+                if (el) { el.textContent = '—'; el.classList.add('muted'); }
+              }
+              setHashStatus(makeMuted('Hashing cancelled.'));
+              toast('Hashing cancelled');
+            } else {
+              // Buffers were transferred/detached — re-encode for the fallback.
+              setHash('h-md5', hmacMd5(key, input), false);
+              const bytes = new TextEncoder().encode(input);
+              setHash('h-sha3_256', hmacSha3(256, key, bytes), false);
+              setHash('h-sha3_512', hmacSha3(512, key, bytes), false);
+              completed = true;
+            }
+          } finally {
+            if (isActiveHashRun(run)) {
+              setHashRunCancel(run, null);
+              hideHashCancel();
+            }
+          }
+          if (!isActiveHashRun(run) || !completed) return;
+        } else {
+          setHash('h-md5', hmacMd5(key, input), false);
+          setHash('h-sha3_256', hmacSha3(256, key, inputBytes), false);
+          setHash('h-sha3_512', hmacSha3(512, key, inputBytes), false);
+        }
       } else {
         for (const id in shaAlgos) {
           const v = await sha(shaAlgos[id], input);
@@ -568,6 +629,11 @@ export function initHashTool() {
       const hi = $('hashInput');
       const hk = $('hmacKey');
       if (!hi) return;
+      if (activeHashRun) {
+        clearHashRun();
+        resetHashRows();
+        setHashStatus(null);
+      }
       hi.value = 'The quick brown fox jumps over the lazy dog';
       if (hk) hk.value = '';
       hi.dispatchEvent(new Event('input', { bubbles: true }));
@@ -671,7 +737,7 @@ export function initHashTool() {
   // responsive. The buffer is transferred (zero-copy). Returns a
   // { promise, cancel } handle so a long file hash can be aborted by the
   // user (cancel terminates the worker and rejects with 'cancelled by user').
-  function hashInWorker(buffer, timeoutMs = 120000) {
+  function hashInWorker(buffer, timeoutMs = 120000, hmacKeyBuffer = null) {
     let cancelFn = null;
     const promise = new Promise((resolve, reject) => {
       let worker = null;
@@ -703,7 +769,8 @@ export function initHashTool() {
         else done(reject, new Error(d.error || 'hash worker failed'));
       };
       try {
-        worker.postMessage({ id: 1, buffer }, [buffer]);
+        const msg = hmacKeyBuffer ? { id: 1, buffer, hmacKey: hmacKeyBuffer } : { id: 1, buffer };
+        worker.postMessage(msg, hmacKeyBuffer ? [buffer, hmacKeyBuffer] : [buffer]);
       } catch (err) {
         done(reject, err);
       }

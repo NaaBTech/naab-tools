@@ -101,8 +101,11 @@ function precacheSurface() {
   const txt = readFileSync(join(ROOT, 'sw.js'), 'utf8');
   const block = /const APP_SHELL = \[([\s\S]*?)\];/.exec(txt);
   if (!block) throw new Error('APP_SHELL list not found in sw.js');
-  // Array-literal lines only; the block's explanatory comment quotes paths.
-  const entries = [...block[1].matchAll(/^\s*'([^']+)',?\s*$/gm)].map((m) => m[1]);
+  // Strip // comments first (the block's explanatory comment quotes paths),
+  // then take every quoted entry — shared semantics with validate.py and
+  // precache-budget.mjs, so a reflowed APP_SHELL cannot undercount here.
+  const stripped = block[1].replace(/\/\/[^\n]*/g, '');
+  const entries = [...stripped.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   if (!entries.length) throw new Error('APP_SHELL list is empty in sw.js');
   const paths = new Set();
   for (let e of entries) {
@@ -126,7 +129,7 @@ function isCacheRelevant(path, cachedPaths) {
 }
 
 function lastShippedVersionCommit() {
-  const commits = gitOutput(['log', '--format=%H', '-n', '500', '--', 'sw.js']).split('\n').filter(Boolean);
+  const commits = gitOutput(['log', '--format=%H', '-n', '2000', '--', 'sw.js']).split('\n').filter(Boolean);
   if (!commits.length) throw new Error('sw.js has no git history — cannot determine the release baseline');
   let baseline = null;
   let prevVal = null;
@@ -192,7 +195,9 @@ async function cacheVersionGate() {
   const cachedPaths = precacheSurface();
   const { commit: baselineCommit, version: baselineVersion } = lastShippedVersionCommit();
   const changed = changedSinceBaseline(baselineCommit, cachedPaths);
-  const bumped = current !== baselineVersion;
+  // Forward-only: reusing/rolling back to an older version number strands
+  // clients already on that cache, so only a strictly newer version covers.
+  const bumped = current > baselineVersion;
 
   if (changed.length && !bumped) {
     const shown = changed.slice(0, 8).join(', ') + (changed.length > 8 ? ` (+${changed.length - 8} more)` : '');
@@ -247,8 +252,11 @@ await step('security.txt expiry', () => {
   const txt = readFileSync(join(ROOT, '.well-known', 'security.txt'), 'utf8');
   const m = /^Expires:\s*(.+)$/im.exec(txt);
   if (!m) throw new Error('Expires field missing');
-  const days = Math.floor((Date.parse(m[1].trim()) - Date.now()) / 86400000);
+  const when = Date.parse(m[1].trim());
+  if (Number.isNaN(when)) throw new Error(`Expires value unparseable: ${m[1].trim()}`);
+  const days = Math.floor((when - Date.now()) / 86400000);
   console.log(`   security.txt expires in ${days} days`);
+  if (days < 0) throw new Error(`security.txt expired ${-days} day(s) ago — renew the <Expires> field`);
   if (days < 30) console.warn('   reminder: renew the <Expires> field within 30 days');
 });
 
@@ -275,6 +283,27 @@ await step('static validation (validate.py)', () => {
 });
 
 await step('precache budget', () => runNode('scripts/precache-budget.mjs'));
+
+// Gates the README release checklist promises but this file previously
+// skipped: shared-shell drift, legal compliance, the fixture suites for the
+// three generators above, and a from-scratch dist/ bundle verify.
+await step('shared shell sync', () => runNode('scripts/sync-shell.mjs', ['--check']));
+
+await step('legal compliance audit', () => {
+  const py = pickPython();
+  if (!py) throw new Error('python 3 interpreter not found');
+  const r = spawnSync(py, [join(ROOT, 'scripts', 'compliance-check.py')], { cwd: ROOT, stdio: 'inherit' });
+  if (r.status !== 0) throw new Error('compliance-check.py reported errors');
+});
+
+await step('sitemap generator fixtures', () => runNode('scripts/test-sitemap.cjs'));
+await step('precache budget fixtures', () => runNode('scripts/test-precache-budget.mjs'));
+await step('release gate fixtures', () => runNode('scripts/test-release-gate.mjs'));
+
+await step('dist bundle build + verify', () => {
+  runNode('scripts/build-dist.mjs');
+  runNode('scripts/build-dist.mjs', ['--check']);
+});
 
 if (!has('--skip-e2e')) {
   await step('E2E smoke (real Chrome over CDP)', async () => {

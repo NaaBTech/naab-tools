@@ -47,8 +47,14 @@ const WS_TIMEOUT = 20000;
 const CDP_PORT = Number(process.env.CDP_PORT) || 29223;
 
 function findChrome() {
+  // An explicit-but-wrong override must fail loudly with its value named,
+  // not silently fall through to the generic "no binary found" message.
+  if (process.env.E2E_CHROME) {
+    if (existsSync(process.env.E2E_CHROME)) return process.env.E2E_CHROME;
+    console.error(`e2e-smoke: E2E_CHROME="${process.env.E2E_CHROME}" does not exist — fix the override or unset it`);
+    return null;
+  }
   const cands = [
-    process.env.E2E_CHROME,
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     '/usr/bin/google-chrome',
@@ -56,7 +62,15 @@ function findChrome() {
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].filter(Boolean);
+  ];
+  // PATH lookup after the fixed locations (per-user installs, snap/nvm shims).
+  const sep = process.platform === 'win32' ? ';' : ':';
+  for (const dir of String(process.env.PATH || '').split(sep)) {
+    if (!dir) continue;
+    for (const n of ['chrome.exe', 'chrome', 'google-chrome', 'google-chrome-stable', 'chromium']) {
+      cands.push(join(dir, n));
+    }
+  }
   for (const c of cands) {
     try {
       if (existsSync(c)) return c;
@@ -390,16 +404,22 @@ try {
   const AXE_SHA384 = 'sha384-3NYxCdpLKVHfNs2FHPtg3qqaYuhq85m4mMnlHBlN0JzSpKYKct2PMGYfsKGaKIj4';
   const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
   async function loadAxe() {
-    if (process.env.AXE_PATH) return { src: readFileSync(process.env.AXE_PATH, 'utf8'), from: 'AXE_PATH' };
+    // Integrity-pin EVERY source (network, cache, AXE_PATH): a stale or
+    // tampered cache file previously ran its audit unchecked.
+    const verify = (buf, from) => {
+      const got = 'sha384-' + createHash('sha384').update(buf).digest('base64');
+      if (got !== AXE_SHA384) throw new Error(`integrity mismatch (${from}), got ${got}`);
+      return { src: buf.toString('utf8'), from };
+    };
+    if (process.env.AXE_PATH) return verify(readFileSync(process.env.AXE_PATH), 'AXE_PATH');
     const cache = join(tmpdir(), 'naab-axe-4.10.2.min.js');
-    if (existsSync(cache)) return { src: readFileSync(cache, 'utf8'), from: 'cache' };
+    if (existsSync(cache)) return verify(readFileSync(cache), 'cache');
     const res = await fetch(AXE_URL, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    const got = 'sha384-' + createHash('sha384').update(buf).digest('base64');
-    if (got !== AXE_SHA384) throw new Error(`integrity mismatch, got ${got}`);
+    const verified = verify(buf, 'network');
     writeFileSync(cache, buf);
-    return { src: buf.toString('utf8'), from: 'network' };
+    return verified;
   }
 
   let axeSrc = null;
@@ -675,6 +695,25 @@ try {
   );
   ok('hash large text matches MD5 + SHA3-256 vectors', true);
   ok('hash cancel button hidden again after the run', await ev(`document.getElementById('hashCancel').classList.contains('is-hidden')`));
+  // Large HMAC above the worker threshold takes the same off-thread path
+  // (HMAC-MD5 + HMAC-SHA3 in hash-worker.js) — vectors computed independently
+  // (Python hmac/hashlib over the same 300 KiB of 'a' with key 'e2e-hmac-key').
+  await ev(`(() => {
+    const inp = document.getElementById('hashInput');
+    const key = document.getElementById('hmacKey');
+    inp.value = 'a'.repeat(300 * 1024);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    if (key) { key.value = 'e2e-hmac-key'; key.dispatchEvent(new Event('input', { bubbles: true })); }
+    document.getElementById('hashGenBtn').click();
+  })()`);
+  await waitFor(
+    `document.getElementById('h-md5').textContent.trim() === '063b72d2ce0794c86fdd952547cb5980'
+      && document.getElementById('h-sha3_256').textContent.trim() === '669e211cd474d102d83118c7a1d78dd01956a0335dfb1c838167e006b02eeac0'
+      && document.getElementById('h-sha256').textContent.trim() === '61d42732a14ecf024a82eaa026b704d9d20160daf39b4d600bde1532836d5b01'`,
+    'hash large HMAC in worker'
+  );
+  ok('hash large HMAC matches MD5/HMAC-SHA3/HMAC-SHA256 vectors', true);
+  await ev(`(() => { const k = document.getElementById('hmacKey'); if (k) k.value = ''; })()`);
   // Deterministic file input helper for the Clear lifecycle tests.
   await ev(`window.__naabHashFile = (body, delay = 0, fail = false) => {
     const f = new File([body], 'race-' + Date.now() + '.txt', { type: 'text/plain' });
@@ -922,6 +961,12 @@ try {
   await click('rsGen');
   await waitFor(`!document.getElementById('rsOutput')?.classList.contains('empty')`, 'revshell output');
   ok('revshell renders target', (await text('rsOutput')).includes('8.8.8.8'));
+  // RFC 6874 %25 zone: emitted socket form must be the literal %zone.
+  await fill('rsIp', 'fe80::1%25eth0');
+  await fill('rsPort', '4444');
+  await click('rsGen');
+  await waitFor(`(document.getElementById('rsOutput')?.textContent || '').includes('fe80::1%eth0')`, 'revshell zone normalized');
+  ok('revshell %25 zone normalized to literal zone', !(await text('rsOutput')).includes('%25eth0'));
   drainErrors('revshell interact');
   await a11y('revshell');
   }
@@ -973,8 +1018,19 @@ try {
   ok('jwt Clear cancels an in-flight verification', await ev(`(() => {
     return document.getElementById('jwtVerifyBtn').disabled === false &&
       document.getElementById('jwtInput').value === '' &&
+      document.getElementById('jwtVerifyStatus').getAttribute('aria-busy') === 'false' &&
       (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
   })()`));
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'jwt busy undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  await new Promise((r) => setTimeout(r, 100));
+  ok('jwt busy-clear undo restores inputs without a phantom spinner', await ev(`(() => {
+    const st = document.getElementById('jwtVerifyStatus');
+    return !!document.getElementById('jwtInput').value &&
+      !!st && !st.querySelector('.spinner') &&
+      st.getAttribute('aria-busy') === 'false';
+  })()`));
+  await click('jwtClear');
   await new Promise((r) => setTimeout(r, 1100));
   ok('jwt late verification cannot refill cleared status', await ev(`(() => {
     return document.getElementById('jwtVerifyBtn').disabled === false &&
@@ -998,6 +1054,24 @@ try {
       (document.getElementById('jwtVerifyStatus')?.textContent || '').trim() === '';
   })()`));
   await ev(`window.__jwtRestoreCrypto()`);
+  // Whitespace-only HMAC secret is preserved byte-for-byte in the UI.
+  const wsJwt = await ev(`(async () => {
+    const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    const te = new TextEncoder();
+    const hdr = b64u(te.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+    const pay = b64u(te.encode(JSON.stringify({ sub: 'ws-secret' })));
+    const key = await crypto.subtle.importKey('raw', te.encode('   '), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, te.encode(hdr + '.' + pay));
+    return hdr + '.' + pay + '.' + b64u(sig);
+  })()`);
+  await fill('jwtInput', wsJwt);
+  await click('jwtDecodeBtn');
+  await waitFor(`(document.getElementById('jwtHeader')?.textContent || '').includes('"HS256"')`, 'jwt ws-secret decode');
+  await fill('jwtSecretKey', '   ');
+  ok('jwt Clear enables for whitespace-only secret', await ev(`!document.getElementById('jwtClear').disabled`));
+  await click('jwtVerifyBtn');
+  await waitFor(`/Valid HS256 signature/.test(document.getElementById('jwtVerifyStatus')?.textContent || '')`, 'jwt ws-secret verify');
+  ok('jwt UI verifies whitespace-only HMAC secret', /Valid HS256 signature/.test(await text('jwtVerifyStatus')) && /Weak Secret/.test(await text('jwtVerifyStatus')));
   // Verify ES256 JWT using JWK JSON directly in the browser UI
   const esJwkToken = await ev(`(async () => {
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -1021,6 +1095,32 @@ try {
   await click('jwtDecodeBtn');
   await waitFor(`/Invalid header/.test(document.getElementById('jwtAlgWarning')?.textContent || '')`, 'jwt non-object header warning');
   ok('jwt rejects non-object JSON header safely', /JSON object/i.test(await text('jwtAlgWarning')) && /not a JSON object/i.test(await text('jwtTokenClaims')));
+  // crit enforcement (UI): a correctly-signed token carrying an unsupported
+  // critical extension must warn on decode and refuse verification.
+  const critToken = await ev(`(async () => {
+    const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    const te = new TextEncoder();
+    const hdr = b64u(te.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT', crit: ['exp2'], exp2: 1 })));
+    const pay = b64u(te.encode(JSON.stringify({ sub: 'e2e-crit' })));
+    const key = await crypto.subtle.importKey('raw', te.encode('your-256-bit-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, te.encode(hdr + '.' + pay));
+    return hdr + '.' + pay + '.' + b64u(sig);
+  })()`);
+  await fill('jwtInput', critToken);
+  await click('jwtDecodeBtn');
+  await waitFor(`/Critical|crit/i.test(document.getElementById('jwtAlgWarning')?.textContent || '')`, 'jwt crit warning');
+  ok('jwt crit header warns on decode', /Critical|crit/i.test(await text('jwtAlgWarning')));
+  await fill('jwtSecretKey', 'your-256-bit-secret');
+  await click('jwtVerifyBtn');
+  await waitFor(`/Critical/.test(document.getElementById('jwtVerifyStatus')?.textContent || '')`, 'jwt crit verify refusal');
+  ok('jwt crit token refused at verify', !/Signature Valid/.test(await text('jwtVerifyStatus')));
+  // Non-canonical base64url (non-zero pad bits in the signature segment)
+  // decodes tolerantly but is flagged for strict verifiers.
+  await click('jwtSampleBtn');
+  await ev(`(() => { const el = document.getElementById('jwtInput'); el.value = el.value.slice(0, -1) + 'd'; })()`);
+  await click('jwtDecodeBtn');
+  await waitFor(`/Non-canonical/.test(document.getElementById('jwtAlgWarning')?.textContent || '')`, 'jwt non-canonical warning');
+  ok('jwt non-canonical base64url flagged', /Non-canonical/.test(await text('jwtAlgWarning')));
   drainErrors('jwt interact');
   await a11y('jwt');
   }
@@ -1368,6 +1468,23 @@ try {
   ok('hash undo restores the cleared input', await ev(`(document.getElementById('hashInput')?.value || '') === 'changed after hashing'`));
   ok('hash undo restores character counter', await ev(`!/^0 chars/.test(document.querySelector('[data-count-for="hashInput"]')?.textContent || '')`));
   ok('hash undo preserves stale warning and keeps copy disabled for edited input', await ev(`!document.getElementById('hashStale')?.classList.contains('is-hidden') && !!document.querySelector('.hash-row .copy')?.disabled`));
+  // Keyboard undo: Ctrl+Z restores from the empty post-Clear textarea (the
+  // focus most Clear handlers leave behind — native undo has nothing there)
+  // and from non-editable focus, but NOT inside a textarea with content
+  // (native text undo wins there).
+  await fill('hashInput', 'typed for ctrl-z');
+  await click('hashClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash ctrl-z undo bar');
+  await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z in empty post-clear textarea restores input', await ev(`(document.getElementById('hashInput')?.value || '') === 'typed for ctrl-z' && !document.querySelector('.undo-bar.show')`));
+  await fill('hashInput', 'second round');
+  await click('hashClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'hash ctrl-z undo bar 2');
+  await fill('hashInput', 'user typing');
+  await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z with typed content keeps native undo (no restore)', await ev(`(document.getElementById('hashInput')?.value || '') === 'user typing' && !!document.querySelector('.undo-bar.show button')`));
+  await ev(`document.getElementById('hashClear').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z outside editable fields restores cleared input', await ev(`(document.getElementById('hashInput')?.value || '') === 'second round' && !document.querySelector('.undo-bar.show')`));
   await fill('hashInput', 'ctrl-enter probe');
   await ev(`document.getElementById('hashInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`);
   await waitFor(`(document.getElementById('h-sha1')?.textContent || '').length === 40`, 'hash ctrl+enter');
@@ -1395,6 +1512,11 @@ try {
   await click('rxClear');
   await new Promise((r) => setTimeout(r, 420));
   ok('regex Clear keeps status empty after debounce', (await text('rxStatus')).trim() === '');
+  // Focusing a checkbox (non-text <input> whose .value is 'on') must not
+  // block Ctrl+Z restore for the Undo bar.
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'regex checkbox ctrl-z undo bar');
+  await ev(`document.getElementById('rxFlagI').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`);
+  ok('ctrl+z focused on checkbox input still restores undo snapshot', await ev(`document.getElementById('rxPattern').value.length > 5 && !document.querySelector('.undo-bar.show')`));
   drainErrors('regex sample');
 
   await load('/json/', 'json UX');
@@ -1417,12 +1539,14 @@ try {
   await click('jsonExpandAll');
   ok('json expand-all reopens every branch', await ev(`Array.from(document.querySelectorAll('#jsonTree .json-children')).every((el) => el.style.display !== 'none')`));
   await fill('jsonFilter', 'tools');
-  ok('json filter reveals matching paths and hides unrelated nodes', await ev(`(() => {
+  // The filter scan is debounced (150 ms) — wait for it to land.
+  await waitFor(`(() => {
     const rows = Array.from(document.querySelectorAll('#jsonTree .json-row'));
     const hit = rows.find((r) => (r.textContent || '').toLowerCase().includes('tools'));
     const miss = rows.find((r) => (r.dataset.path || '') === '$root.counts');
     return !!hit && hit.parentElement.style.display !== 'none' && !!miss && miss.parentElement.style.display === 'none';
-  })()`));
+  })()`, 'json filter applied');
+  ok('json filter reveals matching paths and hides unrelated nodes', true);
   ok('json filter clear action appears for a non-empty query', await ev(`!document.getElementById('jsonFilterClear').classList.contains('is-hidden')`));
   await click('jsonFilterClear');
   ok('json filter clear action resets the query', await ev(`document.getElementById('jsonFilter').value === '' && document.getElementById('jsonFilterClear').classList.contains('is-hidden')`));
@@ -1629,8 +1753,11 @@ try {
   await ev(`document.querySelector('[data-cron-preset="0 * * * *"]').click()`);
   ok('crontab preset updates explanation', (await text('cronExplanation')).trim() === 'Every hour, on the hour.');
   await fill('cronCommand', '/usr/local/bin/backup.sh');
+  // updateUi is debounced (200 ms) — wait for the outputs to settle.
+  await waitFor(`document.getElementById('cronFullOutput').textContent.trim() === '0 * * * * /usr/local/bin/backup.sh'`, 'cron command appended');
   ok('crontab command appended', (await text('cronFullOutput')).trim() === '0 * * * * /usr/local/bin/backup.sh');
   await fill('cronInput', '99 * * * *');
+  await waitFor(`document.getElementById('cronExplanation').textContent.trim().startsWith('Syntax Error:')`, 'cron invalid field error');
   ok('crontab invalid field shows error', (await text('cronExplanation')).trim().startsWith('Syntax Error:'));
   ok('crontab invalid field sets aria-invalid', await ev(`document.getElementById('cronInput').getAttribute('aria-invalid') === 'true'`));
   await ev(`document.querySelector('[data-cron-preset="*/15 * * * *"]').click()`);
@@ -2313,7 +2440,10 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     pageErrors.length = 0;
     consoleErrors.length = 0;
-    ok('404 probe completes', true);
+    // Not a tautology: the error page must actually SAY 404 (custom 404.html
+    // on production hosts, the server's own page locally).
+    const probeText = await ev(`(document.body ? document.body.innerText : '').slice(0, 400)`).catch((e) => String((e && e.message) || e));
+    ok('404 probe completes', String(probeText).includes('404'), String(probeText).slice(0, 120));
     drainErrors('404 load');
   }
   }
@@ -2325,9 +2455,20 @@ try {
     child.stderr?.destroy();
     child.kill();
   } catch { /* ignore */ }
-  try {
-    rmSync(profile, { recursive: true, force: true });
-  } catch { /* ignore */ }
+  // Chrome's child processes briefly keep the profile locked (notably on
+  // Windows) — retry briefly instead of leaking the temp profile.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+      break;
+    } catch {
+      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); } catch { /* best-effort */ }
+    }
+  }
+}
+if (FILTER_TERMS.length && pass === 0 && fail === 0) {
+  console.log(`\n--filter "${FILTER_ARG}" matched no sections (0 assertions ran)`);
+  process.exit(2);
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

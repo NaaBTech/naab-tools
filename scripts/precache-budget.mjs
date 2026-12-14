@@ -31,9 +31,12 @@ const DEFAULT_CONFIG = path.join(DEFAULT_ROOT, 'scripts', 'precache-budget.json'
 export function parseAppShell(source) {
   const block = /const APP_SHELL = \[([\s\S]*?)\];/.exec(source);
   if (!block) throw new Error('APP_SHELL not found in sw.js');
-  // Match array-literal lines only: the APP_SHELL block contains an
-  // explanatory comment with quoted paths that are not precache entries.
-  const entries = [...block[1].matchAll(/^\s*'([^']+)',?\s*$/gm)].map((m) => m[1]);
+  // Strip // comments first (the block contains an explanatory comment
+  // quoting paths that are not entries), then take every quoted entry —
+  // shared semantics with validate.py/release.mjs, so a reflowed APP_SHELL
+  // (multiple entries per line) cannot silently undercount the budget.
+  const stripped = block[1].replace(/\/\/[^\n]*/g, '');
+  const entries = [...stripped.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   if (!entries.length) throw new Error('APP_SHELL is empty');
   return entries;
 }

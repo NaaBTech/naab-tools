@@ -36,6 +36,32 @@ export function initPwa() {
     }
   } catch { /* SW is progressive enhancement */ }
 
+  // Version-skew guard: sw.js skipWaiting()+clients.claim() lets a deploy swap
+  // the cache under a running page, which would then lazy-import NEW tool
+  // modules against stale in-memory core code until manually reloaded. When
+  // control passes to a new worker mid-session, reload once. On first install
+  // this page load has no controller, so the guard stays silent.
+  try {
+    if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        // A deploy must never discard text the user is typing: defer the
+        // reload to the next navigation (network-first) when any field
+        // differs from its initial value.
+        try {
+          const dirty = Array.from(document.querySelectorAll('textarea, input')).some((el) => {
+            try { return el.value !== el.defaultValue; } catch { return false; }
+          });
+          if (dirty) return;
+        } catch { /* dirty check is best-effort */ }
+        window.location.reload();
+      });
+    }
+  } catch { /* best-effort */ }
+
   const btn = document.querySelector('[data-action="install"]');
   if (!btn) return;
 
@@ -73,7 +99,10 @@ export function initPwa() {
   btn.addEventListener('click', async () => {
     if (!deferred || typeof deferred.prompt !== 'function') return;
     try {
-      deferred.prompt();
+      // prompt() returns a promise in modern Chromium — a sync try/catch
+      // cannot see its rejection (unhandledrejection noise).
+      const promptResult = deferred.prompt();
+      if (promptResult && typeof promptResult.catch === 'function') promptResult.catch(() => {});
       // userChoice can hang indefinitely on some browsers — race it so the
       // button never stays armed-but-dead after a click.
       if (deferred.userChoice && typeof deferred.userChoice.then === 'function') {

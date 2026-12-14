@@ -33,9 +33,13 @@ jobs:
       # Third-party actions pinned to full commit SHAs (verified against the
       # upstream tags) so a moved tag cannot inject code into the pipeline.
       # Bump by re-resolving the tag -> commit and updating both lines.
+      # fetch-depth 0: the sitemap-drift and SW-cache gates below derive
+      # per-file dates / the last version-bump commit from git history, which
+      # a depth-1 shallow clone would collapse to the boundary commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -113,6 +117,8 @@ jobs:
           google-chrome --version
           python3 -m http.server 8123 & SRV=$!
           trap 'kill $SRV 2>/dev/null || true' EXIT
+          # Readiness poll: starting e2e immediately raced the server bind.
+          for _ in $(seq 1 40); do curl -fsS http://127.0.0.1:8123/index.html >/dev/null 2>&1 && break; sleep 0.25; done
           node scripts/e2e-smoke.mjs
 
       - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)
@@ -129,6 +135,28 @@ jobs:
 
       - name: Precache budget (hard limit; warns with contributor report)
         run: node scripts/precache-budget.mjs
+
+      # Gates that previously ran only inside scripts/release.mjs (locally),
+      # so drift landed green in CI: shared-shell sync, sitemap lastmod
+      # drift, the real-tree SW_VERSION cache gate (the fixture suite above
+      # only proves the gate logic in a temp repo), legal compliance, and a
+      # from-scratch dist/ bundle build+verify.
+      - name: Shared shell sync (topbar/sidebar/footer vs index.html)
+        run: node scripts/sync-shell.mjs --check
+
+      - name: Sitemap lastmod drift (git-derived; needs full history)
+        run: node scripts/bump-sitemap.cjs --check
+
+      - name: SW cache-version gate against the real tree
+        run: node scripts/release.mjs --gate-only
+
+      - name: Legal compliance audit (license, SPDX, LEGAL suite)
+        run: python3 scripts/compliance-check.py
+
+      - name: dist/ bundle builds and verifies
+        run: |
+          node scripts/build-dist.mjs
+          node scripts/build-dist.mjs --check
 
   # The provider check needs real internet (live DoH endpoints) and must not
   # gate ordinary pushes, so it runs on the weekly schedule (and manual

@@ -96,7 +96,18 @@ function rr(ctx, x, y, w, h, r) {
 // pointless and unanchored scans could go quadratic.
 export function tokenizeLine(line, lang, state = null) {
   const src = String(line == null ? '' : line);
-  if (src.length > 2000) return [{ text: src, cls: 'plain' }];
+  if (src.length > 2000) {
+    // Keep block-comment state consistent for FOLLOWING lines: a long line
+    // can close (or open) a comment even though it is rendered plain.
+    if (state) {
+      const closer = lang === 'html' ? '-->' : '*/';
+      const opener = lang === 'html' ? '<!--' : '/*';
+      const lastClose = src.lastIndexOf(closer);
+      const lastOpen = src.lastIndexOf(opener);
+      if (lastOpen !== -1 || lastClose !== -1) state.inComment = lastOpen > lastClose;
+    }
+    return [{ text: src, cls: 'plain' }];
+  }
   const out = [];
   const push = (text, cls) => {
     if (!text) return;
