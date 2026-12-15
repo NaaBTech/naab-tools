@@ -272,11 +272,11 @@
             <span>CIDR / IP &amp; Prefix</span>
             <input type="text" id="cidrInput" placeholder="e.g. 10.0.0.0/16 or 192.168.1.50/24" value="192.168.1.0/24" autocomplete="off">
           </label>
-          <label class="field">
-            <span>Split into /prefix (optional)</span>
-            <input type="text" id="cidrSplit" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. /26 (splits into /26 blocks)">
-            <span class="field-hint">Leave empty to skip subdivision. Enter a larger prefix than the network (e.g. /26 for a /24) to preview up to 256 subnets.</span>
-          </label>
+          <div class="field">
+            <label for="cidrSplit"><span>Split into /prefix (optional)</span></label>
+            <input type="text" id="cidrSplit" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. /26 (splits into /26 blocks)" aria-describedby="cidrSplitHint">
+            <div class="field-hint" id="cidrSplitHint">Leave empty to skip subdivision. Enter a larger prefix than the network (e.g. /26 for a /24) to preview up to 256 subnets.</div>
+          </div>
         </div>
 
         <div class="btn-row">

@@ -434,6 +434,25 @@ export function initTsTool() {
       }
     });
 
+    // Trap Tab/Shift+Tab inside the open role="dialog" panel so focus cannot
+    // leak behind the floating picker until Escape/Done/outside-click closes it.
+    dtpPanel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || !dtp.classList.contains('open')) return;
+      const focusables = Array.from(dtpPanel.querySelectorAll(
+        'button:not(:disabled), input:not(:disabled), [tabindex="0"]'
+      )).filter((el) => el.offsetParent !== null && !el.closest('[aria-hidden="true"]'));
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
+
     // Delegated day selection (survives innerHTML re-renders).
     // A second click on the SAME day within 500 ms confirms immediately
     // (same as Done). Timing is tracked manually because native dblclick
@@ -588,6 +607,11 @@ export function initTsTool() {
 
     renderDow();
     resetToNow();
+    // Sync initial defaults so pwa.js controllerchange dirty check treats an
+    // untouched /ts/ page as clean instead of blocking reloads permanently.
+    if (tsUnixInput) tsUnixInput.defaultValue = tsUnixInput.value;
+    if (dtpHour) dtpHour.defaultValue = dtpHour.value;
+    if (dtpMin) dtpMin.defaultValue = dtpMin.value;
     syncTsCopy();
   }
 

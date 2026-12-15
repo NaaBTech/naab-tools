@@ -103,7 +103,7 @@ HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
 
 ### Fixed — second deep-audit pass
 
-- **Service Worker (`naab-v8`)**: fetches now match only the current
+- **Service Worker (`naab-v10`)**: fetches now match only the current
   version's cache (the previous unscoped `caches.match` could resurrect the
   old shell during the install/activate overlap), static runtime caching is
   shell-only with canonical query-stripped keys (no unbounded growth from
@@ -113,7 +113,9 @@ HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
   instead of activating a holey shell over the intact old cache, Range
   requests bypass the worker, navigation puts are registered with
   `waitUntil`, and unknown offline paths render the 404 page instead of a
-  soft-200 Home. SW_VERSION bumped to `naab-v8`.
+  offline paths render the 404 page instead of a soft-200 Home, query-string
+  offline navigations resolve via `ignoreSearch`, and redirected responses
+  are skipped before caching (`!res.redirected`). SW_VERSION bumped to `naab-v10`.
 - **Regex tester**: closed two ReDoS guard bypasses — lazy adjacent
   quantifiers (`a*?a*?b`, ~40s on 8k chars of live-test input) now count as
   a quantified pair, and doubly-wrapped alternations (`((a|aa))+$`) are

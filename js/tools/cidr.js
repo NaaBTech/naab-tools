@@ -107,6 +107,7 @@ export function initCidrTool() {
     const headRow = document.createElement('tr');
     ['#', 'Subnet', 'Usable range', 'Broadcast'].forEach((h) => {
       const th = document.createElement('th');
+      th.scope = 'col';
       th.textContent = h;
       headRow.appendChild(th);
     });

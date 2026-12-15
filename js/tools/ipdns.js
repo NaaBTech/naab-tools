@@ -96,9 +96,17 @@ export function isPrivateIpTarget(v) {
     if ((h[0] & 0xffc0) === 0xfe80) return true;
     if ((h[0] & 0xffc0) === 0xfec0) return true;
     if ((h[0] & 0xff00) === 0xff00) return true;
-    // Documentation 2001:db8::/32 and 3fff::/20 (RFC 9637).
+    // Documentation 2001:db8::/32 and 3fff::/20 (RFC 9637), Discard-Only
+    // 100::/64 (RFC 6666), and Benchmarking 2001:2::/48 (RFC 5180).
+    if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true;
+    if (h[0] === 0x2001 && h[1] === 0x0002 && h[2] === 0) return true;
     if (h[0] === 0x2001 && h[1] === 0x0db8) return true;
     if (h[0] === 0x3fff && (h[1] & 0xf000) === 0) return true;
+    // Teredo (2001::/32, RFC 4380) XOR-encodes the client IPv4 in the last 32 bits.
+    if (h[0] === 0x2001 && h[1] === 0x0000) {
+      const n = (((h[6] ^ 0xffff) << 16) | (h[7] ^ 0xffff)) >>> 0;
+      if (isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`)) return true;
+    }
     // ORCHID / ORCHIDv2 (2001:10::/28, 2001:20::/28) are non-routable IDs.
     if (h[0] === 0x2001 && ((h[1] >= 0x0010 && h[1] <= 0x001f) || (h[1] >= 0x0020 && h[1] <= 0x002f))) return true;
     return false;

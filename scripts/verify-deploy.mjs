@@ -55,7 +55,7 @@ let origin = (process.argv[2] || process.env.DEPLOY_URL || DEFAULT_ORIGIN).repla
   const noCreds = !!parsed && !parsed.username && !parsed.password;
   const isLoopbackHost = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
   const valid = !!parsed && portOk && noCreds && parsed.pathname === '/' && (
-    (parsed.protocol === 'https:' && /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host)) ||
+    (parsed.protocol === 'https:' && /^(?:[a-z0-9-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9]{2,})$/i.test(host)) ||
     ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopbackHost)
   );
   if (!valid) {
@@ -274,9 +274,12 @@ await check('security.txt', async () => {
   ok('security.txt has Contact');
   const m = /^Expires:\s*(.+)$/im.exec(body);
   if (!m) return bad('security.txt has Expires');
-  const days = Math.floor((Date.parse(m[1].trim()) - Date.now()) / 86400000);
-  if (days > 0) ok(`security.txt expires in ${days} days`);
-  else bad('security.txt Expires is in the future', `expired ${-days} days ago`);
+  const expMs = Date.parse(m[1].trim());
+  if (Number.isNaN(expMs)) return bad('security.txt Expires is parseable', m[1].trim());
+  const msLeft = expMs - Date.now();
+  const days = Math.floor(msLeft / 86400000);
+  if (msLeft > 0) ok(days > 0 ? `security.txt expires in ${days} days` : 'security.txt expires in < 1 day');
+  else bad('security.txt Expires is in the future', `expired ${Math.max(0, -days)} days ago`);
 });
 
 // --- service worker: must revalidate, and must match the shipped cache ----

@@ -21,7 +21,7 @@
  * No plaintext, passphrase or ciphertext is ever written to the URL.
  */
 
-import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
+import { $, toast, copyText, focusResult, clearChildren, makeBadge, makeSpinner, bytesToB64, normalizeB64Payload, showUndo, onCtrlEnter, attachFileDrop } from '../core/utils.js';
 
 export const AES_V1_MAGIC = 'NAL1';
 export const AES_DEFAULT_ITERATIONS = 600000;
@@ -293,19 +293,10 @@ export function initAesTool() {
   }
 
   function b64ToBuf(b64) {
-    let clean = String(b64 || '').trim().replace(/\s+/g, '');
-    if (!clean) throw new Error('Ciphertext cannot be empty');
-    // Normalize Base64URL (- and _) to standard Base64 (+ and /)
-    clean = clean.replace(/-/g, '+').replace(/_/g, '/');
-    // Reject over-padding (e.g. YWI====) and empty payloads ("="/"==") explicitly,
-    // matching utils.b64decode / utils.b64urlToBytes.
-    const tailPad = (clean.match(/=+$/) || [''])[0].length;
-    if (tailPad > 2) throw new Error('Invalid Base64 format');
-    const noPad = clean.replace(/=+$/, '');
-    if (!noPad || noPad.length % 4 === 1) throw new Error('Invalid Base64 format');
-    clean = noPad;
-    while (clean.length % 4) clean += '=';
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format');
+    const raw = String(b64 || '').trim();
+    if (!raw.replace(/\s+/g, '')) throw new Error('Ciphertext cannot be empty');
+    const clean = normalizeB64Payload(raw, true);
+    if (!clean) throw new Error('Invalid Base64 format');
     try {
       const bin = atob(clean);
       const bytes = new Uint8Array(bin.length);
@@ -662,7 +653,7 @@ export function initAesTool() {
       if (stEl) clearChildren(stEl);
       clearAesMeta();
       setAesStale(false);
-      if (snapshot.input || snapshot.pass) {
+      if (snapshot.input || snapshot.pass || !snapshot.wasEmpty || snapshot.metaData) {
         showUndo('AES fields cleared', () => {
           const modeEl = $('aesMode');
           if (modeEl && modeEl.value !== snapshot.mode) {
@@ -782,7 +773,7 @@ export function initAesTool() {
       capsHint.id = 'aesCapsHint';
       capsHint.setAttribute('aria-live', 'polite');
       capsHint.textContent = 'CapsLock is on — passphrases are case-sensitive.';
-      aesPassInput.insertAdjacentElement('afterend', capsHint);
+      (aesPassInput.closest('.pw-field') || aesPassInput).insertAdjacentElement('afterend', capsHint);
       const syncCaps = (e) => {
         let on = false;
         try { on = !!(e && typeof e.getModifierState === 'function' && e.getModifierState('CapsLock')); } catch { /* ignore */ }

@@ -881,11 +881,11 @@ export function initJsonTool() {
       clearChildren(jsonFormatted);
       clearChildren(jsonTree);
       jsonStatus.appendChild(makeBadge('err', 'Input too large'));
-      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
+      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,242,880 characters (5 MiB) — split the document or load a smaller file.'));
       setFormattedViewLabel(false);
       setJsonView('formatted');
       syncJsonActions();
-      toast('JSON too large (max 5,000,000 characters)');
+      toast('JSON too large (max 5,242,880 characters)');
       return;
     }
     // Strip UTF-8 BOM that FileReader may preserve; it breaks JSON.parse
@@ -1036,8 +1036,8 @@ export function initJsonTool() {
       );
       clearChildren(jsonStatus);
       jsonStatus.appendChild(makeBadge('err', 'Input too large'));
-      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,000,000 characters — split the document or load a smaller file.'));
-      toast('JSON too large (max 5,000,000 characters)');
+      jsonStatus.appendChild(document.createTextNode(' Pasted JSON exceeds 5,242,880 characters (5 MiB) — split the document or load a smaller file.'));
+      toast('JSON too large (max 5,242,880 characters)');
       return;
     }
     // Strip UTF-8 BOM (same as parseAndDisplay) so pasted/file content minifies consistently

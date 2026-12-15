@@ -22,7 +22,7 @@ import { md5, md5RawBytes, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash
 import { deriveAesKey, buildV1Payload, parseAesPayload, parseLegacyPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature, critHeaderError } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
-import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, attachFileDrop } from '../js/core/utils.js';
+import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, b64urlToBytes, attachFileDrop } from '../js/core/utils.js';
 import { hasUnsafeIntegers, hasJsonOverflow, maxJsonDepth, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
 import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
@@ -490,10 +490,53 @@ ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
   const psToken = `${psHeader}.${payload}.${b64u(psSig)}`;
   eq('PS256 PEM self-verify', await verifyJwtSignature(psToken, rsa.publicKey.export({ type: 'spki', format: 'pem' }), 'PS256'), true);
   eq('PS256 JWK self-verify', await verifyJwtSignature(psToken, JSON.stringify(rsa.publicKey.export({ format: 'jwk' })), 'PS256'), true);
+
+  // Single-line space-separated SPKI PEM (no newlines)
+  const ecSingleLinePem = ecPubPem.replace(/\r?\n/g, ' ').trim();
+  eq('ES256 single-line SPKI PEM verify', await verifyJwtSignature(ecToken, ecSingleLinePem, 'ES256'), true);
+
+  // JWK "use": "enc" must be rejected for signature verification (RFC 7517 §4.2)
+  let jwkUseErr = false;
+  const ecJwkEncUse = JSON.stringify({ ...ec256.publicKey.export({ format: 'jwk' }), use: 'enc' });
+  try { await verifyJwtSignature(ecToken, ecJwkEncUse, 'ES256'); } catch (e) { jwkUseErr = /use "enc"/i.test(e.message || ''); }
+  ok('ES256 rejects JWK with use="enc"', jwkUseErr);
+
+  // Algorithm Confusion Protection: raw Base64 EC P-256 SPKI DER & X.509 certificate PEM
+  const ecSpkiDerB64 = ec256.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const rawEcHmacSig = nodeCrypto.createHmac('sha256', ecSpkiDerB64).update(`${header}.${payload}`).digest();
+  const rawEcConfusionJwt = `${header}.${payload}.${b64u(rawEcHmacSig)}`;
+  let rawEcConfErr = false;
+  try { await verifyJwtSignature(rawEcConfusionJwt, ecSpkiDerB64, 'HS256'); } catch (e) { rawEcConfErr = /Algorithm Confusion Protection/.test(e.message || ''); }
+  ok('HMAC rejects raw Base64 EC SPKI DER public key (alg confusion)', rawEcConfErr);
+
+  const fakeCertPem = '-----BEGIN CERTIFICATE-----\n' + ecSpkiDerB64 + '\n-----END CERTIFICATE-----';
+  const certHmacSig = nodeCrypto.createHmac('sha256', fakeCertPem).update(`${header}.${payload}`).digest();
+  const certConfusionJwt = `${header}.${payload}.${b64u(certHmacSig)}`;
+  let certConfErr = false;
+  try { await verifyJwtSignature(certConfusionJwt, fakeCertPem, 'HS256'); } catch (e) { certConfErr = /Algorithm Confusion Protection/.test(e.message || ''); }
+  ok('HMAC rejects X.509 CERTIFICATE PEM (alg confusion)', certConfErr);
 }
 
 // --- base64 strictness ---
 ok('b64 "==" rejected', (() => { try { b64decode('=='); return false; } catch { return true; } })());
+ok('b64 "AAAA==" rejected', (() => { try { b64decode('AAAA=='); return false; } catch { return true; } })());
+ok('b64 "AAAA=" rejected', (() => { try { b64decode('AAAA='); return false; } catch { return true; } })());
+ok('b64 "YWI==" rejected', (() => { try { b64decode('YWI=='); return false; } catch { return true; } })());
+ok('b64 "YW=" rejected', (() => { try { b64decode('YW='); return false; } catch { return true; } })());
+ok('b64urlDecode "YW=" rejected', (() => { try { b64urlDecode('YW='); return false; } catch { return true; } })());
+ok('b64urlToBytes "YW=" rejected', (() => { try { b64urlToBytes('YW='); return false; } catch { return true; } })());
+eq('b64decode preserves unpadded compat ("YWI")', b64decode('YWI'), 'ab');
+eq('detectFormat matches uppercase HTML hex entities', detectFormat('&#X1F600;')?.format, 'html');
+ok('isPrivateIpTarget blocks Discard-Only 100::/64', isPrivateIpTarget('100::1'));
+ok('isPrivateIpTarget blocks Benchmarking 2001:2::/48', isPrivateIpTarget('2001:2::1'));
+ok('isPrivateIpTarget blocks Teredo private embedded IPv4', isPrivateIpTarget('2001:0:4136:e378:8000:63bf:3fff:fdd2'));
+ok('isPrivateIpTarget allows Teredo public embedded IPv4', !isPrivateIpTarget('2001:0:4136:e378:8000:63bf:f7f7:f7f7'));
+ok('hasNestedQuantifier catches ES2025 (?i:a+)+', hasNestedQuantifier('(?i:a+)+'));
+ok('hasNestedQuantifier catches non-ASCII (?<café>a+)+', hasNestedQuantifier('(?<café>a+)+'));
+ok('findMatches blocks (?i:a+)+$ ReDoS quickly', !!findMatches('(?i:a+)+$', '', 'a'.repeat(24) + '!').error);
+eq('hasSlowShape allows linear foo+|bar alternation', hasSlowShape('foo+|bar'), false);
+eq('hasSlowShape allows linear \\d+|\\w+ alternation', hasSlowShape('\\d+|\\w+'), false);
+eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true);
 
 // --- unicode truncation ---
 {
