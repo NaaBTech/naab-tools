@@ -288,7 +288,13 @@ export function initHashTool() {
     syncHashClear();
   }
   function cacheCopyDisabled(disabled) {
-    hashCopyButtons().forEach((b) => { b.disabled = !!disabled; });
+    hashCopyButtons().forEach((b) => {
+      if (disabled) { b.disabled = true; return; }
+      const target = b.getAttribute('data-copy');
+      const valEl = target ? $(target) : null;
+      const v = valEl ? (valEl.textContent || '').trim() : '';
+      b.disabled = !v || v === '—' || valEl.classList.contains('muted');
+    });
   }
   function syncHashStale() {
     if (!hashLastSnapshot) { setHashStale(false); return; }

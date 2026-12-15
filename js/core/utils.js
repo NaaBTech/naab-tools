@@ -359,21 +359,28 @@ export function bytesToB64(bufOrBytes) {
   return btoa(bin);
 }
 
-export function b64decode(str) {
-  if (typeof str !== 'string') throw new Error('Invalid Base64 format or malformed padding');
-  const clean = str.replace(/\s+/g, '');
+export function normalizeB64Payload(str, urlSafe = false) {
+  if (typeof str !== 'string') return null;
+  let clean = str.replace(/\s+/g, '');
   if (!clean) return '';
-  // Reject over-padding (e.g. YWI====): canonical Base64 ends with at most 2 '='.
+  if (urlSafe) clean = clean.replace(/-/g, '+').replace(/_/g, '/');
+  // Reject over-padding (tailPad > 2) and explicit padding that mismatches
+  // the 4-char quantum (e.g. AAAA==, YWI==, YW=), while preserving unpadded
+  // compatibility (e.g. "YWI") when no '=' is present.
   const tailPad = (clean.match(/=+$/) || [''])[0].length;
-  if (tailPad > 2) throw new Error('Invalid Base64 format or malformed padding');
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error('Invalid Base64 format or malformed padding');
-  // Normalize missing padding (accept "YWI" like Base64URL does) but reject
-  // length % 4 === 1 which can never be valid Base64 — including lone "="
-  // or "==" which strip to an empty payload and must not decode as "".
+  if (tailPad > 2) return null;
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) return null;
   const noPad = clean.replace(/=+$/, '');
-  if (!noPad || noPad.length % 4 === 1) throw new Error('Invalid Base64 format or malformed padding');
-  let padded = noPad;
-  while (padded.length % 4) padded += '=';
+  if (!noPad || noPad.length % 4 === 1) return null;
+  const expectedPad = (4 - (noPad.length % 4)) % 4;
+  if (tailPad > 0 && tailPad !== expectedPad) return null;
+  return noPad + '='.repeat(expectedPad);
+}
+
+export function b64decode(str) {
+  const padded = normalizeB64Payload(str, false);
+  if (padded === null) throw new Error('Invalid Base64 format or malformed padding');
+  if (!padded) return '';
   try {
     const bin = atob(padded);
     const bytes = new Uint8Array(bin.length);
@@ -403,27 +410,19 @@ export function b64urlEncode(str) {
 }
 
 export function b64urlDecode(str) {
-  if (typeof str !== 'string') throw new Error('Invalid Base64URL');
-  // Strip all whitespace FIRST: padding math on the unstripped length can
-  // over-pad (e.g. 21 chars incl. a space pads to 24), which b64decode's
-  // strict = {0,2} tail check then rejects. Whitespace is never valid content.
-  let s = str.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  return b64decode(s);
+  // Validate/normalize before padding so malformed '=' counts (e.g. YW=)
+  // cannot be repaired to the next multiple of 4 before b64decode inspects them.
+  const padded = normalizeB64Payload(str, true);
+  if (padded === null) throw new Error('Invalid Base64URL');
+  return b64decode(padded);
 }
 
 export function b64urlToBytes(str) {
-  if (typeof str !== 'string') throw new Error('Invalid Base64URL');
   try {
-    // Strip all whitespace like the decode path does — pasted tokens often
-    // carry newlines, and whitespace is never valid Base64URL content.
-    let s = str.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
-    const noPadLen = s.replace(/=+$/, '').length;
-    if (noPadLen % 4 === 1) throw new Error('Invalid Base64URL');
-    while (s.length % 4) s += '=';
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('Invalid Base64URL');
-    // atob throws on length % 4 === 1 — surface as a clean error instead of uncaught SyntaxError
-    const bin = atob(s);
+    const padded = normalizeB64Payload(str, true);
+    if (padded === null) throw new Error('Invalid Base64URL');
+    if (!padded) return new Uint8Array(0);
+    const bin = atob(padded);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;

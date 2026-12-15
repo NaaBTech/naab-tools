@@ -266,11 +266,11 @@
       <div class="card">
         <h1>IP / DNS Lookup</h1>
         <p class="desc">Geolocation for IPv4/IPv6 addresses (multi-provider fallback) and parallel DNS-over-HTTPS resolution for domains (Cloudflare, Google, DNS.SB). Everything runs client-side; only the lookup query is sent to public APIs.</p>
-        <label class="field">
-          <span>IP address or domain</span>
+        <div class="field">
+          <label for="lookupInput"><span>IP address or domain</span></label>
           <input type="text" id="lookupInput" autocomplete="off" spellcheck="false" placeholder="Enter IP (8.8.8.8) or domain (example.com)..." aria-describedby="lookupHint">
-          <span class="field-hint" id="lookupHint">IPv4 / IPv6 returns geolocation; a hostname returns A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records in parallel.</span>
-        </label>
+          <div class="field-hint" id="lookupHint">IPv4 / IPv6 returns geolocation; a hostname returns A, AAAA, MX, NS, TXT, CAA, SOA, and SRV records in parallel.</div>
+        </div>
         <div class="btn-row">
           <button type="button" class="btn primary" id="lookupBtn">Lookup</button>
           <button type="button" class="btn" id="lookupMyIp">My Public IP</button>

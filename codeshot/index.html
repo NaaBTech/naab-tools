@@ -302,10 +302,11 @@
           </label>
         </div>
 
-        <label class="field"><span>File name (title bar, optional)</span>
-          <input type="text" id="shotFile" placeholder="snippet.txt" autocomplete="off" spellcheck="false" maxlength="60">
-          <span class="field-hint">Up to 60 chars, shown in the title bar.</span>
-        </label>
+        <div class="field">
+          <label for="shotFile"><span>File name (title bar, optional)</span></label>
+          <input type="text" id="shotFile" placeholder="snippet.txt" autocomplete="off" spellcheck="false" maxlength="60" aria-describedby="shotFileHint">
+          <div class="field-hint" id="shotFileHint">Up to 60 chars, shown in the title bar.</div>
+        </div>
 
         <div class="flag-row" role="group" aria-label="Image options">
           <label class="flag"><input type="checkbox" id="shotLines" checked> Line numbers</label>

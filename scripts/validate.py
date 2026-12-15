@@ -528,9 +528,10 @@ for _jf in sorted((ROOT / "js" / "tools").glob("*.js")):
     if "clearHashParams" in _jt_nc:
         fail(f"{_jf.name}: clearHashParams still referenced (feature removed)")
 ok("tool exports (no URL-hash sharing)")
-# Hash Web Worker referenced via import.meta.url must exist
-if not (ROOT / "js" / "workers" / "hash-worker.js").exists():
-    fail("js/workers/hash-worker.js missing (referenced by hash.js)")
+# Web Workers referenced via import.meta.url must exist
+for _wk in ("hash-worker.js", "aes-worker.js"):
+    if not (ROOT / "js" / "workers" / _wk).exists():
+        fail(f"js/workers/{_wk} missing")
 # PWA Service Worker must exist (registered by pwa.js)
 if not (ROOT / "sw.js").exists():
     fail("sw.js missing (registered by js/core/pwa.js)")
@@ -786,8 +787,9 @@ try:
     _fetch_hosts = {h for h in re.findall(r"https://([A-Za-z0-9.-]+)", _ij)
                     if "." in h and re.search(r"[A-Za-z]", h)}
     _ipdns_html = (ROOT / "ipdns" / "index.html").read_text(encoding="utf-8")
-    _pm = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', _ipdns_html)
-    _page_csp = _pm.group(1) if _pm else ""
+    _pm = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', _ipdns_html)
+           or re.search(r'''content=(["'])(?P<cc>.+?)\1\s+http-equiv=(["'])Content-Security-Policy\3''', _ipdns_html))
+    _page_csp = _pm.group("cc") if _pm else ""
     if not _fetch_hosts:
         fail("CSP-vs-fetch check found no hosts in js/tools/ipdns.js (regex drift?)")
     for _h in sorted(_fetch_hosts):
@@ -881,9 +883,20 @@ try:
         fail("_headers: /sw.js rule must appear after the /*.js rule")
     if "/" not in _pats:
         fail("_headers: missing the `/` root HTML no-cache rule")
-    _sw_i = _hlines.index("/sw.js")
-    _sw_next = next((x for x in _hlines[_sw_i:][1:] if x.strip()), "")
-    if "Cache-Control: no-cache" not in _sw_next:
+    def _headers_block(pat):
+        idx = next((i for i, ln in enumerate(_hlines) if ln.strip() == pat and not ln[:1].isspace()), -1)
+        if idx < 0:
+            return []
+        block = []
+        for ln in _hlines[idx + 1:]:
+            if not ln.strip() or ln.lstrip().startswith("#"):
+                continue
+            if not ln[0].isspace():
+                break
+            block.append(ln.strip())
+        return block
+    _sw_block = _headers_block("/sw.js")
+    if not any("Cache-Control: no-cache" in x for x in _sw_block):
         fail("_headers: /sw.js rule does not set Cache-Control: no-cache")
     # Directory-URL parity: /*.html cannot match /encoder/-style request
     # paths on Pages/Netlify, so every routed directory needs its own
@@ -895,9 +908,8 @@ try:
         if _pat not in _pats:
             fail(f"_headers: missing exact directory rule for {_pat} (directory HTML would miss no-cache)")
         else:
-            _pi = _hlines.index(_pat)
-            _pn = next((x for x in _hlines[_pi:][1:] if x.strip()), "")
-            if "Cache-Control: no-cache" not in _pn:
+            _pblock = _headers_block(_pat)
+            if not any("Cache-Control: no-cache" in x for x in _pblock):
                 fail(f"_headers: {_pat} rule does not set Cache-Control: no-cache")
 except Exception as e:
     fail(f"_headers rule syntax check failed: {e}")
@@ -976,8 +988,9 @@ try:
             fail(f"sw.js: APP_SHELL entries missing on disk: {', '.join(_missing)}")
         _covered = set(_shell_items)
         _want = set()
-        for _g in ROOT.glob("js/**/*.js"):
-            _want.add("./" + _g.relative_to(ROOT).as_posix())
+        for _ext in ("*.js", "*.mjs"):
+            for _g in ROOT.glob(f"js/**/{_ext}"):
+                _want.add("./" + _g.relative_to(ROOT).as_posix())
         for _g in ROOT.glob("css/**/*.css"):
             _want.add("./" + _g.relative_to(ROOT).as_posix())
         for _g in ROOT.glob("assets/*"):

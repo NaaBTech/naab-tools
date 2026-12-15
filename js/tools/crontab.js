@@ -405,7 +405,11 @@ export function initCrontabTool() {
   const cronCommand = $('cronCommand');
   const cronFullOutput = $('cronFullOutput');
 
+  let cronUiTimer = null;
+
   function updateUi() {
+    clearTimeout(cronUiTimer);
+    cronUiTimer = null;
     const expr = (cronInput.value || '').trim();
     if (!expr) {
       cronInput.removeAttribute('aria-invalid');
@@ -451,10 +455,6 @@ export function initCrontabTool() {
     if (cronCopy) cronCopy.disabled = false;
   }
 
-  // Debounced: updateUi parses the expression three times (validate/explain/
-  // next-runs) and rebuilds three outputs. Running it per keystroke also made
-  // the polite live region announce every intermediate state while typing.
-  let cronUiTimer = null;
   const scheduleUpdateUi = () => {
     clearTimeout(cronUiTimer);
     cronUiTimer = setTimeout(updateUi, 200);
@@ -476,6 +476,9 @@ export function initCrontabTool() {
 
   if (cronCopy) {
     cronCopy.addEventListener('click', async () => {
+      // Flush pending debounced edits so Copy never reads stale output.
+      if (cronUiTimer) updateUi();
+      if (cronCopy.disabled) return;
       const text = cronFullOutput ? cronFullOutput.textContent : cronInput.value;
       if (text) {
         const ok = await copyText(text);

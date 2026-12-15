@@ -53,7 +53,10 @@ export function initPwa() {
         // differs from its initial value.
         try {
           const dirty = Array.from(document.querySelectorAll('textarea, input')).some((el) => {
-            try { return el.value !== el.defaultValue; } catch { return false; }
+            try {
+              if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+              return el.value !== el.defaultValue;
+            } catch { return false; }
           });
           if (dirty) return;
         } catch { /* dirty check is best-effort */ }

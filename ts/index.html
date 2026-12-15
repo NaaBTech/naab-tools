@@ -81,7 +81,7 @@
       "name": "How do I convert a timestamp?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Type digits — the unit is auto-detected by digit length (up to 10 digits seconds, 11–13 milliseconds, 14–16 microseconds, 17–19 nanoseconds) and every output updates live as you type."
+        "text": "Type digits — the unit is auto-detected by digit length (up to 10 digits seconds, 11–13 milliseconds, 14–16 microseconds, 17–22 nanoseconds within JavaScript Date limits) and every output updates live as you type."
       }
     },
     {
@@ -121,7 +121,7 @@
       "name": "What about absurdly large numbers?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Beyond safe-integer precision the tool refuses instead of showing a wrong date."
+        "text": "The converter uses BigInt arithmetic up to JavaScript Date limits (±8.64e15 ms / 8.64e21 ns) and refuses out-of-range inputs instead of showing a wrong date."
       }
     },
     {
@@ -272,11 +272,11 @@
           <div class="ts-sub" id="tsNowSub">Current Unix timestamp (seconds)</div>
         </div>
 
-        <label class="field">
-          <span>Unix timestamp (seconds, milliseconds, µs or ns)</span>
-          <input type="text" id="tsUnixInput" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 1700000000 or 1700000000000">
-          <span class="field-hint">Digits only, optional leading - for pre-1970 dates. Unit is auto-detected by digit length: up to 10 digits = seconds, 11–13 = milliseconds, 14–16 = microseconds, 17–19 = nanoseconds; oversized values are rejected.</span>
-        </label>
+        <div class="field">
+          <label for="tsUnixInput"><span>Unix timestamp (seconds, milliseconds, µs or ns)</span></label>
+          <input type="text" id="tsUnixInput" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 1700000000 or 1700000000000" aria-describedby="tsUnixHint">
+          <div class="field-hint" id="tsUnixHint">Digits only, optional leading - for pre-1970 dates. Unit is auto-detected by digit length: up to 10 digits = seconds, 11–13 = milliseconds, 14–16 = microseconds, 17–22 = nanoseconds (within JS Date limits); oversized values are rejected.</div>
+        </div>
 
         <div class="btn-row u-mb18">
           <button type="button" class="btn primary" id="tsNowBtn">Set to Now</button>
@@ -340,7 +340,7 @@
         <h2>Frequently Asked Questions</h2>
         <details class="faq">
           <summary>How do I convert a timestamp?</summary>
-          <p>Type digits — the unit is auto-detected by digit length (up to 10 digits seconds, 11–13 milliseconds, 14–16 microseconds, 17–19 nanoseconds) and every output updates live as you type.</p>
+          <p>Type digits — the unit is auto-detected by digit length (up to 10 digits seconds, 11–13 milliseconds, 14–16 microseconds, 17–22 nanoseconds within JavaScript Date limits) and every output updates live as you type.</p>
         </details>
         <details class="faq">
           <summary>How does the date picker work?</summary>
@@ -360,7 +360,7 @@
         </details>
         <details class="faq">
           <summary>What about absurdly large numbers?</summary>
-          <p>Beyond safe-integer precision the tool refuses instead of showing a wrong date.</p>
+          <p>The converter uses BigInt arithmetic up to JavaScript Date limits (±8.64e15 ms / 8.64e21 ns) and refuses out-of-range inputs instead of showing a wrong date.</p>
         </details>
         <details class="faq">
           <summary>Why 1970?</summary>

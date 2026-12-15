@@ -327,7 +327,9 @@ export function initChmodTool() {
 
       const isRec = recursiveSwitch ? recursiveSwitch.checked : false;
       const path = pathInput ? pathInput.value : '';
-      if (commandOutput) commandOutput.textContent = buildChmodCommand(currentOctal, path, isRec);
+      const cmd = buildChmodCommand(currentOctal, path, isRec);
+      if (commandOutput) commandOutput.textContent = cmd;
+      if (copyBtn) copyBtn.disabled = !cmd;
     } catch {
       // Handled by caller validation
     }
@@ -387,14 +389,18 @@ export function initChmodTool() {
   if (pathInput) {
     pathInput.addEventListener('input', () => {
       const isRec = recursiveSwitch ? recursiveSwitch.checked : false;
-      if (commandOutput) commandOutput.textContent = buildChmodCommand(currentOctal, pathInput.value, isRec);
+      const cmd = buildChmodCommand(currentOctal, pathInput.value, isRec);
+      if (commandOutput) commandOutput.textContent = cmd;
+      if (copyBtn) copyBtn.disabled = !cmd;
     });
   }
 
   if (recursiveSwitch) {
     recursiveSwitch.addEventListener('change', () => {
       const path = pathInput ? pathInput.value : '';
-      if (commandOutput) commandOutput.textContent = buildChmodCommand(currentOctal, path, recursiveSwitch.checked);
+      const cmd = buildChmodCommand(currentOctal, path, recursiveSwitch.checked);
+      if (commandOutput) commandOutput.textContent = cmd;
+      if (copyBtn) copyBtn.disabled = !cmd;
     });
   }
 

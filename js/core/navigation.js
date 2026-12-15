@@ -181,7 +181,9 @@ export function enhanceSelect(sel) {
     if (focusIdx < 0) focusIdx = 0;
     updateFocus();
     const selectedOpt = optEls[focusIdx];
-    if (selectedOpt) list.scrollTop = selectedOpt.offsetTop - list.offsetTop - 20;
+    // list is position:absolute (offsetParent of options), so selectedOpt.offsetTop
+    // is already relative to list; subtracting list.offsetTop shifted ~48px too high.
+    if (selectedOpt) list.scrollTop = Math.max(0, selectedOpt.offsetTop - 20);
   }
 
   function close() {

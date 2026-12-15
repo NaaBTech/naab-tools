@@ -91,6 +91,9 @@ async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
     if (Array.isArray(parsed.key_ops) && !parsed.key_ops.includes('verify')) {
       throw new Error(`JWK key_ops [${parsed.key_ops.join(', ')}] does not permit "verify".`);
     }
+    if (parsed.use !== undefined && parsed.use !== null && parsed.use !== 'sig') {
+      throw new Error(`JWK use "${parsed.use}" does not permit signature verification (expected "sig").`);
+    }
     if (parsed.alg !== undefined && parsed.alg !== null && parsed.alg !== normalizedAlg) {
       throw new Error(`JWK alg "${parsed.alg}" does not match token algorithm ${normalizedAlg}.`);
     }
@@ -121,7 +124,9 @@ async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
     throw new Error(`Public key required for signature verification — paste a public SPKI PEM (-----BEGIN PUBLIC KEY-----) or JWK instead of a private key.`);
   }
 
-  const cleanKey = trimmed.replace(/-----[^\n]+-----/g, '').replace(/\s+/g, '');
+  // Match individual PEM header/footer markers non-greedily so single-line
+  // space-separated PEM strings do not collapse the entire key body.
+  const cleanKey = trimmed.replace(/-----\s*(?:BEGIN|END)\s+[^-]+?-----/gi, '').replace(/\s+/g, '');
   if (!cleanKey) {
     throw new Error(`${normalizedAlg} verification requires a ${label} public key in SPKI PEM (-----BEGIN PUBLIC KEY-----) or JWK JSON format.`);
   }
@@ -208,13 +213,35 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   const signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);
   const signatureBytes = b64urlToBytes(parts[2]);
 
+// Strict ASN.1 DER SEQUENCE structure check for pasted raw Base64 SPKI/PKCS#1
+// public keys and X.509 certificates (covers EC P-256 91B through RSA-4096+).
+function isAsn1DerPublicKey(bytes) {
+  if (!bytes || bytes.length < 40 || bytes[0] !== 0x30) return false;
+  const b1 = bytes[1];
+  let len = 0;
+  let hdr = 2;
+  if (b1 < 0x80) {
+    len = b1;
+  } else {
+    const numBytes = b1 & 0x7f;
+    // Reject indefinite (0x80) and oversized length octets
+    if (numBytes === 0 || numBytes > 4 || bytes.length < 2 + numBytes) return false;
+    for (let i = 0; i < numBytes; i++) len = (len * 256) + bytes[2 + i];
+    hdr = 2 + numBytes;
+  }
+  if (hdr + len !== bytes.length || hdr >= bytes.length) return false;
+  const innerTag = bytes[hdr];
+  // 0x30 = AlgorithmIdentifier SEQUENCE (SPKI/X.509), 0x02 = modulus INTEGER (PKCS#1 RSA)
+  return innerTag === 0x30 || innerTag === 0x02;
+}
+
   if (spec.type === 'HMAC') {
     // Prevent Algorithm Confusion: user supplies an asymmetric PEM or JWK public key for a symmetric HMAC algorithm.
     // Also catches raw base64 SPKI/DER keys (no PEM armor) that would otherwise bypass the PEM check.
     if (typeof secretOrKey === 'string') {
       const trimmed = secretOrKey.trim();
-      if (/-----BEGIN\s+([A-Z\s]+)KEY/i.test(trimmed)) {
-        throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key. Symmetric verification with a public key is a known security vulnerability.`);
+      if (/-----BEGIN\s+(?:[A-Z0-9\s]+KEY|CERTIFICATE|X509\s+CERTIFICATE)/i.test(trimmed)) {
+        throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key or certificate. Symmetric verification with a public key is a known security vulnerability.`);
       }
       if (trimmed.startsWith('{')) {
         try {
@@ -227,19 +254,13 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
           if (e && /Algorithm Confusion Protection/.test(e.message)) throw e;
         }
       }
-      // Heuristic (tight): only flag long base64 blobs that actually decode
-      // to ASN.1 DER (first byte 0x30 SEQUENCE). A 200-char alphanumeric
-      // password no longer trips this — only pasted SPKI/DER public keys do.
-      // Threshold 300 chars (~225 bytes) catches RSA-2048 SPKI (~294B/392 chars)
-      // and larger; whitespace is stripped first so wrapped PEM bodies cannot bypass.
+      // Check raw Base64/Base64URL SPKI/DER public keys of any curve/modulus
+      // size (EC P-256 starts at ~124 chars / 91 bytes, RSA-1024 at ~216 chars).
       const b64chars = trimmed.replace(/\s+/g, '');
-      if (b64chars.length >= 300 && /^[A-Za-z0-9+/=_-]+$/.test(b64chars)) {
+      if (b64chars.length >= 60 && /^[A-Za-z0-9+/=_-]+$/.test(b64chars)) {
         try {
-          const probe = b64chars.replace(/-/g, '+').replace(/_/g, '/');
-          let padded = probe.replace(/=+$/, '');
-          while (padded.length % 4) padded += '=';
-          const bin = atob(padded);
-          if (bin.length > 50 && bin.charCodeAt(0) === 0x30) {
+          const der = b64urlToBytes(b64chars);
+          if (isAsn1DerPublicKey(der)) {
             throw new Error(`Algorithm Confusion Protection: The HMAC secret looks like a base64-encoded public key (${b64chars.length} chars, ASN.1 DER header). HMAC verification needs the raw shared secret, not an asymmetric public key.`);
           }
         } catch (e) {

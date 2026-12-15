@@ -301,11 +301,11 @@
         <div class="jwt-section u-mt20">
           <h2>Verify Cryptographic Signature</h2>
           <div class="card verify-card">
-            <label class="field u-mb8">
-              <span>HMAC Secret (HS*) or Public Key PEM / JWK (RS* / PS* / ES*)</span>
-              <input type="password" id="jwtSecretKey" autocomplete="new-password" placeholder="Enter HMAC secret, SPKI PEM, or JWK JSON...">
-              <span class="field-hint">How to test manually: 1) paste the token — the algorithm is read automatically (Decode shows details), 2) paste the HMAC secret or a public key (<code>-----BEGIN PUBLIC KEY-----</code> SPKI PEM or JWK JSON for RS*/PS*/ES*), 3) click <strong>Verify Cryptographic Signature</strong>. Tokens over 102,400 chars (100 KiB) and keys over 20,000 chars are rejected. No token or key ever leaves your browser. Need a sample? Use <strong>Load sample HS256 token</strong> below.</span>
-            </label>
+            <div class="field u-mb8">
+              <label for="jwtSecretKey"><span>HMAC Secret (HS*) or Public Key PEM / JWK (RS* / PS* / ES*)</span></label>
+              <input type="password" id="jwtSecretKey" autocomplete="new-password" placeholder="Enter HMAC secret, SPKI PEM, or JWK JSON..." aria-describedby="jwtSecretHint">
+              <div class="field-hint" id="jwtSecretHint">How to test manually: 1) paste the token — the algorithm is read automatically (Decode shows details), 2) paste the HMAC secret or a public key (<code>-----BEGIN PUBLIC KEY-----</code> SPKI PEM or JWK JSON for RS*/PS*/ES*), 3) click <strong>Verify Cryptographic Signature</strong>. Tokens over 102,400 chars (100 KiB) and keys over 20,000 chars are rejected. No token or key ever leaves your browser. Need a sample? Use <strong>Load sample HS256 token</strong> below.</div>
+            </div>
             <div class="btn-row btn-row-tight">
               <button class="btn primary" type="button" id="jwtVerifyBtn">Verify Cryptographic Signature</button>
               <button class="btn is-hidden" type="button" id="jwtVerifyCancel" title="Cancel the running verification">Cancel</button>

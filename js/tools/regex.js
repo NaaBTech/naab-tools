@@ -91,10 +91,13 @@ function groupSpans(s) {
 function groupBody(inner) {
   const b = String(inner);
   if (!b.startsWith('?')) return b;
-  if (b.startsWith('?:')) return b.slice(2);
-  if (b.startsWith('?=') || b.startsWith('?!')) return b.slice(2);
+  if (b.startsWith('?:') || b.startsWith('?=') || b.startsWith('?!')) return b.slice(2);
   if (b.startsWith('?<=') || b.startsWith('?<!')) return b.slice(3);
-  const named = /^\?<[A-Za-z_$][\w$]*>/.exec(b);
+  // ES2025 inline modifier groups: (?i:...), (?ims-s:...), (?-i:...)
+  const mod = /^\?[ims]*(?:-[ims]+)?:/i.exec(b);
+  if (mod) return b.slice(mod[0].length);
+  // Named capturing groups (?<name>...) including non-ASCII Unicode identifiers
+  const named = /^\?<[^>]+>/.exec(b);
   return named ? b.slice(named[0].length) : b;
 }
 
@@ -353,7 +356,7 @@ function bodyStartsAnchored(inner) {
   if (!b) return false;
   const first = b[0];
   if (first === '\\' || first === '[' || first === '.' || first === '(' ||
-      first === '^' || first === '$' || first === '|') return false;
+      first === '^' || first === '$' || first === '|' || first === '?') return false;
   const afterFirst = b.slice(1);
   // The anchor is repeated itself (a+, a*, a{2,}) — no fixed split point.
   if (afterFirst[0] === '+' || afterFirst[0] === '*') return false;
@@ -496,7 +499,8 @@ function hasRequiredAtomAfter(s, start) {
   let i = start;
   while (i < s.length) {
     const c = s[i];
-    if (/\s/.test(c) || c === '$' || c === ')' || c === '|') { i++; continue; }
+    if (c === '|') return false;
+    if (c === '$' || c === ')') { i++; continue; }
     if (c === '(') {
       // Skip the whole group, then judge it by its own quantifier.
       let depth = 0;

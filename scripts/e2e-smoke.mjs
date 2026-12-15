@@ -1499,6 +1499,11 @@ try {
   await click('encEncode');
   await waitFor(`!document.getElementById('encCopy').disabled`, 'encoder explicit run');
   ok('encoder Encode runs after the sample is loaded', true);
+  await ev(`(() => { const l = document.getElementById('encLive'); if (!l.checked) l.click(); })()`);
+  await click('encSample');
+  await ev(`(() => { const s = document.getElementById('encFormat'); s.value = 'b64'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await waitFor(`!document.getElementById('encOutput')?.classList.contains('empty')`, 'encoder live after sample');
+  ok('encoder Live mode continues working after Load example', await ev(`(document.getElementById('encOutput')?.textContent || '').trim().length > 0 && !document.getElementById('encCopy').disabled`));
   drainErrors('encoder sample');
 
   await load('/regex/', 'regex sample');
@@ -1575,7 +1580,7 @@ try {
   await waitFor(`document.querySelectorAll('#diffOutput .diff-row').length > 0`, 'diff sample');
   await click('diffSideBySide');
   await waitFor(`document.querySelectorAll('#diffOutput .diff-side-row').length > 0`, 'diff side-by-side');
-  ok('diff side-by-side renders two labelled columns', await ev(`document.querySelectorAll('#diffOutput .diff-side-head span').length === 2 && document.querySelectorAll('#diffOutput .diff-side-cell').length >= 2`));
+  ok('diff side-by-side renders valid table ARIA structure with two columns', await ev(`!!document.querySelector('#diffOutput .diff-side[role="table"]') && document.querySelectorAll('#diffOutput .diff-side-head [role="columnheader"]').length === 2 && document.querySelectorAll('#diffOutput .diff-side-row[role="row"]').length >= 1 && document.querySelectorAll('#diffOutput .diff-side-cell[role="cell"]').length >= 2`));
   await fill('diffB', 'changed again');
   ok('diff marks a completed comparison stale on edit', await ev(`!document.getElementById('diffStale')?.classList.contains('is-hidden') && document.getElementById('diffCopy').disabled`));
   await click('diffClear');
@@ -1619,6 +1624,16 @@ try {
   await ev(`document.querySelector('.undo-bar.show button').click()`);
   await new Promise((r) => setTimeout(r, 100));
   ok('aes busy-clear undo restores inputs without a phantom spinner', await ev(`document.getElementById('aesInput').value.length > 0 && document.getElementById('aesOutput').classList.contains('empty') && document.getElementById('aesStatus').children.length === 0 && document.getElementById('aesOutput').getAttribute('aria-busy') === 'false' && getComputedStyle(document.getElementById('aesCancel')).display === 'none'`));
+  ok('aesCapsHint sits outside .pw-field so eye toggle stays centered', await ev(`!!document.getElementById('aesCapsHint') && !document.getElementById('aesPass').closest('.pw-field').contains(document.getElementById('aesCapsHint'))`));
+  await click('aesSample');
+  await ev(`document.getElementById('aesGo').click()`);
+  await waitFor(`!document.getElementById('aesOutput')?.classList.contains('empty')`, 'aes output for clear-undo');
+  await fill('aesInput', '');
+  await fill('aesPass', '');
+  await click('aesClear');
+  await waitFor(`document.querySelector('.undo-bar.show button')`, 'aes output-only undo bar');
+  await ev(`document.querySelector('.undo-bar.show button').click()`);
+  ok('aes Clear after manual input erasure still allows Undo of output and Salt/IV', await ev(`!document.getElementById('aesOutput').classList.contains('empty') && !document.getElementById('aesMeta').classList.contains('is-hidden')`));
   drainErrors('aes UX');
 
   await load('/jwt/', 'jwt UX');
@@ -1639,6 +1654,37 @@ try {
   await ev(`document.querySelector('.undo-bar.show button').click()`);
   ok('jwt undo preserves stale warning when edited before clear', await ev(`document.getElementById('jwtInput').value === 'changed.token.value' && !document.getElementById('jwtStale')?.classList.contains('is-hidden') && document.getElementById('jwtCopySig').disabled`));
   drainErrors('jwt UX');
+
+  await load('/crontab/', 'crontab UX');
+  await waitFor(`!document.getElementById('cronCopy')?.disabled`, 'crontab initial copy enabled');
+  const cronRaceBlocked = await ev(`(() => {
+    const inp = document.getElementById('cronInput');
+    inp.value = 'invalid-cron';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('cronCopy').click();
+    return document.getElementById('cronCopy').disabled && document.getElementById('cronFullOutput').textContent === '';
+  })()`);
+  ok('crontab Copy flushes debounced validation synchronously instead of copying stale line', cronRaceBlocked);
+  drainErrors('crontab UX');
+
+  await load('/chmod/', 'chmod UX');
+  await waitFor(`!document.getElementById('chmodCopy')?.disabled`, 'chmod initial copy enabled');
+  await fill('chmodPath', '');
+  ok('chmod clearing path disables Copy button', await ev(`document.getElementById('chmodCopy').disabled && document.getElementById('chmodCommandOutput').textContent === ''`));
+  drainErrors('chmod UX');
+
+  await load('/ts/', 'ts UX');
+  ok('ts initial defaults match live values so pwa dirty check is clean', await ev(`document.getElementById('tsUnixInput').value === document.getElementById('tsUnixInput').defaultValue`));
+  await click('tsDtpTrigger');
+  await waitFor(`document.getElementById('tsDtp')?.classList.contains('open')`, 'ts picker opened');
+  const dtpTrapOk = await ev(`(() => {
+    const done = document.getElementById('tsDtpDone');
+    done.focus();
+    done.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    return document.getElementById('tsDtpPanel').contains(document.activeElement);
+  })()`);
+  ok('ts date-time dialog traps Tab inside open panel', dtpTrapOk);
+  drainErrors('ts UX');
 
   await load('/ipdns/', 'ipdns UX');
   await ev(`window.dispatchEvent(new Event('offline'))`);

@@ -223,12 +223,16 @@ export function initDiffTool() {
   function renderSideBySide(ops, delPair, addPair) {
     const side = document.createElement('div');
     side.className = 'diff-side';
-    side.setAttribute('role', 'list');
+    side.setAttribute('role', 'table');
+    side.setAttribute('aria-label', 'Side-by-side diff');
     const head = document.createElement('div');
     head.className = 'diff-side-head';
+    head.setAttribute('role', 'row');
     const aHead = document.createElement('span');
+    aHead.setAttribute('role', 'columnheader');
     aHead.textContent = 'A (original)';
     const bHead = document.createElement('span');
+    bHead.setAttribute('role', 'columnheader');
     bHead.textContent = 'B (changed)';
     head.append(aHead, bHead);
     side.appendChild(head);
@@ -239,7 +243,7 @@ export function initDiffTool() {
       const cell = document.createElement('div');
       cell.className = 'diff-side-cell' + (op ? ` diff-${op.type}` : '');
       cell.dataset.side = sideName;
-      cell.setAttribute('role', 'listitem');
+      cell.setAttribute('role', 'cell');
       const gutter = document.createElement('span');
       gutter.className = 'diff-gutter';
       gutter.setAttribute('aria-hidden', 'true');
@@ -265,6 +269,7 @@ export function initDiffTool() {
       if (ops[k].type === 'same') {
         const row = document.createElement('div');
         row.className = 'diff-side-row';
+        row.setAttribute('role', 'row');
         row.appendChild(makeCell(ops[k], null, oldLine + 1, 'A'));
         row.appendChild(makeCell(ops[k], null, newLine + 1, 'B'));
         side.appendChild(row);
@@ -281,6 +286,7 @@ export function initDiffTool() {
         const a = adds[p];
         const row = document.createElement('div');
         row.className = 'diff-side-row';
+        row.setAttribute('role', 'row');
         row.appendChild(makeCell(d ? d.op : null, d ? delPair.get(d.i) : null, oldLine + 1, 'A'));
         row.appendChild(makeCell(a ? a.op : null, a ? addPair.get(a.i) : null, newLine + 1, 'B'));
         side.appendChild(row);

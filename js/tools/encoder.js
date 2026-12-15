@@ -186,7 +186,7 @@ export function detectFormat(raw) {
   const s = String(raw == null ? '' : raw).trim();
   if (!s || s.length > 2000) return null;
   if (/%[0-9A-Fa-f]{2}/.test(s)) return { format: 'url', label: 'URL-encoded' };
-  if (/&(#\d{1,7}|#x[\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/.test(s)) return { format: 'html', label: 'HTML entities' };
+  if (/&(#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/.test(s)) return { format: 'html', label: 'HTML entities' };
   const nospace = s.replace(/\s+/g, '');
   if (nospace.length >= 16 && /^[01]+$/.test(nospace) && nospace.length % 8 === 0) return { format: 'bin', label: 'Binary' };
   // Hex hint needs at least one a–f letter: all-digit strings (timestamps,
@@ -374,7 +374,7 @@ export function initEncoderTool() {
       encSuppressLive = false;
       encOutput.textContent = 'Output will appear here.';
       encOutput.classList.add('empty');
-      encLastOp = null;
+      encLastOp = encLiveMode ? encOp(encLastDir) : null;
       syncEncActions();
       encInput.focus();
       toast('Example loaded — choose a format, then click Encode or Decode');
