@@ -142,7 +142,19 @@ if (checkOnly) {
   process.exit(0);
 }
 
-rmSync(DIST, { recursive: true, force: true });
+try {
+  rmSync(DIST, { recursive: true, force: true });
+} catch (err) {
+  // On Windows, an open directory handle (e.g. Explorer/terminal in dist/) locks
+  // removing dist/ itself even when every entry inside it can be cleared cleanly.
+  if ((err.code === 'EPERM' || err.code === 'EBUSY') && existsSync(DIST)) {
+    for (const name of readdirSync(DIST)) {
+      rmSync(join(DIST, name), { recursive: true, force: true });
+    }
+  } else {
+    throw err;
+  }
+}
 mkdirSync(DIST, { recursive: true });
 
 let copied = 0;

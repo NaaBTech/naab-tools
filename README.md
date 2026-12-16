@@ -5,7 +5,7 @@
 [![Documentation lint](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml)
 [![CodeQL](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/NaaBTech/naab-tools/badge)](https://scorecard.dev/viewer/?uri=github.com/NaaBTech/naab-tools)
-[![Version](https://img.shields.io/badge/version-1.0.0-informational.svg)](./VERSION)
+[![Version](https://img.shields.io/badge/version-1.1.0-informational.svg)](./VERSION)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
@@ -18,7 +18,7 @@
   <img src="./assets/og-image.png" alt="NaaB Tools — Fast. Private. Browser-native. Free developer and security tools running 100% client-side." width="760">
 </a>
 
-**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.0.0](https://github.com/NaaBTech/naab-tools/releases/tag/v1.0.0)** · **[Security Policy](./SECURITY.md)**
+**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.1.0](https://github.com/NaaBTech/naab-tools/releases/tag/v1.1.0)** · **[Security Policy](./SECURITY.md)**
 
 </div>
 
@@ -343,7 +343,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v9`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v12`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -390,12 +390,12 @@ for each of the 17 tools.
 ### 🏷️ Versioning & Release Workflow
 
 - The product version lives in [`VERSION`](./VERSION) — currently
-  **`1.0.0`**, released `2026-12-01`. (No `package.json` exists by policy: this
+  **`1.1.0`**, released `2026-12-16`. (No `package.json` exists by policy: this
   is a zero-dependency static site, so there is nothing to keep in sync.)
 - Every release ships as a semantic version update (`PATCH` / `MINOR` / `MAJOR`
   per SemVer) — bump `VERSION`, add a dated section at the top of `CHANGELOG.md`,
   bump `SW_VERSION` in `sw.js` when static shell assets change (`node scripts/release.mjs --bump-sw`),
-  and tag the commit (`git tag v1.0.1`).
+  and tag the commit (`git tag v1.1.1`).
 - `python scripts/validate.py` enforces the bookkeeping: `VERSION` must be
   `MAJOR.MINOR.PATCH` and `CHANGELOG.md` must contain a `## [x.y.z]` entry.
 

@@ -8,9 +8,33 @@ and the product version in [`VERSION`](./VERSION) follows
 
 ## [Unreleased]
 
-Deep-audit hardening pass (security, correctness, accessibility, performance,
-CI wiring) on top of the post-1.0.0 feature commits (AES background worker,
-HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
+Nothing yet.
+
+## [1.1.0] - 2026-12-16
+
+Minor release combining post-1.0.0 feature additions (compact mobile topbar,
+AES/HMAC Web Workers, HMAC-SHA3, RS*/PS*/ES* JWT verification, in-memory Undo
+with `Ctrl/Cmd+Z`, Contact Open Issue option, and release/deploy tooling) with
+multiple rounds of deep-audit security, correctness, accessibility, and CI
+hardening (`SW_VERSION` bumped to `naab-v12`).
+
+### Added
+
+- **Compact mobile topbar**: single-row responsive header on mobile screens with
+  scroll auto-hide and expandable search (`feat(ui)`, #11).
+- **JWT asymmetric verification & diagnostics**: browser-native `RS*`, `PS*`, and
+  `ES*` signature verification (single/multi-line SPKI PEM and JWK), live
+  expiration countdown, and strict security checks (#17, #20, #23).
+- **AES & Hash Web Workers + HMAC-SHA3**: cancellable background Web Workers for
+  AES-256-GCM and large HMAC computations plus HMAC-SHA3 (256/512) (#17, #20).
+- **In-memory Undo (`Ctrl/Cmd+Z`)**: 8-second Undo bar after Clear actions and
+  layout-independent `KeyZ` shortcut support (#17, #20, #23).
+- **Contact page**: added an **Open an Issue** card linking to GitHub issue
+  templates for bug reports and feature requests.
+- **Release & deploy engineering**: added `dist/` bundle builder & verifier
+  (`build-dist.mjs`), live origin verifier (`verify-deploy.mjs`), shared-shell
+  synchronizer (`sync-shell.mjs`), precache budget tracker
+  (`precache-budget.mjs`), and safe Dependabot auto-merge (#13, #20).
 
 ### Security
 
@@ -103,7 +127,7 @@ HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
 
 ### Fixed — second deep-audit pass
 
-- **Service Worker (`naab-v10`)**: fetches now match only the current
+- **Service Worker (`naab-v12`)**: fetches now match only the current
   version's cache (the previous unscoped `caches.match` could resurrect the
   old shell during the install/activate overlap), static runtime caching is
   shell-only with canonical query-stripped keys (no unbounded growth from
@@ -113,9 +137,9 @@ HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
   instead of activating a holey shell over the intact old cache, Range
   requests bypass the worker, navigation puts are registered with
   `waitUntil`, and unknown offline paths render the 404 page instead of a
-  offline paths render the 404 page instead of a soft-200 Home, query-string
-  offline navigations resolve via `ignoreSearch`, and redirected responses
-  are skipped before caching (`!res.redirected`). SW_VERSION bumped to `naab-v10`.
+  soft-200 Home, query-string offline navigations resolve via `ignoreSearch`,
+  and redirected responses are skipped before caching (`!res.redirected`).
+  `SW_VERSION` bumped to `naab-v12`.
 - **Regex tester**: closed two ReDoS guard bypasses — lazy adjacent
   quantifiers (`a*?a*?b`, ~40s on 8k chars of live-test input) now count as
   a quantified pair, and doubly-wrapped alternations (`((a|aa))+$`) are
@@ -236,6 +260,17 @@ HMAC-SHA3, JWT upgrades, undo/abort state hardening, batch/live codecs).
   `.cat-menu li.active` variants); stale docstring claims corrected in
   `init-smoke.mjs`; README architecture tree and adding-a-tool checklist
   completed.
+- **Round-3 deep-audit & release fixes**: added strict ASN.1 DER / X.509 /
+  JWK `use` / single-line PEM protections in JWT, ES2025 `(?i:...)` and
+  non-ASCII named group + `|`/`\s` fixes in Regex ReDoS checks, canonical Base64
+  padding parity across `utils.js` & `aes.js`, IPv6 PHP bracket + Teredo/Discard/
+  Benchmarking blocks, synchronized `crontab`/`chmod`/`hash`/`encoder` UI
+  states, `#tsDtpPanel` Tab trap, side-by-side Diff table ARIA semantics, CIDR
+  `scope="col"`, labelled Dork sidebar, decoupled `.field-hint` descriptions,
+  FAQ/JSON-LD accuracy updates across tool pages, `verify-deploy.mjs` punycode/
+  `Expires` fixes, `compliance-check.py --check-pr-head`, UTC commit-date
+  normalization in `bump-sitemap.cjs`, and Windows `EPERM`/`EBUSY` cleanup
+  fallback in `build-dist.mjs` (#22, #23).
 
 ## [1.0.0] - 2026-12-01
 
