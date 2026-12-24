@@ -211,11 +211,13 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
     // Absent path key keeps the default; an explicitly EMPTY path produces
     // no command at all (silently substituting /var/www/html when the user
     // cleared the field would target a directory they didn't choose).
-    p = path.path === undefined ? '/var/www/html' : String(path.path ?? '').trim();
+    // Paths are NOT trimmed: leading/trailing spaces are legal filename
+    // characters, and silently trimming would target a different file.
+    p = path.path === undefined ? '/var/www/html' : String(path.path ?? '');
     rec = Boolean(path.recursive);
     verbose = Boolean(path.verbose);
   } else {
-    p = String(path ?? '').trim();
+    p = String(path ?? '');
     rec = Boolean(isRecursive);
   }
   if (!p) return '';
@@ -232,17 +234,26 @@ export function buildChmodCommand(octalStr, path = '/var/www/html', isRecursive 
   parseOctalDigits(oct);
   const inner = p.length >= 2 ? p.slice(1, -1) : '';
   // Accept pre-quoted paths only when their delimiters cannot break out or expand:
-  // single quotes cannot contain `'`, and double quotes must not contain unescaped `"`, `$`, `` ` ``, or trailing `\`.
+  // single quotes cannot contain `'`, and double quotes must not contain unescaped `"`, `$`, `` ` ``, `!` (interactive-shell history expansion), or trailing `\`.
   const isQuoted = p.length >= 2 && (
     (p.startsWith("'") && p.endsWith("'") && !inner.includes("'")) ||
-    (p.startsWith('"') && p.endsWith('"') && !/(^|[^\\])(\\\\)*["$`]/.test(inner) && !/(^|[^\\])(\\\\)*\\$/.test(inner))
+    (p.startsWith('"') && p.endsWith('"') && !/(^|[^\\])(\\\\)*["$`!]/.test(inner) && !/(^|[^\\])(\\\\)*\\$/.test(inner))
   );
-  const needsShellQuote = /[\s"'$`;&|()<>*?\[\]\\#~!{}]/.test(p);
-  const target = (needsShellQuote && !isQuoted) ? `"${p.replace(/([\\"$`])/g, '\\$1')}"` : p;
+  const needsShellQuote = /[\s"'$`;&|()<>*?\[\]\\#~!{}]/.test(p) || p.startsWith('=');
+  // A double-quoted path rejected only for `!` ("/tmp/a!b") is re-quoted
+  // with single quotes around the INNER path — single-quoting the whole
+  // input would make the double quotes literal filename characters.
+  const requoteInner = !isQuoted && p.startsWith('"') && p.endsWith('"') && p.length >= 2 &&
+    inner.includes('!') && !/(^|[^\\])(\\\\)*["$`]/.test(inner) && !inner.includes('\\');
+  // Single quotes: nothing expands inside them — double quotes still allow
+  // $/`/! history expansion.
+  const target = requoteInner
+    ? `'${inner.replace(/'/g, `'\\''`)}'`
+    : ((needsShellQuote && !isQuoted) ? `'${p.replace(/'/g, `'\\''`)}'` : p);
   // A path starting with '-' would be parsed by chmod as its own option
   // (-R recursion, --reference=…) even when shell-quoted — the `--` separator
   // forces operand position. Check the effective (unquoted) path text.
-  const effectivePath = isQuoted ? inner : p;
+  const effectivePath = (isQuoted || requoteInner) ? inner : p;
   const dashDash = effectivePath.startsWith('-') ? ' --' : '';
   return `chmod ${flagStr}${oct}${dashDash} ${target}`;
 }
@@ -262,11 +273,21 @@ export function initChmodTool() {
   const copyBtn = $('chmodCopy');
   const errorBox = $('chmodError');
   let currentOctal = '755';
+  // False while the octal/symbolic field is cleared or half-typed: the
+  // visible command then belongs to the previous mode, so it is marked
+  // stale and Copy stays disabled instead of exporting the old command.
+  let modeValid = true;
+
+  function setModeStale(stale) {
+    modeValid = !stale;
+    if (commandOutput) commandOutput.classList.toggle('is-stale', !!stale);
+    if (copyBtn) copyBtn.disabled = !!stale || !(commandOutput && commandOutput.textContent);
+  }
 
   function clearFieldErrors() {
     if (octalInput) octalInput.removeAttribute('aria-invalid');
     if (symbolicInput) symbolicInput.removeAttribute('aria-invalid');
-    if (copyBtn) copyBtn.disabled = false;
+    if (copyBtn) copyBtn.disabled = !modeValid || !(commandOutput && commandOutput.textContent);
     if (errorBox) {
       errorBox.textContent = '';
       errorBox.classList.add('is-hidden');
@@ -275,7 +296,7 @@ export function initChmodTool() {
 
   function showFieldError(inputEl, msg) {
     if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
-    if (copyBtn) copyBtn.disabled = true;
+    setModeStale(true);
     if (errorBox) {
       errorBox.textContent = msg;
       errorBox.classList.remove('is-hidden');
@@ -319,6 +340,8 @@ export function initChmodTool() {
       const sym = octalToSymbolic(octalVal);
       const m = octalToMatrix(octalVal);
       currentOctal = octalVal.trim();
+      modeValid = true;
+      if (commandOutput) commandOutput.classList.remove('is-stale');
       clearFieldErrors();
       setCheckboxesFromMatrix(m);
       if (symbolicInput && source !== 'symbolic') symbolicInput.value = sym;
@@ -329,7 +352,7 @@ export function initChmodTool() {
       const path = pathInput ? pathInput.value : '';
       const cmd = buildChmodCommand(currentOctal, path, isRec);
       if (commandOutput) commandOutput.textContent = cmd;
-      if (copyBtn) copyBtn.disabled = !cmd;
+      if (copyBtn) copyBtn.disabled = !cmd || !modeValid;
     } catch {
       // Handled by caller validation
     }
@@ -351,6 +374,7 @@ export function initChmodTool() {
       const val = octalInput.value.trim();
       if (!val) {
         clearFieldErrors();
+        setModeStale(true);
         return;
       }
       if (/^[0-7]{1,4}$/.test(val)) {
@@ -366,6 +390,7 @@ export function initChmodTool() {
       const raw = symbolicInput.value.trim();
       if (!raw) {
         clearFieldErrors();
+        setModeStale(true);
         return;
       }
       if (raw.length < 9) {
@@ -373,6 +398,7 @@ export function initChmodTool() {
           showFieldError(symbolicInput, 'Invalid character in symbolic notation (expected -, d, l, r, w, x, s, or t).');
         } else {
           clearFieldErrors();
+          setModeStale(true);
         }
         return;
       }
@@ -391,7 +417,7 @@ export function initChmodTool() {
       const isRec = recursiveSwitch ? recursiveSwitch.checked : false;
       const cmd = buildChmodCommand(currentOctal, pathInput.value, isRec);
       if (commandOutput) commandOutput.textContent = cmd;
-      if (copyBtn) copyBtn.disabled = !cmd;
+      if (copyBtn) copyBtn.disabled = !cmd || !modeValid;
     });
   }
 
@@ -400,7 +426,7 @@ export function initChmodTool() {
       const path = pathInput ? pathInput.value : '';
       const cmd = buildChmodCommand(currentOctal, path, recursiveSwitch.checked);
       if (commandOutput) commandOutput.textContent = cmd;
-      if (copyBtn) copyBtn.disabled = !cmd;
+      if (copyBtn) copyBtn.disabled = !cmd || !modeValid;
     });
   }
 
@@ -418,6 +444,7 @@ export function initChmodTool() {
 
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
+      if (!modeValid) { toast('Enter a valid mode first — the shown command is stale'); return; }
       const cmd = commandOutput ? commandOutput.textContent : '';
       if (cmd) {
         const ok = await copyText(cmd);

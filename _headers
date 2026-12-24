@@ -4,6 +4,11 @@
 # pattern in either host's syntax); their headers are the indented lines below.
 # Keep connect-src in sync with .htaccess and ipdns/index.html meta CSP
 # (scripts/validate.py checks the three-way parity).
+# Parity limits: _headers cannot express .htaccess's RedirectMatch blocks
+# (secret/backup files such as *.bak, *.log, .envrc) or its method guard,
+# and neither file can refuse TRACE (that needs server-level TraceEnable
+# Off on Apache). On Pages/Netlify those files must simply never deploy —
+# the release/dist checks are the guard there.
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff

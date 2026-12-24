@@ -106,8 +106,10 @@ cover OS color mapping or `forced-color-adjust` quirks.
 (workflow dispatch, `origin` input) or on a successful `deployment_status` for
 a production/GitHub Pages environment. It checks deployed bytes against the
 repository, content types, SW version, canonical origin, sitemap/robots/
-security.txt, headers and 404 behavior. Exit 2 (DNS/connection/TLS) is shown
-as a warning, not a deployment defect; exit 1 is a real mismatch. It needs no
+security.txt, headers and 404 behavior. Exit 2 (DNS/connection only) is shown
+as a warning, not a deployment defect; exit 1 is a real mismatch — including
+TLS certificate/configuration errors (expired/untrusted cert), which are
+deployment defects, never network-inconclusive. It needs no
 secrets. Repository/environment variable `DEPLOY_ORIGIN` overrides the default
 origin.
 

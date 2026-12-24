@@ -120,4 +120,36 @@ scenario('a bump committed together with its change passes', 0, (root) => {
   git(root, ['commit', '-q', '-m', 'bump v2 + app']);
 });
 
+scenario('rolling back below the max shipped version fails even when clean', 1, (root) => {
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v5'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'bump v5']);
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v3'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'rollback v3']);
+});
+scenario('reusing the max shipped version for new changes fails', 1, (root) => {
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v5'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'bump v5']);
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v3'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'rollback v3']);
+  fs.appendFileSync(path.join(root, 'css/style.css'), 'h1{}\n');
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v5')); // reuse, not > max
+});
+scenario('bumping past the max shipped version covers changes', 0, (root) => {
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v5'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'bump v5']);
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v3'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'rollback v3']);
+  fs.appendFileSync(path.join(root, 'css/style.css'), 'h1{}\n');
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v6'));
+});
+ok('--gate-only refuses --bump-sw without mutating sw.js', () => {
+  const root = makeRepo();
+  try {
+    const before = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'release.mjs'), '--gate-only', '--bump-sw'], { cwd: root, encoding: 'utf8' });
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.equal(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), before);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 console.log(`\n${pass} passed${process.exitCode ? ', failures above' : ''}`);

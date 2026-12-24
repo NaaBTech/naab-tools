@@ -18,11 +18,16 @@
  *
  * Exit codes — deliberately three-way, because "the network filters DoH" and
  * "the provider changed its JSON" need different reactions:
- *   0  verified: at least one provider answered correctly, none misbehaved
+ *   0  verified: EVERY provider x type combination (A/AAAA/MX/TXT) plus
+ *      every provider's NXDOMAIN probe answered with the expected shape.
+ *      The queried name must be a known name that really has MX and TXT
+ *      records (example.com does); an empty MX/TXT answer for it is a
+ *      shape failure, not a pass.
  *   1  a provider answered with an unexpected shape (regexes/UI need a fix)
- *   2  inconclusive: no provider was reachable (many ISPs and corporate
- *      networks block dns.google / cloudflare-dns.com / doh.sb);
- *      re-run from an unfiltered network before drawing conclusions
+ *   2  inconclusive: anything short of the full matrix answered (partial
+ *      coverage is never "verified" — many ISPs and corporate networks
+ *      block dns.google / cloudflare-dns.com / doh.sb); re-run from an
+ *      unfiltered network before drawing conclusions
  */
 import { normalizeDohAnswer, summarizeDohResults } from '../js/tools/ipdns.js';
 
@@ -37,6 +42,11 @@ const TIMEOUT = 8000;
 
 let pass = 0;
 let answered = 0;
+// Full-matrix accounting: exit 0 requires every expected combination to
+// have answered with the expected shape, not merely "some provider did".
+const TYPES = ['A', 'AAAA', 'MX', 'TXT'];
+const EXPECTED = PROVIDERS.length * (TYPES.length + 1); // + NXDOMAIN probe
+let verifiedCombos = 0;
 const shapeErrors = [];
 const transportErrors = [];
 function ok(msg) {
@@ -57,8 +67,21 @@ async function fetchDoh(url) {
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
   try {
     const res = await fetch(url, { headers: { Accept: 'application/dns-json' }, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    if (!res.ok) {
+      // Transient gateway/rate-limit/proxy errors (429/502/503/504/407/403)
+      // are environment/network conditions, not provider schema drift.
+      // Other 4xx/5xx statuses (400/404/410/500) signal moved/broken endpoints.
+      const err = new Error(`HTTP ${res.status}`);
+      if (![403, 407, 429, 502, 503, 504].includes(res.status)) err.shape = true;
+      throw err;
+    }
+    try {
+      return await res.json();
+    } catch {
+      const err = new Error('response was not JSON');
+      err.shape = true;
+      throw err;
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -69,20 +92,29 @@ const q = (host, type) => `name=${encodeURIComponent(host)}&type=${type}`;
 console.log(`== DoH provider check (${name}) ==\n`);
 
 const rows = [];
+const answeredProviders = new Set();
 for (const [label, url] of PROVIDERS) {
-  for (const type of ['A', 'AAAA', 'MX', 'TXT']) {
+  for (const type of TYPES) {
     let data;
     try {
       data = await fetchDoh(url(q(name, type)));
       answered++;
+      answeredProviders.add(label);
     } catch (e) {
-      unreachable(`${label} ${type}: ${String((e && e.message) || e)}`);
+      const msg = `${label} ${type}: ${String((e && e.message) || e)}`;
+      if (e && e.shape) shape(msg); else unreachable(msg);
       continue;
     }
     const row = normalizeDohAnswer(type, data);
-    rows.push({ provider: label, ...row });
+    rows.push({ provider: label, success: true, ...row });
     if (row.count === 0 && row.dnsStatus !== 0) {
       shape(`${label} ${type}: no records and Status=${row.dnsStatus} for a name that resolves`);
+      continue;
+    }
+    // Empty MX/TXT for a known name that has both is shape drift (or a
+    // provider silently dropping record types), never a pass.
+    if ((type === 'MX' || type === 'TXT') && row.count === 0) {
+      shape(`${label} ${type}: empty answer for a known name with ${type} records`);
       continue;
     }
     // Anywhere in the joined answers, not just first: a CNAME (or a provider
@@ -91,6 +123,7 @@ for (const [label, url] of PROVIDERS) {
       shape(`${label} A: unexpected answer shape "${row.answers.slice(0, 60)}"`);
       continue;
     }
+    verifiedCombos++;
     ok(`${label} ${type}: ${row.count} record(s), Status=${row.dnsStatus}`);
   }
 }
@@ -102,12 +135,14 @@ for (const [label, url] of PROVIDERS) {
   try {
     data = await fetchDoh(url(q(NX, 'A')));
     answered++;
+    answeredProviders.add(label);
   } catch (e) {
-    unreachable(`${label} NXDOMAIN probe: ${String((e && e.message) || e)}`);
+    const msg = `${label} NXDOMAIN probe: ${String((e && e.message) || e)}`;
+    if (e && e.shape) shape(msg); else unreachable(msg);
     continue;
   }
   const row = normalizeDohAnswer('A', data);
-  if (row.count === 0 && row.dnsStatus === 3) ok(`${label} NXDOMAIN classified as Status 3`);
+  if (row.count === 0 && row.dnsStatus === 3) { verifiedCombos++; ok(`${label} NXDOMAIN classified as Status 3`); }
   else shape(`${label} NXDOMAIN: Status=${row.dnsStatus}, records=${row.count}`);
 }
 
@@ -123,6 +158,14 @@ if (shapeErrors.length) {
   console.log('\nshape failures (parser/UI needs a fix):');
   for (const f of shapeErrors) console.log(` - ${f}`);
   process.exit(1);
+}
+if (verifiedCombos < EXPECTED) {
+  // Partial coverage is inconclusive, never "verified": one provider (or
+  // one record type, or the NXDOMAIN probe) answering while the rest are
+  // unreachable says nothing about the silent combinations.
+  console.log(`\nINCONCLUSIVE: only ${verifiedCombos}/${EXPECTED} provider/type/probe combinations verified (${answeredProviders.size}/${PROVIDERS.length} providers answered at all).`);
+  console.log('Re-run from an unfiltered network to verify every provider and record type.');
+  process.exit(2);
 }
 if (answered === 0) {
   console.log('\nINCONCLUSIVE: no provider was reachable from this network.');

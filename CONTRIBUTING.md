@@ -81,20 +81,26 @@ By adding a `Signed-off-by` trailer to your commit, you certify the standard [De
 All changes must pass our automated quality gates:
 
 ```bash
-# 1. Structural, SEO, CSP, PWA, and hygiene validator
-python scripts/validate.py
+# One command for every gate below (sitemap bump + SW gate + all suites):
+node scripts/release.mjs            # --skip-e2e when no Chrome is available
 
-# 2. Behavioral unit and logic regression tests
-node scripts/behavioral-tests.mjs
-
-# 3. Headless init smoke tests across all tools
-node scripts/init-smoke.mjs
-
-# 4. Sitemap freshness check
-node scripts/bump-sitemap.cjs --check
-
-# 5. Offline precache byte-budget verification
-node scripts/precache-budget.mjs
+# …or individually:
+python scripts/validate.py          # structural, SEO, CSP, PWA, hygiene
+node scripts/behavioral-tests.mjs   # behavioral unit/logic regression tests
+node scripts/init-smoke.mjs         # headless init smoke across all tools
+node scripts/sync-shell.mjs --check # shared header/sidebar/footer parity
+python scripts/compliance-check.py  # licence/SPDX/DCO/legal-policy audit
+node scripts/bump-sitemap.cjs --check   # sitemap lastmod freshness
+node scripts/precache-budget.mjs    # offline precache byte budget
+node scripts/test-sitemap.cjs       # sitemap generator fixtures
+node scripts/test-precache-budget.mjs   # precache budget fixtures
+node scripts/test-release-gate.mjs  # SW cache-version gate fixtures
+node scripts/test-build-dist.mjs    # dist builder fail-closed fixtures
+node scripts/build-dist.mjs         # build the dist/ deploy bundle
+node scripts/build-dist.mjs --check # …and verify it is in sync
+# E2E (real Chrome over CDP; serve the repo root on :8123 first):
+python -m http.server 8123 &
+node scripts/e2e-smoke.mjs
 ```
 
 ### Step 5: Submit Pull Request

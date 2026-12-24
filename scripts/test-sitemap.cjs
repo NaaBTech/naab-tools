@@ -185,6 +185,14 @@ try {
   r = run([], '2030-06-14');
   dates = lastmods();
   ok('cross-midnight offset commit date normalizes to UTC', dates['/privacy/'] === '2030-05-01', JSON.stringify(dates['/privacy/']));
+
+  // A foreign-host loc with a familiar pathname must be rejected, not
+  // inherit the mapped page's lastmod.
+  const goodXml = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');
+  write('sitemap.xml', goodXml.replace('https://naabtools.ir/hash/', 'https://evil.example/hash/'));
+  r = run([], '2030-06-15');
+  ok('foreign-host loc is rejected', r.status === 1 && /canonical origin/.test(r.stderr), r.stderr.slice(0, 200));
+  write('sitemap.xml', goodXml);
 } finally {
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* ignore */ }
 }

@@ -30,18 +30,31 @@ const enc = (s) => encodeURIComponent(String(s));
 // UTM/future ? params must never leak into Share). Works on https,
 // localhost and file://.
 export function cleanShareUrl() {
+  // Prefer the page's declared canonical URL: it is the true clean form
+  // (apex host, trailing slash) even when the visitor arrived via www, a
+  // mirror/staging origin, or /encoder/index.html.
+  try {
+    const link = document.querySelector('link[rel="canonical"]');
+    const href = link && link.href;
+    if (href) {
+      const c = new URL(href);
+      if (c.protocol === 'https:' || c.protocol === 'http:') return c.origin + c.pathname;
+    }
+  } catch { /* fall through to location-derived form */ }
   try {
     const u = new URL(window.location.href);
-    // file:// has no real origin ("null" string): fall through to the
-    // path-only form instead of sharing garbage like "null/D:/...".
-    if (u.protocol !== 'file:' && u.origin && u.origin !== 'null') {
-      return u.origin + u.pathname;
+    if ((u.protocol === 'https:' || u.protocol === 'http:') && u.origin && u.origin !== 'null') {
+      // Normalize /tool/index.html (or .htm, any case) to the canonical /tool/ form.
+      const path = u.pathname.replace(/\/index\.html?$/i, '/');
+      return u.origin + path;
     }
-  } catch { /* fall through to the path-only form */ }
-  try {
-    return String(window.location.href.split('#')[0].split('?')[0]);
+    // file:// (or any non-http scheme): never share the raw local path —
+    // it leaks the username and directory structure to the share target.
+    // The canonical link above covers shipped pages; without one there is
+    // no safe public URL to share.
+    return '';
   } catch {
-    return String((window.location && window.location.href) || '');
+    return '';
   }
 }
 
@@ -107,6 +120,15 @@ function openFallbackMenu(btn) {
   copyItem.setAttribute('role', 'menuitem');
   copyItem.textContent = 'Copy link';
   copyItem.addEventListener('click', async () => {
+    // cleanShareUrl() is '' when there is no safe public URL (file:// page
+    // without a canonical link): copying '' and toasting success would
+    // silently clobber the clipboard with nothing.
+    if (!url) {
+      toast('No shareable link for this page');
+      closeMenu(btn, menu);
+      try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
+      return;
+    }
     const ok = await copyText(url);
     toast(ok ? 'Share link copied!' : 'Copy failed');
     closeMenu(btn, menu);
@@ -114,7 +136,7 @@ function openFallbackMenu(btn) {
   });
   menu.appendChild(copyItem);
 
-  for (const t of intentTargets(url, title)) {
+  for (const t of (url ? intentTargets(url, title) : [])) {
     const a = document.createElement('a');
     a.className = 'share-item';
     a.setAttribute('role', 'menuitem');
@@ -123,10 +145,12 @@ function openFallbackMenu(btn) {
     a.rel = 'noopener noreferrer';
     a.textContent = t.name;
     a.addEventListener('click', () => {
-      closeMenu(btn, menu);
-      // Removing the focused anchor would drop focus to <body>; return it
-      // to the Share button (same as the Copy-link path above).
-      try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
+      // Defer removal so older WebKit/Safari builds complete anchor navigation
+      // before the clicked element is detached from the DOM.
+      setTimeout(() => {
+        closeMenu(btn, menu);
+        try { btn.focus({ preventScroll: true }); } catch { /* best-effort */ }
+      }, 0);
     });
     menu.appendChild(a);
   }
@@ -201,7 +225,7 @@ function openFallbackMenu(btn) {
 async function sharePage(btn) {
   const url = cleanShareUrl();
   const title = document.title || 'NaaB Tools';
-  if (typeof navigator.share === 'function') {
+  if (typeof navigator.share === 'function' && url) {
     try {
       await navigator.share({ title, text: title, url });
       return;

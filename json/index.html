@@ -113,7 +113,7 @@
       "name": "Does formatting change my data?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No — only whitespace is rewritten. Key order and all values stay exactly as parsed."
+        "text": "Almost — only whitespace is rewritten for typical documents. Integer-like keys are reordered by JavaScript in the display (Copy then exports your original text verbatim, with a warning), duplicate keys keep the last value, and very long decimal fractions are float64 approximations."
       }
     },
     {
@@ -334,7 +334,7 @@
         </details>
         <details class="faq">
           <summary>Does formatting change my data?</summary>
-          <p>No — only whitespace is rewritten. Key order and all values stay exactly as parsed.</p>
+          <p>Almost — only whitespace is rewritten for typical documents. Integer-like keys are reordered by JavaScript in the display (Copy then exports your original text verbatim, with a warning), duplicate keys keep the last value, and very long decimal fractions are float64 approximations.</p>
         </details>
         <details class="faq">
           <summary>What happens with huge documents?</summary>
@@ -357,7 +357,7 @@
         <img class="logo" width="32" height="32" src="../assets/logo.svg" alt="NaaB Tools logo">
         <span>NaaB Tools</span>
       </div>
-      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Everything runs entirely in your browser — no data leaves your device.</p>
+      <p class="footer-desc">A growing collection of free online tools for developers, security researchers, and network engineers. Tools run in your browser — your data stays on your device, except for lookups you trigger (such as IP/DNS).</p>
       <div class="footer-powered">
         Powered by
         <a href="https://naabtech.ir" target="_blank" rel="noopener" title="NaaB Tech — Company Website">NaaB Tech</a>

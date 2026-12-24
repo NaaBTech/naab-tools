@@ -18,16 +18,17 @@ if (typeof globalThis.crypto === 'undefined') {
 import { isIPv4, isIPv6, isDomain, isHostname } from '../js/core/validators.js';
 import { ip2num, num2ip, cidrMask, isPrivateCidrTarget } from '../js/tools/cidr.js';
 import { hexEncode, hexDecode, rot13, baseNEncode, baseNDecode, detectFormat, urlDecode, encHtmlUnescape } from '../js/tools/encoder.js';
-import { md5, md5RawBytes, hmacMd5, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
+import { md5, md5RawBytes, hmacMd5, hmacMd5Bytes, sha3_pure, hmacSha3 } from '../js/tools/hash.js';
 import { deriveAesKey, buildV1Payload, parseAesPayload, parseLegacyPayload, AES_DEFAULT_ITERATIONS, AES_SALT_LEN, AES_IV_LEN, AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES } from '../js/tools/aes.js';
-import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature, critHeaderError } from '../js/tools/jwt.js';
+import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature, critHeaderError, collectJwtWarnings, hmacKeyByteLength, jwtKeyWarnings } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, b64urlToBytes, attachFileDrop } from '../js/core/utils.js';
-import { hasUnsafeIntegers, hasJsonOverflow, maxJsonDepth, findDuplicateKey, findJsonSyntaxError } from '../js/tools/json.js';
-import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
-import { diffLines, splitLines, wordDiff, formatDiffCopyLine, DIFF_MAX_LINES } from '../js/tools/diff.js';
+import { hasUnsafeIntegers, hasJsonOverflow, maxJsonDepth, findDuplicateKey, findJsonSyntaxError, jsonKeyOrderChanged } from '../js/tools/json.js';
+import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, maxOptionalChainRun, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
+import { diffLines, splitLines, wordDiff, formatDiffCopyLine, formatDiffCopy, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
-import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields } from '../js/tools/ipdns.js';
+import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields, readCappedText } from '../js/tools/ipdns.js';
+import { isValidContactEmail } from '../js/tools/contact.js';
 import { tokenizeLine, tokenizeLines, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 import { formatOneUuid } from '../js/tools/uuid.js';
 import { parseCron, explainCron, getNextCronRuns } from '../js/tools/crontab.js';
@@ -74,6 +75,9 @@ eq('html out-of-range becomes FFFD', encHtmlUnescape('&#x110000;'), '�');
 eq('html AMP uppercase decodes', encHtmlUnescape('&AMP;'), '&');
 eq('html mixed-case stays literal', encHtmlUnescape('&Amp;'), '&Amp;');
 eq('html nbsp is U+00A0', encHtmlUnescape('a&nbsp;b').charCodeAt(1), 0xA0);
+eq('html named eacute/gamma/infin', encHtmlUnescape('&eacute;&gamma;&infin;'), 'éγ∞');
+eq('html named ne/le/frac12/sup2', encHtmlUnescape('&ne;&le;&frac12;&sup2;'), '≠≤½²');
+eq('html Tab/NewLine', encHtmlUnescape('a&Tab;b&NewLine;c'), 'a\tb\nc');
 
 // --- cidr ---
 eq('ip2num', ip2num('192.168.1.0'), 3232235776);
@@ -204,6 +208,8 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
   // Whole-token scanning: fraction digits must not be rescanned as a plain
   // integer (false alarm), and float64-overflowing exponents are unsafe.
   eq('long fraction not unsafe', hasUnsafeIntegers('{"a": 0.12345678901234567890}'), false);
+eq('json integer-key reorder detected', jsonKeyOrderChanged('{"b":1,"2":2,"a":3}', JSON.parse('{"b":1,"2":2,"a":3}')), true);
+eq('json normal key order kept', jsonKeyOrderChanged('{"a":{"x":1},"b":2}', JSON.parse('{"a":{"x":1},"b":2}')), false);
   eq('overflow exponent unsafe', hasUnsafeIntegers('{"a": 1e999}'), true);
   eq('negative overflow unsafe', hasUnsafeIntegers('{"a": -1e999}'), true);
   eq('finite exponent safe', hasUnsafeIntegers('{"a": 1e308}'), false);
@@ -233,6 +239,8 @@ eq('bigint unsafe', hasUnsafeIntegers('{"id": 9007199254745993}'), true);
   eq('cidr unicast 223 not classified', isPrivateCidrTarget('223.0.0.1'), false);
   // Crontab: value/step expands from the value; */1 is unrestricted (Vixie).
   eq('cron 5/15 expands', parseCron('5/15 * * * *').parsed.minutes.join(','), '5,20,35,50');
+  eq('cron wrapped range step continues', parseCron('50-10/7 * * * *').parsed.minutes.join(','), '4,50,57');
+  eq('cron explain star-list dom', explainCron('0 12 *,15 * 1'), 'At 12:00 (12:00 PM), on Monday.');
   eq('cron dom */1 dow restricted', getNextCronRuns('0 12 */1 * 1', new Date(2024, 0, 1, 0, 0), 3).map((d) => d.getDate()).join(','), '1,8,15');
   eq('cron dow */1 dom restricted', getNextCronRuns('0 12 15 * */1', new Date(2024, 0, 1, 0, 0), 2).map((d) => d.getDate()).join(','), '15,15');
   // Vixie star-flag: */2 is a star field AND-ed over its expanded set —
@@ -303,6 +311,7 @@ eq('md5("abc")', md5('abc'), '900150983cd24fb0d6963f7d28e17f72');
   }
 }
 eq('hmac-md5 RFC2202', hmacMd5('key', 'The quick brown fox jumps over the lazy dog'), '80070713463e7749b90c2dc24911e275');
+eq('hmac-md5-bytes binary', hmacMd5Bytes(new Uint8Array([0x0b, 0x0b]), new Uint8Array([0x00, 0xff, 0xfe, 0x80])), '0d4aeb264291ba960155040bc834a49e');
 {
   const h = (bytes) => sha3_pure(256, bytes); // returns lowercase hex
   eq('sha3-256("")', h(te.encode('')), 'a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a');
@@ -449,6 +458,28 @@ ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
     let dupThrew = false;
     try { await verifyJwtSignature(`${dupHeader}.${payload}.${b64u(dupSig)}`, 'test-secret-123', 'HS256'); } catch (e) { dupThrew = /Duplicate header key/.test(e.message || ''); }
     ok('jwt duplicate header key refused by exported verifier', dupThrew);
+    // Header alg must match the requested alg (alg-confusion surface):
+    // an RS256-headed token HMAC-signed with the secret must not verify
+    // when the caller asks for HS256.
+    const rsHeader = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+    const rsSig = nodeCrypto.createHmac('sha256', 'test-secret-123').update(rsHeader + '.' + payload).digest();
+    let mismatchThrew = false;
+    try { await verifyJwtSignature(`${rsHeader}.${payload}.${b64u(rsSig)}`, 'test-secret-123', 'HS256'); } catch (e) { mismatchThrew = /Algorithm mismatch/.test(e.message || ''); }
+    ok('jwt header/requested alg mismatch refused', mismatchThrew);
+    // Correctly signed non-object payload is not a JWT.
+    const arrPayload = b64u('[1,2,3]');
+    const arrSig = nodeCrypto.createHmac('sha256', 'test-secret-123').update(header + '.' + arrPayload).digest();
+    let arrThrew = false;
+    try { await verifyJwtSignature(`${header}.${arrPayload}.${b64u(arrSig)}`, 'test-secret-123', 'HS256'); } catch (e) { arrThrew = /payload must be a JSON object/.test(e.message || ''); }
+    ok('jwt non-object payload refused', arrThrew);
+    // oct JWK: key is the decoded k value.
+    const octJwk = JSON.stringify({ kty: 'oct', k: b64u(Buffer.from('test-secret-123')) });
+    eq('jwt oct JWK self-verify', await verifyJwtSignature(token, octJwk, 'HS256'), true);
+    // ssh-rsa public key pasted as HMAC secret is confusion, not a secret.
+    let sshThrew = false;
+    try { await verifyJwtSignature(token, 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC7 user@host', 'HS256'); } catch (e) { sshThrew = /Algorithm Confusion Protection/.test(e.message || ''); }
+    ok('jwt ssh-rsa key rejected as HMAC secret', sshThrew);
+    eq('tsToUtc string NumericDate invalid', tsToUtc('1893456000'), null);
   }
 
   // ES256 / ES384 (PEM + JWK)
@@ -461,7 +492,9 @@ ok('12 algs supported', Object.keys(SUPPORTED_JWT_ALGORITHMS).length === 12);
   const ecPrivJwk = JSON.stringify(ec256.privateKey.export({ format: 'jwk' }));
   eq('ES256 PEM self-verify', await verifyJwtSignature(ecToken, ecPubPem, 'ES256'), true);
   eq('ES256 JWK self-verify', await verifyJwtSignature(ecToken, ecPubJwk, 'ES256'), true);
-  eq('ES256 private JWK strips d cleanly', await verifyJwtSignature(ecToken, ecPrivJwk, 'ES256'), true);
+  let privJwkErr = false;
+  try { await verifyJwtSignature(ecToken, ecPrivJwk, 'ES256'); } catch (e) { privJwkErr = /Private JWK rejected/.test(e.message); }
+  ok('ES256 private JWK rejected like private PEM', privJwkErr);
   let confErr = false;
   try { await verifyJwtSignature(token, ecPubJwk, 'HS256'); } catch (e) { confErr = /Algorithm Confusion Protection/.test(e.message); }
   ok('HMAC rejects asymmetric EC JWK (alg confusion)', confErr);
@@ -647,7 +680,8 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
   eq('slow shape a+b', hasSlowShape('a+b'), true);
   eq('slow shape a.*b.*c', hasSlowShape('a.*b.*c'), true);
   eq('slow shape wide classes', hasSlowShape('[a-z]+[0-9]+'), true);
-  eq('slow shape end-anchored is fine', hasSlowShape('a+$'), false);
+  eq('slow shape end-anchored a+$ is slow', hasSlowShape('a+$'), true);
+  eq('slow shape a+a?$ is slow', hasSlowShape('a+a?$'), true);
   eq('slow shape trailing quantifier is fine', hasSlowShape('\\w+'), false);
   eq('slow shape .+ is fine', hasSlowShape('.+'), false);
   eq('slow shape bounded repeat is fine', hasSlowShape('a{2,}'), false);
@@ -698,6 +732,17 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
   eq('rx optional chain refused', findMatches('a?'.repeat(25) + 'b', 'g', 'a'.repeat(25)).ok, false);
   eq('nested two optionals allowed', hasNestedQuantifier('a?a?b'), false);
   eq('nested disjoint optionals allowed', hasNestedQuantifier('a?b?c?d'), false);
+  // Guard-bypass regressions (deep audit): anchored body with a wildcard
+  // middle, Unicode property escapes, v-flag nested class sets, named
+  // backreferences, and grouped optional/adjacent quantifiers.
+  eq('nested anchored wildcard body flagged', hasNestedQuantifier('(a.*b)+$'), true);
+  eq('nested property-escape pair flagged', hasNestedQuantifier(String.raw`\p{L}+\p{L}+\p{L}+$`), true);
+  eq('nested v-flag set pair flagged', hasNestedQuantifier('[[a-z]&&[^e]]+[[a-z]&&[^e]]+$'), true);
+  eq('nested named backref with variable group flagged', hasNestedQuantifier(String.raw`(?<x>a+)\k<x>$`), true);
+  eq('nested grouped optional chain flagged', hasNestedQuantifier('(a?)'.repeat(20) + 'b'), true);
+  eq('nested grouped adjacent quantifiers flagged', hasNestedQuantifier('(a+)(a+)(a+)b'), true);
+  eq('nested anchored disjoint body allowed', hasNestedQuantifier('(-[a-z0-9]+)*'), false);
+  eq('rx anchored wildcard redos refused', findMatches(['(a.*', 'b)+$'].join(''), '', 'ab'.repeat(25) + '!').ok, false);
   // Escaped backslashes & character classes must not be misread as backrefs/quantifiers.
   eq('nested escaped-backslash literal 1+ allowed', hasNestedQuantifier(String.raw`\\1+`), false);
   eq('nested group + escaped-backslash 1 allowed', hasNestedQuantifier(String.raw`(a+)\\1`), false);
@@ -1084,15 +1129,15 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
   const cmd2 = buildChmodCommand('644', { verbose: true, path: 'file.txt' });
   eq('chmod build command verbose', cmd2, 'chmod -v 644 file.txt');
 
-  eq('chmod build command quotes spaced path', buildChmodCommand('644', { path: '/var/my app/index.html' }), 'chmod 644 "/var/my app/index.html"');
+  eq('chmod build command quotes spaced path', buildChmodCommand('644', { path: '/var/my app/index.html' }), "chmod 644 '/var/my app/index.html'");
   eq('chmod build command preserves quoted spaced path', buildChmodCommand('644', { path: '"/var/my app/index.html"' }), 'chmod 644 "/var/my app/index.html"');
   eq('chmod build command preserves safe single-quoted path', buildChmodCommand('644', { path: "'/var/my app/file.txt'" }), "chmod 644 '/var/my app/file.txt'");
   eq('chmod build command preserves escaped quote inside double quotes', buildChmodCommand('644', { path: '"/tmp/a\\"b"' }), 'chmod 644 "/tmp/a\\"b"');
-  eq('chmod build command quotes semicolon injection path', buildChmodCommand('755', { path: '/tmp/a;whoami' }), 'chmod 755 "/tmp/a;whoami"');
-  eq('chmod build command escapes $ and backticks', buildChmodCommand('755', { path: '/tmp/$HOME/`id`' }), 'chmod 755 "/tmp/\\$HOME/\\`id\\`"');
-  eq('chmod build command catches spoofed double-quote breakout', buildChmodCommand('755', { path: '"/tmp/a"; whoami "' }), 'chmod 755 "\\"/tmp/a\\"; whoami \\""');
-  eq('chmod build command catches double-quoted $ expansion', buildChmodCommand('755', { path: '"/tmp/$HOME"' }), 'chmod 755 "\\"/tmp/\\$HOME\\""');
-  eq('chmod build command catches spoofed single-quote breakout', buildChmodCommand('755', { path: "'/tmp/a'; whoami '" }), 'chmod 755 "\'/tmp/a\'; whoami \'"');
+  eq('chmod build command quotes semicolon injection path', buildChmodCommand('755', { path: '/tmp/a;whoami' }), "chmod 755 '/tmp/a;whoami'");
+  eq('chmod build command single-quotes $ and backticks', buildChmodCommand('755', { path: '/tmp/$HOME/`id`' }), "chmod 755 '/tmp/$HOME/`id`'");
+  eq('chmod build command catches spoofed double-quote breakout', buildChmodCommand('755', { path: '"/tmp/a"; whoami "' }), `chmod 755 '"/tmp/a"; whoami "'`);
+  eq('chmod build command catches double-quoted $ expansion', buildChmodCommand('755', { path: '"/tmp/$HOME"' }), `chmod 755 '"/tmp/$HOME"'`);
+  eq('chmod build command catches spoofed single-quote breakout', buildChmodCommand('755', { path: "'/tmp/a'; whoami '" }), "chmod 755 ''\\''/tmp/a'\\''; whoami '\\'''");
 }
 
 // --- fuzz: IPv4 algebra + mask complements ---
@@ -1106,6 +1151,85 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
     const m = cidrMask(p) >>> 0, w = (~cidrMask(p)) >>> 0;
     ok(`mask/wildcard /${p}`, ((m | w) >>> 0) === 0xFFFFFFFF);
     ok(`mask popcount /${p}`, m.toString(2).replace(/0/g, '').length === p);
+  }
+}
+
+// --- round-2 regressions -----------------------------------------------------
+{
+  // JSON key-order scanner: linear on quote-heavy strings, no 200k blind spot.
+  const quoteDoc = JSON.stringify({ a: '"'.repeat(16000) + ':'.repeat(16000), b: 1 });
+  eq('json key order quote-heavy unchanged', jsonKeyOrderChanged(quoteDoc, JSON.parse(quoteDoc)), false);
+  const manyKeys = '{' + Array.from({ length: 210000 }, (_, i) => `"k${i}":${i}`).join(',') + ',"b":1,"2":2}';
+  eq('json key order >200k keys still detected', jsonKeyOrderChanged(manyKeys, JSON.parse(manyKeys)), true);
+  eq('json unsafe 2e-324', hasUnsafeIntegers('[2e-324]'), true);
+  eq('json safe 5e-324', hasUnsafeIntegers('[5e-324]'), false);
+  eq('json unsafe 1.8e308', hasUnsafeIntegers('[1.8e308]'), true);
+  // Encoder HTML5 entities + legacy forms.
+  eq('encoder html5 entities', encHtmlUnescape('&sol;&Hat;&comma;'), '/^,');
+  eq('encoder legacy amp', encHtmlUnescape('fish &amp chips'), 'fish & chips');
+  eq('encoder ambiguous legacy untouched', encHtmlUnescape('&ampx &notit;'), '&ampx &notit;');
+  // Regex fallback guard: round-2 bypass classes.
+  for (const pat of ['ā?'.repeat(25) + 'b', 'ā+ā+ā+$', '[ā]+[ā]+b', '(?:a+)(?:a+)$', 'a+()a+$', 'a+\\ba+$', '(a+){1}(a+){1}$', '(a?b+)+$', 'a+(a)(?:\\1)+$']) {
+    eq('regex guard round2 ' + pat.slice(0, 18), hasNestedQuantifier(pat), true);
+  }
+  eq('regex guard disjoint non-ascii ok', hasNestedQuantifier('ā+ē+$'), false);
+  eq('regex guard bare backref ok', hasNestedQuantifier('(a)\\1'), false);
+  eq('regex optional chain refused', findMatches('a?'.repeat(50) + 'b', 'g', 'a'.repeat(20)).ok, false);
+  eq('regex maxOptionalChainRun', maxOptionalChainRun('a?'.repeat(50)), 50);
+  // ipdns: SRv6 + ISATAP private, body-less capped reader.
+  eq('ipdns 5f00 blocked', isPrivateIpTarget('5f00::1'), true);
+  eq('ipdns isatap private blocked', isPrivateIpTarget('2606:4700::5efe:c0a8:101'), true);
+  eq('ipdns isatap public allowed', isPrivateIpTarget('2606:4700::5efe:808:808'), false);
+  eq('ipdns capped reader body-less', await readCappedText({ body: null, text: async () => 'hi' }), 'hi');
+  // crontab full-set day field explanation matches daily next-runs.
+  ok('cron full-set DOM explains every day', /every day/.test(explainCron('0 9 1-31 * 1')));
+  ok('cron full-set DOW explains every day', /every day/.test(explainCron('0 9 15 * 0-6')));
+  // chmod / dork / diff / contact / codeshot.
+  eq('chmod bang path single-quoted', buildChmodCommand('755', '"/tmp/a!b"'), "chmod 755 '/tmp/a!b'");
+  eq('dork site dashes normalized', buildDorkQuery({ site: '--foo.com' }), '-site:foo.com');
+  eq('dork filetype dot normalized', buildDorkQuery({ filetype: '.pdf' }), 'filetype:pdf');
+  ok('diff copy truncation marker', /truncated/i.test(formatDiffCopy(diffLines(['a'], ['a']), true)));
+  eq('contact underscore domain rejected', isValidContactEmail('a@b_c.com'), false);
+  eq('contact normal email ok', isValidContactEmail('a.b@example.com'), true);
+  eq('codeshot family emoji cols', strCols('👨‍👩‍👧‍👦'), 2);
+  // JWT round-2: confusion via JWK set / cert / sk keys, oct metadata, warnings.
+  const nodeCrypto = await import('node:crypto');
+  const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const hsHeader = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const hsPayload = b64u(JSON.stringify({ sub: 'x' }));
+  const hsSign = (secret) => b64u(nodeCrypto.createHmac('sha256', secret).update(`${hsHeader}.${hsPayload}`).digest());
+  for (const secret of ['{"keys":[{"kty":"RSA","n":"abc","e":"AQAB"}]}', 'ssh-rsa-cert-v01@openssh.com AAAA user@host', 'sk-ssh-ed25519@openssh.com AAAA user@host']) {
+    let err = false;
+    try { await verifyJwtSignature(`${hsHeader}.${hsPayload}.${hsSign(secret)}`, secret, 'HS256'); } catch (e) { err = /Algorithm Confusion/.test(e.message); }
+    ok('jwt confusion round2 ' + secret.slice(0, 22), err);
+  }
+  const octSecret = 'round2-oct-secret';
+  const octJwk = JSON.stringify({ keys: [{ kty: 'oct', k: b64u(Buffer.from(octSecret)) }] });
+  eq('jwt single-oct JWK set verifies', await verifyJwtSignature(`${hsHeader}.${hsPayload}.${hsSign(octSecret)}`, octJwk, 'HS256'), true);
+  eq('jwt hmacKeyByteLength oct', hmacKeyByteLength('{"kty":"oct","k":"YWJj"}'), 3);
+  ok('jwt verify warnings collected', collectJwtWarnings({ typ: 'at+jwt', kid: '../../x', jku: 'https://e/k' }, { exp: 'tomorrow' }, ['QR', 'e30', 'x'], '{}', '{}', { includeTimeClaims: true }).length >= 5);
+  eq('jwt key warnings plain secret none', jwtKeyWarnings('plain-secret-value').length, 0);
+  // Deep-audit round-3 regressions
+  eq('html unescape single-pass legacy', encHtmlUnescape('&amp#60;'), '&#60;');
+  eq('html unescape single-pass hex legacy', encHtmlUnescape('&amp#x3c;'), '&#x3c;');
+  eq('regex lookbehind + named group overlap guarded', findMatches('(?<=a+)(?<x>a+)$', '', 'a'.repeat(40) + '!').ok, false);
+  eq('regex v-flag subtraction nested class guarded', findMatches('([[a-z]&&[^e]]|[[a-z]&&[^e]][[a-z]&&[^e]])+$', 'v', 'a'.repeat(30) + '!').ok, false);
+  eq('contact email >254 rejected', isValidContactEmail('a'.repeat(64) + '@' + ('b'.repeat(60) + '.').repeat(4) + 'com'), false);
+  eq('dork bare scheme site rejected', buildDorkQuery({ site: 'https://' }), '');
+  eq('ipdns ISATAP U-bit private blocked', isPrivateIpTarget('2001:db8::0200:5efe:127.0.0.1'), true);
+  eq('readCappedText truncate mode', await readCappedText(new Response('0123456789abcdef'), 10, { truncate: true }), '0123456789');
+  {
+    let unreadable = false;
+    try { await readCappedText(null, 10); } catch (e) { unreadable = /unreadable/i.test(e.message); }
+    ok('readCappedText null throws unreadable', unreadable);
+  }
+  {
+    const kidHdr = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: 'k1' }));
+    const octWrongKid = JSON.stringify({ kty: 'oct', kid: 'k2', k: b64u(Buffer.from(octSecret)) });
+    const sig = b64u(nodeCrypto.createHmac('sha256', octSecret).update(`${kidHdr}.${hsPayload}`).digest());
+    let mismatch = false;
+    try { await verifyJwtSignature(`${kidHdr}.${hsPayload}.${sig}`, octWrongKid, 'HS256'); } catch (e) { mismatch = /kid/i.test(e.message); }
+    ok('jwt oct JWK kid mismatch rejected', mismatch);
   }
 }
 

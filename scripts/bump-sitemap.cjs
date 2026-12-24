@@ -70,7 +70,7 @@ const PAGES = [
   { url: '/ts/', file: 'ts/index.html', tool: 'js/tools/ts.js' },
   { url: '/pwgen/', file: 'pwgen/index.html', tool: 'js/tools/pwgen.js' },
   { url: '/uuid/', file: 'uuid/index.html', tool: 'js/tools/uuid.js' },
-  { url: '/regex/', file: 'regex/index.html', tool: 'js/tools/regex.js' },
+  { url: '/regex/', file: 'regex/index.html', tool: 'js/tools/regex.js', extra: ['js/workers/regex-worker.js'] },
   { url: '/diff/', file: 'diff/index.html', tool: 'js/tools/diff.js' },
   { url: '/codeshot/', file: 'codeshot/index.html', tool: 'js/tools/codeshot.js' },
   { url: '/crontab/', file: 'crontab/index.html', tool: 'js/tools/crontab.js' },
@@ -190,8 +190,15 @@ function applyLastmods(xml, entries) {
     if (!loc) throw new Error('sitemap <url> block has no <loc>');
     blocks++;
     const locUrl = loc[1].trim();
-    let url;
-    try { url = new URL(locUrl).pathname; } catch { url = locUrl; }
+    // Assert the loc ORIGIN, not just its path: a foreign-host loc with a
+    // familiar pathname (https://evil.example/hash/) previously inherited
+    // the mapped page's lastmod and shipped in the sitemap.
+    let parsed;
+    try { parsed = new URL(locUrl); } catch { throw new Error(`sitemap <loc> is not an absolute URL: ${locUrl}`); }
+    if (parsed.origin !== 'https://naabtools.ir' || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error(`sitemap <loc> is not on the canonical origin https://naabtools.ir: ${locUrl}`);
+    }
+    const url = parsed.pathname;
     const entry = byUrl.get(url);
     if (!entry) throw new Error(`sitemap URL has no source mapping: ${locUrl}`);
     if (seen.has(url)) throw new Error(`duplicate sitemap URL: ${locUrl}`);

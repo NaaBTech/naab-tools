@@ -488,10 +488,17 @@ export function stripBom(s) {
  * Attaches drag-and-drop file reading to a textarea or container element.
  * Reads file text content via FileReader and dispatches input/change events.
  */
-export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024 } = {}) {
+export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024, onDropStart } = {}) {
   const el = typeof target === 'string' ? $(target) : target;
   if (!el) return;
+  const dragHasFiles = (e) => {
+    const types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.from(types).includes('Files');
+  };
   el.addEventListener('dragover', (e) => {
+    // Only intercept file drags: preventDefault on a text drag would
+    // swallow the native "drag selected text into the textarea" drop.
+    if (!dragHasFiles(e)) return;
     e.preventDefault();
     el.classList.add('dragover');
   });
@@ -500,12 +507,19 @@ export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024 } =
     el.classList.remove('dragover');
   });
   el.addEventListener('drop', (e) => {
-    e.preventDefault();
     el.classList.remove('dragover');
     const files = e.dataTransfer && e.dataTransfer.files;
-    if (!files || !files.length) return;
+    if (!files || !files.length) return; // text drop: let the browser insert it
+    e.preventDefault();
     if (files.length > 1) toast('Multiple files dropped — loading the first one only');
     const file = files[0];
+    // Optional drop-start signal, fired synchronously before the async read
+    // (and before the size check, so even a rejected drop supersedes an
+    // earlier pending read). Its return value is handed to onLoaded as a
+    // third argument, letting callers capture a sequence token at drop time:
+    // edits made while the file reads can then invalidate the late result
+    // instead of being silently overwritten by it.
+    const dropToken = typeof onDropStart === 'function' ? onDropStart(file) : undefined;
     if (file.size > maxSize) {
       toast(`File too large (max ${Math.round(maxSize / (1024 * 1024))} MB)`);
       return;
@@ -514,7 +528,7 @@ export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024 } =
     reader.onload = (ev) => {
       const text = String(ev.target.result || '');
       if (typeof onLoaded === 'function') {
-        onLoaded(text, file);
+        onLoaded(text, file, dropToken);
       } else if ('value' in el) {
         el.value = text;
         el.dispatchEvent(new Event('input', { bubbles: true }));

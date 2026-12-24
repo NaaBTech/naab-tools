@@ -29,6 +29,41 @@ import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, 
 //   underflow — a non-zero float too small for float64 (1e-999) that parses
 //               to exactly 0 and would re-serialize as `0` on copy.
 // String contents (hashes, UUIDs, phone numbers) are skipped.
+// Fast path for float/exponent tokens: most can be cleared by magnitude and
+// shape alone, without Number()/String()/regex work per token (a float-heavy
+// multi-MB document previously spent seconds in the exact-decimal check).
+// Returns true only when the token could overflow/underflow float64 or be an
+// integer-valued token large enough to lose digits:
+//   floorLog10 >= 308  -> may overflow (below that, value < 1e308, finite)
+//   floorLog10 <= -324 -> may underflow to 0 (above that, >= 1e-323, non-zero)
+//   integer-valued with > 15 digits -> may exceed the exact-integer range
+// Non-integer fractions are never corruption by this tool's definition, and
+// integer-valued tokens of <= 15 digits are < 1e15, hence exact.
+function needsFloatSafetyCheck(s, intStart, intEnd, fracStart, fracEnd, expVal) {
+  const fracLen = fracStart >= 0 ? fracEnd - fracStart : 0;
+  const totalDigits = (intEnd - intStart) + fracLen;
+  // Locate first/last non-zero digit in the combined int+frac digit run.
+  let firstNz = -1;
+  let lastNz = -1;
+  let pos = 0;
+  for (let k = intStart; k < intEnd; k++, pos++) {
+    if (s[k] !== '0') { if (firstNz < 0) firstNz = pos; lastNz = pos; }
+  }
+  if (fracStart >= 0) {
+    for (let k = fracStart; k < fracEnd; k++, pos++) {
+      if (s[k] !== '0') { if (firstNz < 0) firstNz = pos; lastNz = pos; }
+    }
+  }
+  if (firstNz < 0) return false; // zero mantissa: 0e999 / 0.0e-999 are exactly 0
+  const floorLog10 = (totalDigits - 1 - firstNz) + (expVal - fracLen);
+  if (floorLog10 >= 308 || floorLog10 <= -324) return true;
+  const trailingZeros = totalDigits - 1 - lastNz;
+  const exp10 = expVal - fracLen + trailingZeros;
+  if (exp10 < 0) return false; // non-integer fraction: approximation by nature
+  const sigDigits = lastNz - firstNz + 1;
+  return sigDigits + exp10 > 15;
+}
+
 function scanNumberSafety(src) {
   const s = String(src == null ? '' : src);
   const n = s.length;
@@ -54,26 +89,47 @@ function scanNumberSafety(src) {
       const intStart = j;
       while (j < n && s[j] >= '0' && s[j] <= '9') j++;
       if (j === intStart) { i++; continue; } // bare '-' — not a number token
+      const intEnd = j;
       let isFloat = false;
+      let fracStart = -1;
+      let fracEnd = -1;
       if (s[j] === '.') {
         isFloat = true;
         j++;
+        fracStart = j;
         while (j < n && s[j] >= '0' && s[j] <= '9') j++;
+        fracEnd = j;
       }
+      let expVal = 0;
       if (s[j] === 'e' || s[j] === 'E') {
         isFloat = true;
         j++;
-        if (s[j] === '+' || s[j] === '-') j++;
-        while (j < n && s[j] >= '0' && s[j] <= '9') j++;
+        let expSign = 1;
+        if (s[j] === '+' || s[j] === '-') { if (s[j] === '-') expSign = -1; j++; }
+        // Cap the exponent: beyond ±1e6 the exact value cannot change any
+        // overflow/underflow/integer verdict below.
+        let e = 0;
+        while (j < n && s[j] >= '0' && s[j] <= '9') { if (e < 1000000) e = e * 10 + (s.charCodeAt(j) - 48); j++; }
+        expVal = expSign * e;
       }
       if (!isFloat) {
-        const sig = s.slice(i, j).replace(/^-/, '').replace(/^0+/, '');
-        // Compare the magnitude against MAX_SAFE_INTEGER: a 16-digit value can
-        // still be safe (9007199254740991 is exact), so digit count alone
-        // warned on the largest representable integer. Longer values are
-        // always larger; equal lengths compare correctly as digit strings.
-        if (sig.length > 16 || (sig.length === 16 && sig > '9007199254740991')) unsafeInt = true;
-      } else {
+        // Significant-digit count + (only at exactly 16 digits) a lexicographic
+        // compare against MAX_SAFE_INTEGER — no slice/replace per token.
+        let sigStart = intStart;
+        while (sigStart < intEnd && s[sigStart] === '0') sigStart++;
+        const sigLen = intEnd - sigStart;
+        if (sigLen > 16) {
+          unsafeInt = true;
+        } else if (sigLen === 16) {
+          const maxSafe = '9007199254740991';
+          for (let k = 0; k < 16; k++) {
+            if (s[sigStart + k] !== maxSafe[k]) {
+              if (s[sigStart + k] > maxSafe[k]) unsafeInt = true;
+              break;
+            }
+          }
+        }
+      } else if (needsFloatSafetyCheck(s, intStart, intEnd, fracStart, fracEnd, expVal)) {
         const tok = s.slice(i, j);
         const num = Number(tok);
         if (!Number.isFinite(num)) {
@@ -129,6 +185,79 @@ export function hasUnsafeIntegers(src) {
 
 export function hasJsonOverflow(src) {
   return scanNumberSafety(src).overflow;
+}
+
+// Pure (testable): true when re-serializing the parsed value would change
+// key order. JavaScript objects order integer-like keys first (ascending),
+// so {"b":1,"2":2,"a":3} stringifies as {"2":2,"b":1,"a":3} — silently
+// rewriting the document despite the "only whitespace changes" promise.
+// Compare the source key sequence (strings followed by ':') with a DFS
+// walk of the parsed value; duplicate keys also count as changed (the
+// last-wins collapse is already warned about separately).
+export function jsonKeyOrderChanged(src, parsed) {
+  // Linear string-aware scan (same state machine as findDuplicateKey). The
+  // previous global regex /"((?:\\.|[^"\\])*)"\s*:/g backtracked
+  // quadratically on quote-heavy strings (32 KB took ~2.5 s). No key-count
+  // cap: the old >200k bail-out returned false, silently disabling the
+  // verbatim-copy protection on exactly the large documents that need it;
+  // the linear scan makes the cap unnecessary (input is already <= 5 MiB).
+  const s = String(src == null ? '' : src);
+  const n = s.length;
+  const sourceKeys = [];
+  const stack = []; // true for objects, false for arrays
+  let i = 0;
+  let inStr = false;
+  let esc = false;
+  let strStart = 0;
+  while (i < n) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') {
+        inStr = false;
+        let j = i + 1;
+        while (j < n && (s[j] === ' ' || s[j] === '\t' || s[j] === '\n' || s[j] === '\r')) j++;
+        if (j < n && s[j] === ':' && stack.length && stack[stack.length - 1]) {
+          const rawKey = s.slice(strStart, i);
+          let key = rawKey;
+          if (rawKey.includes('\\')) {
+            try { key = JSON.parse('"' + rawKey + '"'); } catch { key = rawKey; }
+          }
+          sourceKeys.push(key);
+        }
+      }
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; esc = false; strStart = i + 1; i++; continue; }
+    if (c === '{') stack.push(true);
+    else if (c === '[') stack.push(false);
+    else if (c === '}' || c === ']') stack.pop();
+    i++;
+  }
+  if (!sourceKeys.length) return false;
+  // DFS pre-order of the parsed value (key, subtree, key, ...) matching
+  // source order. Duplicate keys collapse in the parsed object, so a length
+  // mismatch also reports changed.
+  const parsedKeys = [];
+  const seen = new Set();
+  const work = [{ k: null, val: parsed }];
+  while (work.length) {
+    const f = work.pop();
+    if (f.k !== null) parsedKeys.push(f.k);
+    const val = f.val;
+    if (!val || typeof val !== 'object' || seen.has(val)) continue;
+    seen.add(val);
+    if (Array.isArray(val)) {
+      for (let idx = val.length - 1; idx >= 0; idx--) work.push({ k: null, val: val[idx] });
+    } else {
+      const keys = Object.keys(val);
+      for (let idx = keys.length - 1; idx >= 0; idx--) work.push({ k: keys[idx], val: val[keys[idx]] });
+    }
+  }
+  if (sourceKeys.length !== parsedKeys.length) return true;
+  return sourceKeys.some((k, idx) => k !== parsedKeys[idx]);
 }
 
 // Pure (testable): deepest [/{ nesting outside strings. JSON.parse accepts
@@ -393,8 +522,35 @@ export function initJsonTool() {
     if (!jsonLastSnapshot) { setJsonStale(false); return; }
     setJsonStale(jsonInput.value !== jsonLastSnapshot.input);
   }
+  // Collapse/visibility state captured when filtering starts, restored when
+  // the filter clears. Filtering force-expands ancestors of matches; without
+  // this snapshot, clearing left every touched branch expanded, destroying
+  // the collapse state the user had arranged before filtering.
+  let jsonFilterSnapshot = null;
+  function captureJsonTreeState() {
+    return Array.from(jsonTree.querySelectorAll('.json-node, .json-children')).map((el) => ({
+      el,
+      display: el.style.display,
+    })).concat(Array.from(jsonTree.querySelectorAll('.json-toggle')).map((el) => ({
+      el,
+      collapsed: el.classList.contains('collapsed'),
+    }))).concat(Array.from(jsonTree.querySelectorAll('.json-row[aria-expanded]')).map((el) => ({
+      el,
+      expanded: el.getAttribute('aria-expanded'),
+    })));
+  }
+  function restoreJsonTreeState(snapshot) {
+    for (const item of snapshot) {
+      if ('display' in item) item.el.style.display = item.display;
+      else if ('collapsed' in item) item.el.classList.toggle('collapsed', item.collapsed);
+      else item.el.setAttribute('aria-expanded', item.expanded);
+    }
+  }
   function resetJsonFilter() {
     if (jsonFilterInput) jsonFilterInput.value = '';
+    // A re-render replaces the tree nodes; a snapshot of detached nodes must
+    // never be restored over the fresh tree.
+    jsonFilterSnapshot = null;
     syncJsonFilterClear();
   }
   // Filtering shows matching rows plus every ancestor needed to see them, and
@@ -403,9 +559,15 @@ export function initJsonTool() {
     const q = String(query || '').trim().toLowerCase();
     const nodes = Array.from(jsonTree.querySelectorAll('.json-node'));
     if (!q) {
-      nodes.forEach((n) => { n.style.display = ''; });
+      if (jsonFilterSnapshot) {
+        restoreJsonTreeState(jsonFilterSnapshot);
+        jsonFilterSnapshot = null;
+      } else {
+        nodes.forEach((n) => { n.style.display = ''; });
+      }
       return;
     }
+    if (!jsonFilterSnapshot) jsonFilterSnapshot = captureJsonTreeState();
     nodes.forEach((n) => { n.style.display = 'none'; });
     const rows = Array.from(jsonTree.querySelectorAll('.json-row'));
     for (const row of rows) {
@@ -416,6 +578,19 @@ export function initJsonTool() {
       const matchedNode = row.parentElement;
       if (matchedNode && matchedNode.classList && matchedNode.classList.contains('json-node')) {
         matchedNode.style.display = '';
+        // A matched container matches as a whole: reveal its entire subtree.
+        // Previously only the container row showed and every descendant stayed
+        // display:none, so filtering for a parent key hid the very content
+        // the user asked to see.
+        matchedNode.querySelectorAll('.json-node').forEach((n) => { n.style.display = ''; });
+        matchedNode.querySelectorAll('.json-children').forEach((n) => { n.style.display = ''; });
+        matchedNode.querySelectorAll('.json-toggle').forEach((n) => { n.classList.remove('collapsed'); });
+        matchedNode.querySelectorAll('.json-row[aria-expanded]').forEach((n) => n.setAttribute('aria-expanded', 'true'));
+        const ownKids = matchedNode.querySelector(':scope > .json-children');
+        if (ownKids) ownKids.style.display = '';
+        const ownToggle = matchedNode.querySelector(':scope > .json-row > .json-toggle');
+        if (ownToggle) ownToggle.classList.remove('collapsed');
+        if (row.hasAttribute('aria-expanded')) row.setAttribute('aria-expanded', 'true');
       }
       let anc = matchedNode ? matchedNode.parentElement : null;
       while (anc && anc !== jsonTree) {
@@ -436,6 +611,9 @@ export function initJsonTool() {
     jsonTree.querySelectorAll('.json-children').forEach((el) => { el.style.display = expand ? '' : 'none'; });
     jsonTree.querySelectorAll('.json-toggle').forEach((el) => { el.classList.toggle('collapsed', !expand); });
     jsonTree.querySelectorAll('.json-row[aria-expanded]').forEach((el) => el.setAttribute('aria-expanded', expand ? 'true' : 'false'));
+    // An explicit Expand/Collapse All while filtering is the user's new
+    // intent: clearing the filter must restore THIS state, not the older one.
+    if (jsonFilterSnapshot) jsonFilterSnapshot = captureJsonTreeState();
   }
 
   const JSON_MAX_DEPTH = 150;
@@ -912,7 +1090,8 @@ export function initJsonTool() {
     if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH) {
       try { formatted = JSON.stringify(parsed, null, 2); } catch { formatted = null; }
     }
-    lastValidJsonText = (formatted !== null && !unsafeNums) ? formatted : src;
+    const keyOrderChanged = jsonKeyOrderChanged(src, parsed);
+    lastValidJsonText = (formatted !== null && !unsafeNums && !keyOrderChanged) ? formatted : src;
     // Reset any minify styling — pretty view must wrap normally
     if (jsonFormatted) jsonFormatted.style.whiteSpace = '';
     setFormattedViewLabel(false);
@@ -947,6 +1126,10 @@ export function initJsonTool() {
     if (srcDepth > JSON_STRINGIFY_SAFE_DEPTH) {
       jsonStatus.appendChild(makeBadge('warn', 'Deeply nested'));
       jsonStatus.appendChild(document.createTextNode(` Nesting depth ${srcDepth} exceeds the pretty-print limit — views are depth-capped and Copy exports the original text.`));
+    }
+    if (keyOrderChanged) {
+      jsonStatus.appendChild(makeBadge('warn', 'Key order'));
+      jsonStatus.appendChild(document.createTextNode(' Integer-like keys are reordered by JavaScript objects in the display — Copy exports your original text verbatim.'));
     }
     // JSON.parse applies last-wins to duplicate keys without a word — a
     // formatter pasting configs should say so.
@@ -1081,7 +1264,8 @@ export function initJsonTool() {
       }
       // Big-but-finite integers: the minified display may round them, but
       // Copy keeps the faithful original text.
-      lastValidJsonText = (safety.unsafeInt || safety.overflow || safety.underflow) ? src : minified;
+      const keyOrderChangedMin = jsonKeyOrderChanged(src, parsed);
+      lastValidJsonText = (safety.unsafeInt || safety.overflow || safety.underflow || keyOrderChangedMin) ? src : minified;
       jsonLastSnapshot = { input: raw };
       setJsonStale(false);
       resetJsonFilter();
@@ -1101,6 +1285,10 @@ export function initJsonTool() {
       if (safety.unsafeInt) {
         jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
         jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output — Copy exports your original text.'));
+      }
+      if (keyOrderChangedMin) {
+        jsonStatus.appendChild(makeBadge('warn', 'Key order'));
+        jsonStatus.appendChild(document.createTextNode(' Integer-like keys are reordered in the minified display — Copy exports your original text verbatim.'));
       }
       const dupKeyMin = findDuplicateKey(src);
       if (dupKeyMin !== null) {
@@ -1194,10 +1382,12 @@ export function initJsonTool() {
 
   // Drag and Drop files
   if (jsonInput) {
-    attachFileDrop(jsonInput, (text) => {
-      const seq = ++jsonFileReadSeq;
-      applyLoadedJsonText(text, seq);
-    });
+    attachFileDrop(jsonInput, (text, _file, seq) => {
+      // seq was captured at drop start (see onDropStart below): typing during
+      // the async read bumps jsonFileReadSeq via the input listener, so the
+      // late file content no longer overwrites what the user typed meanwhile.
+      applyLoadedJsonText(text, typeof seq === 'number' ? seq : ++jsonFileReadSeq);
+    }, { onDropStart: () => ++jsonFileReadSeq });
   }
   if (jsonDropZone && jsonFileInput) {
     jsonDropZone.addEventListener('click', () => jsonFileInput.click());

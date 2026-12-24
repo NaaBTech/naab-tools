@@ -18,7 +18,7 @@ This policy defines the precise standards required to satisfy attribution and co
 
 Under **AGPLv3 Section 4** and **Section 5**:
 
-1. **Header Preservation**: You must **NOT** remove, obscure, or alter any copyright notice, license header, or SPDX identifier present in the source code files (`.js`, `.html`, `.css`, `.py`, `.sh`).
+1. **Header Preservation**: You must **NOT** remove, obscure, or alter any copyright notice, license header, or SPDX identifier present in the source files. (Per-file SPDX headers are carried by the runtime JavaScript modules — `js/**` and `sw.js`; other files are governed by the repository LICENSE, see [LEGAL/README.md](./README.md) §3.)
 2. **Change Notification**: If you modify any file, you must include a prominent notice in that file stating that you altered it, along with the date of alteration (e.g., `// Modified in 2026 by Acme Corp`).
 3. **Repository Preservation**: If you distribute or host a git repository containing this code, you must preserve the complete commit history reflecting original contributions by NaaB Tech.
 

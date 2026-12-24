@@ -20,21 +20,52 @@ import { $, escapeHtml, toast, copyText, focusResult, clearChildren, b64encode, 
 
 // HTML entity decode (pure codec, exported for tests)
 export function encHtmlUnescape(s) {
+  // HTML 4 named references (252) plus Tab/NewLine/apos, as code points.
+  // The previous ~40-entry table left common entities (&eacute; &gamma;
+  // &infin; &ne; &frac12; …) literal despite the "Named & Numeric" claim.
+  // Names are case-SENSITIVE (only the uppercase forms in the table exist).
   const namedEntities = {
-    '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'",
-    '&amp;': '&', '&nbsp;': '\u00A0', '&copy;': '©', '&reg;': '®', '&trade;': '™',
-    '&euro;': '€', '&pound;': '£', '&yen;': '¥', '&cent;': '¢',
-    '&ndash;': '–', '&mdash;': '—', '&hellip;': '…', '&laquo;': '«', '&raquo;': '»',
-    '&middot;': '·', '&bull;': '•', '&ldquo;': '“', '&rdquo;': '”',
-    '&lsquo;': '‘', '&rsquo;': '’', '&sect;': '§', '&deg;': '°',
-    '&plusmn;': '±', '&times;': '×', '&divide;': '÷', '&alpha;': 'α',
-    '&beta;': 'β',
-    // Uppercase forms that exist in the HTML table (&AMP; &LT; &GT; &QUOT;
-    // &COPY; &REG; &TRADE;). HTML named references are otherwise
-    // case-SENSITIVE: the previous lowercased retry also decoded
-    // non-references like &Amp; or &Lt;.
-    '&AMP;': '&', '&LT;': '<', '&GT;': '>', '&QUOT;': '"',
-    '&COPY;': '©', '&REG;': '®', '&TRADE;': '™',
+    AMP:38, LT:60, GT:62, QUOT:34, COPY:169, REG:174, TRADE:8482,
+    AElig:198, Aacute:193, Acirc:194, Agrave:192, Alpha:913, Aring:197, Atilde:195, Auml:196,
+    Beta:914, Ccedil:199, Chi:935, Dagger:8225, Delta:916, ETH:208, Eacute:201, Ecirc:202,
+    Egrave:200, Epsilon:917, Eta:919, Euml:203, Gamma:915, Iacute:205, Icirc:206, Igrave:204,
+    Iota:921, Iuml:207, Kappa:922, Lambda:923, Mu:924, NewLine:10, Ntilde:209, Nu:925,
+    OElig:338, Oacute:211, Ocirc:212, Ograve:210, Omega:937, Omicron:927, Oslash:216, Otilde:213,
+    Ouml:214, Phi:934, Pi:928, Prime:8243, Psi:936, Rho:929, Scaron:352, Sigma:931,
+    THORN:222, Tab:9, Tau:932, Theta:920, Uacute:218, Ucirc:219, Ugrave:217, Upsilon:933,
+    Uuml:220, Xi:926, Yacute:221, Yuml:376, Zeta:918, aacute:225, acirc:226, acute:180,
+    aelig:230, agrave:224, alefsym:8501, alpha:945, amp:38, and:8743, ang:8736, apos:39,
+    aring:229, asymp:8776, atilde:227, auml:228, bdquo:8222, beta:946, brvbar:166, bull:8226,
+    cap:8745, ccedil:231, cedil:184, cent:162, chi:967, circ:710, clubs:9827, cong:8773,
+    copy:169, crarr:8629, cup:8746, curren:164, dArr:8659, dagger:8224, darr:8595, deg:176,
+    delta:948, diams:9830, divide:247, eacute:233, ecirc:234, egrave:232, empty:8709, emsp:8195,
+    ensp:8194, epsilon:949, equiv:8801, eta:951, eth:240, euml:235, euro:8364, exist:8707,
+    fnof:402, forall:8704, frac12:189, frac14:188, frac34:190, frasl:8260, gamma:947, ge:8805,
+    gt:62, hArr:8660, harr:8596, hearts:9829, hellip:8230, iacute:237, icirc:238, iexcl:161,
+    igrave:236, image:8465, infin:8734, int:8747, iota:953, iquest:191, isin:8712, iuml:239,
+    kappa:954, lArr:8656, lambda:955, lang:9001, laquo:171, larr:8592, lceil:8968, ldquo:8220,
+    le:8804, lfloor:8970, lowast:8727, loz:9674, lrm:8206, lsaquo:8249, lsquo:8216, lt:60,
+    macr:175, mdash:8212, micro:181, middot:183, minus:8722, mu:956, nabla:8711, nbsp:160,
+    ndash:8211, ne:8800, ni:8715, not:172, notin:8713, nsub:8836, ntilde:241, nu:957,
+    oacute:243, ocirc:244, oelig:339, ograve:242, oline:8254, omega:969, omicron:959, oplus:8853,
+    or:8744, ordf:170, ordm:186, oslash:248, otilde:245, otimes:8855, ouml:246, para:182,
+    part:8706, permil:8240, perp:8869, phi:966, pi:960, piv:982, plusmn:177, pound:163,
+    prime:8242, prod:8719, prop:8733, psi:968, quot:34, rArr:8658, radic:8730, rang:9002,
+    raquo:187, rarr:8594, rceil:8969, rdquo:8221, real:8476, reg:174, rfloor:8971, rho:961,
+    rlm:8207, rsaquo:8250, rsquo:8217, sbquo:8218, scaron:353, sdot:8901, sect:167, shy:173,
+    sigma:963, sigmaf:962, sim:8764, spades:9824, sub:8834, sube:8838, sum:8721, sup:8835,
+    sup1:185, sup2:178, sup3:179, supe:8839, szlig:223, tau:964, there4:8756, theta:952,
+    thetasym:977, thinsp:8201, thorn:254, tilde:732, times:215, trade:8482, uArr:8657, uacute:250,
+    uarr:8593, ucirc:251, ugrave:249, uml:168, upsih:978, upsilon:965, uuml:252, weierp:8472,
+    xi:958, yacute:253, yen:165, yuml:255, zeta:950, zwj:8205, zwnj:8204,
+    // HTML5 ASCII-punctuation named references (previously left literal):
+    excl:33, num:35, dollar:36, percnt:37, lpar:40, rpar:41, ast:42, plus:43,
+    comma:44, period:46, sol:47, colon:58, semi:59, equals:61, quest:63,
+    commat:64, lsqb:91, bsol:92, rsqb:93, Hat:94, lowbar:95, grave:96,
+    lcub:123, verbar:124, rcub:125,
+    // ThickSpace is the one multi-code-point entry here (U+205F U+200A);
+    // string values in this table are returned verbatim below.
+    ThickSpace:'\u205F\u200A',
   };
   // WHATWG numeric-reference remapping for 0x80-0x9F (Windows-1252 table):
   // &#128; is €, not the invisible U+0080 control. Unlisted C1 values
@@ -48,8 +79,21 @@ export function encHtmlUnescape(s) {
     0x9E: 0x017E, 0x9F: 0x0178,
   };
 
-  return s.replace(/&(#[Xx][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
-    if (namedEntities[match]) return namedEntities[match];
+  // Semicolon-less legacy references: WHATWG allows a fixed legacy list
+  // (e.g. &amp, &copy) without ';', but longest-match rules make most of it
+  // ambiguous in running text (&notit; vs &notin;, &frac12x). Only the
+  // unambiguous core below is decoded, and only when the next character
+  // cannot continue a name or an attribute value ([0-9A-Za-z=] would make
+  // it a different/longer reference); the rest of the legacy list is
+  // intentionally left literal rather than guessed.
+  // Single pass so a decoded '&' (e.g. &amp#60; -> &#60;) is never re-scanned.
+  const LEGACY_NO_SEMICOLON = { amp:38, AMP:38, lt:60, LT:60, gt:62, GT:62, quot:34, QUOT:34, copy:169, COPY:169, reg:174, REG:174, nbsp:160 };
+  return String(s).replace(/&(#[Xx][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);|&(amp|AMP|lt|LT|gt|GT|quot|QUOT|copy|COPY|reg|REG|nbsp)(?![0-9A-Za-z=;])/g, (match, entity, legacy) => {
+    if (legacy !== undefined) return String.fromCodePoint(LEGACY_NO_SEMICOLON[legacy]);
+    if (Object.prototype.hasOwnProperty.call(namedEntities, entity)) {
+      const v = namedEntities[entity];
+      return typeof v === 'string' ? v : String.fromCodePoint(v);
+    }
     if (entity.startsWith('#')) {
       const isHex = entity[1] === 'x' || entity[1] === 'X';
       const code = parseInt(entity.slice(isHex ? 2 : 1), isHex ? 16 : 10);
@@ -222,13 +266,24 @@ export function initEncoderTool() {
   const encBatchInput = $('encBatch');
   let encLiveMode = false;
   let encLastOp = null;
+  let encSnapshot = null; // {input, op, batch} that produced current output
   let encLastDir = 'enc';
   let encSuppressLive = false;
 
+  function encIsStale() {
+    if (!encSnapshot || encOutput.classList.contains('empty')) return false;
+    return encSnapshot.input !== encInput.value ||
+      encSnapshot.op !== encOp(encLastDir) ||
+      encSnapshot.batch !== !!(encBatchInput && encBatchInput.checked);
+  }
   function syncEncActions() {
     const hasOutput = !!encOutput.textContent && !encOutput.classList.contains('empty');
-    if (encCopyBtn) encCopyBtn.disabled = !hasOutput;
-    if (encSwapBtn) encSwapBtn.disabled = !hasOutput;
+    const stale = hasOutput && encIsStale();
+    const note = $('encStale');
+    if (note) note.classList.toggle('is-hidden', !stale);
+    encOutput.classList.toggle('is-stale', stale);
+    if (encCopyBtn) encCopyBtn.disabled = !hasOutput || stale;
+    if (encSwapBtn) encSwapBtn.disabled = !hasOutput || stale;
   }
 
   const encOps = {
@@ -263,6 +318,7 @@ export function initEncoderTool() {
   function runEnc(op) {
     const rawInput = encInput.value;
     if (!rawInput) {
+      encSnapshot = null;
       encOutput.textContent = 'Enter text above, then click Encode or Decode.';
       encOutput.classList.add('empty');
       syncEncActions();
@@ -276,12 +332,22 @@ export function initEncoderTool() {
     }
     // Strip BOM pasted from files on decode paths (encode preserves it).
     const input = op.endsWith('dec') ? stripBom(rawInput) : rawInput;
-    // Guard live-mode against multi-MB pastes freezing the UI.
+    // Guard live-mode against multi-MB pastes freezing the UI. Length first:
+    // UTF-8 bytes are never fewer than UTF-16 code units, so an input longer
+    // than the byte cap is rejected without encoding it at all.
+    if (input.length > 1024 * 1024) {
+      encOutput.textContent = 'Error: Input too large (max 1 MB UTF-8). Split the input and try again.';
+      encOutput.classList.add('empty');
+      encSnapshot = null;
+      syncEncActions();
+      return;
+    }
     // Measure UTF-8 bytes, not UTF-16 chars (emoji is ~4x larger in bytes).
     const byteLen = new TextEncoder().encode(input).length;
     if (byteLen > 1024 * 1024) {
       encOutput.textContent = 'Error: Input too large (max 1 MB UTF-8). Split the input and try again.';
       encOutput.classList.add('empty');
+      encSnapshot = null;
       syncEncActions();
       return;
     }
@@ -305,6 +371,7 @@ export function initEncoderTool() {
         out = encOps[op](input);
       }
       encLastOp = op;
+      encSnapshot = { input: rawInput, op, batch: isBatch };
       if (out === '') {
         // e.g. Hex-decoding whitespace-only input: an empty result is not a
         // result — show the placeholder (Copy stays disabled) instead of a
@@ -316,6 +383,7 @@ export function initEncoderTool() {
         encOutput.classList.remove('empty');
       }
     } catch (e) {
+      encSnapshot = null;
       encOutput.textContent = 'Error: ' + e.message;
       encOutput.classList.add('empty');
     }
@@ -360,8 +428,12 @@ export function initEncoderTool() {
     clearTimeout(encLiveTimer);
     encLiveTimer = setTimeout(() => runEnc(encOp(encLastDir)), 150);
   };
-  encInput.addEventListener('input', scheduleLive);
-  encFormatSel.addEventListener('change', () => { if (encLiveMode && encLastOp) runEnc(encOp(encLastDir)); });
+  encInput.addEventListener('input', () => { scheduleLive(); syncEncActions(); });
+  encFormatSel.addEventListener('change', () => {
+    if (encLiveMode && encLastOp) runEnc(encOp(encLastDir));
+    syncEncActions();
+  });
+  if (encBatchInput) encBatchInput.addEventListener('change', syncEncActions);
 
   if ($('encSample')) {
     $('encSample').addEventListener('click', () => {
@@ -374,6 +446,7 @@ export function initEncoderTool() {
       encSuppressLive = false;
       encOutput.textContent = 'Output will appear here.';
       encOutput.classList.add('empty');
+      encSnapshot = null;
       encLastOp = encLiveMode ? encOp(encLastDir) : null;
       syncEncActions();
       encInput.focus();
@@ -398,6 +471,18 @@ export function initEncoderTool() {
       encOutput.textContent = tmp || 'Output will appear here.';
       encOutput.classList.toggle('empty', !tmp);
       encLastDir = (encLastDir === 'enc') ? 'dec' : 'enc';
+      encLastOp = encOp(encLastDir);
+      // Snapshot the swapped state (new input + flipped direction + batch):
+      // the swapped output belongs to exactly this configuration, so any
+      // later edit of input/format/batch marks it stale and disables
+      // Copy/Swap. Nulling the snapshot (previous behavior) made stale
+      // detection blind after a swap — edited input kept a copyable output
+      // that no longer corresponded to anything on screen.
+      encSnapshot = tmp ? {
+        input: encInput.value,
+        op: encLastOp,
+        batch: !!(encBatchInput && encBatchInput.checked),
+      } : null;
       syncEncActions();
       if (encLiveMode && encLastOp) scheduleLive();
     });
@@ -464,7 +549,12 @@ export function initEncoderTool() {
 
   if (encBatchInput) {
     encBatchInput.addEventListener('change', () => {
-      if (encLastOp) runEnc(encOp(encLastDir));
+      // Live mode only: with live off, toggling batch must not silently
+      // re-run and overwrite the displayed (possibly just-swapped) output.
+      // The snapshot/batch mismatch marks the output stale instead, and the
+      // user re-runs explicitly. (The syncEncActions listener above already
+      // refreshed the stale note / Copy state.)
+      if (encLiveMode && encLastOp) runEnc(encOp(encLastDir));
     });
   }
 

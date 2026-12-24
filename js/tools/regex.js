@@ -15,9 +15,14 @@
  * NaaB Tools — Regex Tester Tool Module
  * Live matching with highlighted hits, capture-group listing, and flags.
  * Pure matcher lives at module scope (exported for reuse); DOM wiring
- * stays inside init. Guards: pattern/text length caps, match count cap,
- * an exec-step budget bounding match *count*, plus a nested-quantifier
- * heuristic that refuses catastrophic patterns on long text (a single
+ * stays inside init. Matching normally runs in a persistent module worker
+ * (js/workers/regex-worker.js) with a hard timeout: a catastrophic pattern
+ * can only hang that worker, which is terminated and respawned, never the
+ * tab — so the worker path needs no risky/slow refusals. Where workers are
+ * unavailable (file://, very old engines) the guarded inline matcher is
+ * the fallback: pattern/text length caps, match count cap, an exec-step
+ * budget bounding match *count*, plus nested-quantifier / slow-shape
+ * heuristics that refuse catastrophic patterns on long text (a single
  * RegExp.exec can otherwise hang the tab before any step budget applies —
  * including via crafted multi-megabyte pastes).
  */
@@ -36,12 +41,18 @@ export const RX_RISKY_TEXT = 20;
 // followed by an atom that must match makes every failing start position walk
 // to the end of the text — O(n^2) with no interruptible exec(). Measured on
 // 100 KB of adversarial input: a+b 3.3s, .*x 4.0s, a.*b.*c 4.2s,
-// (a|b)*c 13.7s; while \w+, .+ and a+$ stay ~1ms. Such patterns are allowed
-// only on modest text (worst case ~0.1s here).
+// (a|b)*c 13.7s; while \w+ and .+ stay ~1ms. A trailing '$' terminator
+// counts as a required atom (a+$ backtracks from every start position on
+// a failing tail). Such patterns are allowed only on modest text
+// (worst case ~0.1s here).
 export const RX_SLOW_TEXT = 20000;
 // Matches shown in highlight/list are truncated so one 100 KB `.*` hit
 // cannot become a 100 KB DOM node.
 export const RX_DISPLAY_MAX = 200;
+// Worker budget: a run that has not answered within this window is assumed
+// stuck in catastrophic backtracking — the worker is terminated (the only
+// way to interrupt a single exec()) and respawned for the next run.
+export const RX_WORKER_TIMEOUT_MS = 2000;
 const RX_FLAGS = ['g', 'i', 'm', 's', 'u', 'y', 'd', 'v'];
 
 export function sanitizeFlags(flags) {
@@ -60,8 +71,22 @@ function skipCharClass(str, i) {
   let j = i + 1;
   if (str[j] === '^') j++;
   if (str[j] === ']') j++;
-  while (j < str.length && str[j] !== ']') {
-    if (str[j] === '\\') j++;
+  // v-flag set notation nests classes: [[a-z]&&[^e]] is ONE atom. Stopping
+  // at the first ']' split it into pieces the quantifier detectors could
+  // not see, so [[a-z]&&[^e]]+[[a-z]&&[^e]]+$ escaped the ReDoS guard.
+  // Only enter nested mode on the '[[' / '&&' shapes so plain classes
+  // containing a literal '[' keep their existing meaning.
+  let depth = 1;
+  let nested = str[j] === '[';
+  while (j < str.length) {
+    const c = str[j];
+    if (c === '\\') { j += 2; continue; }
+    if ((c === '&' && str[j + 1] === '&') || (c === '-' && str[j + 1] === '-')) nested = true;
+    if (nested && c === '[') depth++;
+    else if (c === ']') {
+      depth--;
+      if (depth === 0) return j;
+    }
     j++;
   }
   return j;
@@ -126,7 +151,19 @@ function inspectBackrefs(s) {
     if (c === '[') { i = skipCharClass(s, i); continue; }
     if (c === '\\') {
       const next = s[i + 1];
-      if (next >= '1' && next <= '9') {
+      // Named backreference \k<name> is a backref exactly like \1; the
+      // scanner previously only recognised the numeric form, so
+      // (?<x>a+)\k<x>$ escaped the guard entirely.
+      const namedRef = next === 'k' ? /^\\k<[^>]+>/.exec(s.slice(i)) : null;
+      if (namedRef) {
+        hasBackref = true;
+        const end = i + namedRef[0].length;
+        if (/^\s*[+*{?]/.test(s.slice(end))) {
+          hasQuantifiedBackref = true;
+          break;
+        }
+        i = end - 1;
+      } else if (next >= '1' && next <= '9') {
         hasBackref = true;
         let end = i + 2;
         while (end < s.length && s[end] >= '0' && s[end] <= '9') end++;
@@ -187,11 +224,20 @@ function escapePredicate(atom) {
       const ch = hex(2, 4);
       return ch ? (c) => c === ch : () => true;
     }
+    case 'p':
+    case 'P':
+    case 'k':
+      // Unicode property escape / named backreference: opaque, assume it
+      // can match the character in question (conservative overlap).
+      return () => true;
     default: return (c) => c === e;
   }
 }
 
 function classPredicate(atom) {
+  // v-flag nested set ([[a-z]&&[^e]], [a--[b]]): too complex to model exactly here;
+  // conservatively assume it can match anything (overlap).
+  if (atom.startsWith('[[') || atom.startsWith('[^[') || atom.includes('&&') || atom.includes('--')) return () => true;
   let body = atom.slice(1, -1);
   let negate = false;
   if (body[0] === '^') { negate = true; body = body.slice(1); }
@@ -240,6 +286,47 @@ const RX_ALPHABET = (() => {
   return chars;
 })();
 
+// Literal characters an atom names explicitly (the atom itself, class
+// members and range endpoints, decoded hex/unicode escapes). These join the
+// probe alphabet so a non-ASCII atom is visible to the overlap test: with
+// the fixed ASCII alphabet alone, ā+ā+ā+$ and ā?ā?…b probed as "disjoint"
+// (neither predicate matched any probe character) and hung the tab.
+function atomProbeChars(atom) {
+  const a = String(atom == null ? '' : atom);
+  const out = [];
+  const push = (ch) => { if (ch) out.push(ch); };
+  if (!a || a === '.') return out;
+  if (a[0] === '\\') {
+    const e = a[1];
+    if (e === 'x' && /^[0-9a-fA-F]{2}$/.test(a.slice(2, 4))) push(String.fromCharCode(parseInt(a.slice(2, 4), 16)));
+    else if (e === 'u' && a[2] === '{') {
+      const cp = parseInt(a.slice(3, -1), 16);
+      if (Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff) push(String.fromCodePoint(cp));
+    } else if (e === 'u' && /^[0-9a-fA-F]{4}$/.test(a.slice(2, 6))) push(String.fromCharCode(parseInt(a.slice(2, 6), 16)));
+    else if (e && !'dDwWsSbB'.includes(e)) push(e);
+    return out;
+  }
+  if (a[0] === '[') {
+    // Class members and range endpoints (escapes decoded the same way);
+    // negated classes are already visible via the ASCII alphabet.
+    let body = a.slice(1, -1);
+    if (body[0] === '^') return out;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (ch === '\\') {
+        const esc = /^\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|[\s\S])/.exec(body.slice(i));
+        if (esc) { out.push(...atomProbeChars(esc[0])); i += esc[0].length - 1; }
+        continue;
+      }
+      if (ch !== '-') push(ch);
+    }
+    return out;
+  }
+  // Plain literal (one code point, possibly astral).
+  push(String.fromCodePoint(a.codePointAt(0)));
+  return out;
+}
+
 function atomsOverlap(a, b) {
   const pa = charSetPredicate(a);
   const pb = charSetPredicate(b);
@@ -248,15 +335,24 @@ function atomsOverlap(a, b) {
   // wildcard has to consume the tail and backtracks linearly (a+.+, .+a+,
   // \d+\s+.+ are all 0ms on 100 KB). Two wildcards (.*.*) stay flagged.
   if ((a === '.' && b !== '.') || (b === '.' && a !== '.')) return false;
-  for (const c of RX_ALPHABET) {
+  const probes = [...RX_ALPHABET, ...atomProbeChars(a), ...atomProbeChars(b)];
+  let aMatchesAny = false;
+  let bMatchesAny = false;
+  for (const c of probes) {
     // Compare case variants too: the pattern may run with the i flag.
     const variants = [c, c.toLowerCase(), c.toUpperCase()];
     for (const u of variants) {
+      if (pa(u)) aMatchesAny = true;
+      if (pb(u)) bMatchesAny = true;
       for (const v of variants) {
         if (pa(u) && pb(v)) return true;
       }
     }
   }
+  // A predicate that matches NO probe character names a set the probe
+  // alphabet cannot see (an exotic range, a lone surrogate half, …) — it
+  // cannot be proven disjoint, so overlap conservatively.
+  if (!aMatchesAny || !bMatchesAny) return true;
   return false;
 }
 
@@ -272,7 +368,7 @@ function scanRegexAtoms(s) {
     const c = str[i];
     let atom = '';
     if (c === '\\') {
-      const m = /^\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|[\s\S])/.exec(str.slice(i));
+      const m = /^\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|[pP]\{[^}]*\}|k<[^>]+>|[\s\S])/.exec(str.slice(i));
       if (!m) { i++; continue; }
       atom = m[0];
       i += atom.length;
@@ -281,6 +377,16 @@ function scanRegexAtoms(s) {
       const endClass = Math.min(close + 1, str.length);
       atom = str.slice(i, endClass);
       i = endClass;
+    } else if (c === '(') {
+      // Group syntax is not an atom: skip the whole prefix ((?:, (?=, (?<name>,
+      // (?ims-s:, …) so its ':'/'<'/'=' characters never become phantom
+      // literal atoms separating the quantified atoms inside adjacent
+      // groups — (?:a+)(?:a+)$ must read as a+ next to a+.
+      // Put <= / <! before <[^>]+> so a lookbehind followed by a named group
+      // ((?<=a+)(?<x>b+)) cannot greedily swallow the lookbehind body.
+      const prefix = /^\(\?(?:[:=!]|<=|<!|<(?![=!])[^>]+>|[ims]*(?:-[ims]+)?:)/.exec(str.slice(i));
+      i += prefix ? prefix[0].length : 1;
+      continue;
     } else if (c === ')') {
       atom = ')';
       i++;
@@ -288,8 +394,10 @@ function scanRegexAtoms(s) {
       i++;
       continue;
     } else {
-      atom = c;
-      i++;
+      // One code point per atom: an astral literal (😀) is a single atom,
+      // not two surrogate halves the quantifier/overlap logic misreads.
+      atom = String.fromCodePoint(str.codePointAt(i));
+      i += atom.length;
     }
     const qMatch = /^(?:\{\s*\d+\s*(?:,\s*\d*\s*)?\}\??|[+*]\??|\?+)/.exec(str.slice(i));
     const quant = qMatch ? qMatch[0] : '';
@@ -304,13 +412,81 @@ function scanRegexAtoms(s) {
 // Two quantified atoms back to back with overlapping character sets (a+a+a+b,
 // .*.*): genuinely catastrophic even at a few thousand characters. The same
 // shape with disjoint sets ([a-z]+[0-9]+, [\w-]+\.[\w-]+) is linear and safe.
+// Two atoms separated only by zero-width or group syntax — (?:a+)(?:a+),
+// a+()a+, a+\ba+, (a+){1}(a+){1} — are adjacent for backtracking purposes:
+// the wrappers/assertions do not stop the split-point combinatorics (the
+// group-separated pair hangs for over a minute at the slow-shape text
+// limit, exactly like bare a+a+$, so it classifies with the risky shapes,
+// not the merely-slow ones). The gap between the tokens may contain only
+// group opens/closes (with prefixes and quantifiers), ^, $, \b and \B;
+// anything else (alternation, a literal) breaks adjacency.
+function gapIsGroupBoundary(s, from, to) {
+  if (from === to) return true;
+  // Single-pass linear scanner (zero backtracking): accepts only group
+  // opens/closes (with prefixes and quantifiers), ^, $, \b and \B.
+  let i = from;
+  while (i < to) {
+    const c = s[i];
+    if (c === '^' || c === '$') { i++; continue; }
+    if (c === '\\') {
+      if (i + 1 < to && (s[i + 1] === 'b' || s[i + 1] === 'B')) { i += 2; continue; }
+      return false;
+    }
+    if (c === ')') {
+      i++;
+      if (i >= to) continue;
+      const q = s[i];
+      if (q === '+' || q === '*') {
+        i++;
+        if (i < to && s[i] === '?') i++;
+      } else if (q === '?') {
+        i++;
+        if (i < to && s[i] === '?') i++;
+      } else if (q === '{') {
+        let j = i + 1;
+        while (j < to && /\s/.test(s[j])) j++;
+        let digits = 0;
+        while (j < to && s[j] >= '0' && s[j] <= '9') { j++; digits++; }
+        if (!digits) continue;
+        while (j < to && /\s/.test(s[j])) j++;
+        if (j < to && s[j] === ',') {
+          j++;
+          while (j < to && /\s/.test(s[j])) j++;
+          while (j < to && s[j] >= '0' && s[j] <= '9') j++;
+          while (j < to && /\s/.test(s[j])) j++;
+        }
+        if (j < to && s[j] === '}') {
+          i = j + 1;
+          if (i < to && s[i] === '?') i++;
+        }
+      }
+      continue;
+    }
+    if (c === '(') {
+      i++;
+      if (i >= to || s[i] !== '?') continue;
+      const rest = s.slice(i + 1, to);
+      const pm = /^(?:[:=!]|<=|<!|<(?![=!])[^>]+>|[ims]*(?:-[ims]+)?:)/.exec(rest);
+      if (pm) i += 1 + pm[0].length;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+// Zero-width atoms never consume input, so they cannot separate two
+// quantified atoms either (a+\ba+$ splits a run of a's just like a+a+$).
+function isZeroWidthAtom(atom) {
+  return atom === '^' || atom === '$' || atom === '\\b' || atom === '\\B';
+}
+
 function hasOverlappingAdjacentQuantifiers(s) {
-  const toks = scanRegexAtoms(s);
+  const toks = scanRegexAtoms(s).filter((t) => t.atom !== ')' && !isZeroWidthAtom(t.atom));
   for (let i = 1; i < toks.length; i++) {
     const prev = toks[i - 1];
     const cur = toks[i];
-    if (prev.atom === ')' || cur.atom === ')') continue;
-    if (cur.start === prev.end && prev.varQuant && cur.varQuant && atomsOverlap(prev.atom, cur.atom)) {
+    if (gapIsGroupBoundary(s, prev.end, cur.start) && prev.varQuant && cur.varQuant && atomsOverlap(prev.atom, cur.atom)) {
       return true;
     }
   }
@@ -324,27 +500,38 @@ function hasOverlappingAdjacentQuantifiers(s) {
 // detect RUNS: >=3 adjacent optional-quantified atoms (?(greedy/lazy) or
 // {0,…}) whose atoms all overlap the run's first atom. Disjoint optionals
 // (a?b?c?) and short runs (a?a?b) stay allowed.
-function hasOptionalChain(s) {
-  const toks = scanRegexAtoms(s);
+// Longest run of adjacent overlapping optional atoms. Exported because the
+// fallback allowance scales with it: 'a?'.repeat(50) + 'b' against a
+// 20-char text explores sum_{i<=20} C(50,i) include/skip splits, so the
+// flat "risky patterns allowed on <=20 chars" rule is not safe for long
+// chains even on short text (see findMatches).
+export function maxOptionalChainRun(s) {
+  const str = String(s == null ? '' : s);
+  const toks = scanRegexAtoms(str).filter((t) => t.atom !== ')' && !isZeroWidthAtom(t.atom));
   let runFirstAtom = null;
   let runLastEnd = -1;
   let runLen = 0;
+  let maxRun = 0;
   for (const tok of toks) {
-    if (tok.atom === ')' || !tok.optional) {
+    if (!tok.optional) {
       runFirstAtom = null;
       runLen = 0;
       continue;
     }
-    if (tok.start === runLastEnd && runFirstAtom !== null && atomsOverlap(runFirstAtom, tok.atom)) {
+    if (runFirstAtom !== null && gapIsGroupBoundary(str, runLastEnd, tok.start) && atomsOverlap(runFirstAtom, tok.atom)) {
       runLen++;
     } else {
       runFirstAtom = tok.atom;
       runLen = 1;
     }
     runLastEnd = tok.end;
-    if (runLen >= 3) return true;
+    if (runLen > maxRun) maxRun = runLen;
   }
-  return false;
+  return maxRun;
+}
+
+function hasOptionalChain(s) {
+  return maxOptionalChainRun(s) >= 3;
 }
 
 // A body that starts with a plain literal which the rest of the body cannot
@@ -354,21 +541,33 @@ function hasOptionalChain(s) {
 function bodyStartsAnchored(inner) {
   const b = groupBody(inner).trim();
   if (!b) return false;
-  const first = b[0];
+  const first = String.fromCodePoint(b.codePointAt(0));
   if (first === '\\' || first === '[' || first === '.' || first === '(' ||
       first === '^' || first === '$' || first === '|' || first === '?') return false;
-  const afterFirst = b.slice(1);
-  // The anchor is repeated itself (a+, a*, a{2,}) — no fixed split point.
-  if (afterFirst[0] === '+' || afterFirst[0] === '*') return false;
-  if (/^\{\s*\d+\s*,\s*\d*\s*\}/.test(afterFirst)) return false;
+  const afterFirst = b.slice(first.length);
+  // ANY quantifier on the anchor disqualifies it — repeated (a+, a*,
+  // a{2,}) or merely optional (a?, a{0,1}, a{1}): in (a?b+)+$ the anchor
+  // can be skipped, so iterations no longer start at a fixed split point
+  // and the b+ runs split ambiguously.
+  if (afterFirst[0] === '+' || afterFirst[0] === '*' || afterFirst[0] === '?') return false;
+  if (/^\{\s*\d+\s*(?:,\s*\d*\s*)?\}/.test(afterFirst)) return false;
+  // A backreference in the rest can match the anchor character regardless
+  // of what the literal atoms exclude — no fixed split point either.
+  if (inspectBackrefs(afterFirst).hasBackref) return false;
   // Alternation can enter the loop through another branch.
   if (splitTopLevel(b).length > 1) return false;
-  // The final consuming atom must exclude the anchor character.
-  const last = /(\\.|\[(?:\\.|[^\]\\])*\]|\.|[^\s\\\[\](){}|+*?])\s*(?:[+*?]|\{\s*\d+(?:\s*,\s*\d*)?\s*\})?\s*$/.exec(b);
-  if (!last) return false;
-  const pred = charSetPredicate(last[1]);
-  if (!pred) return false;
-  return !pred(first) && !pred(first.toLowerCase()) && !pred(first.toUpperCase());
+  // EVERY atom after the anchor must exclude the anchor character, not
+  // just the final one: in (a.*b)+ the middle .* can consume the next
+  // iteration's 'a', so the split point is ambiguous and backtracking
+  // is exponential despite the body "starting anchored".
+  const rest = scanRegexAtoms(afterFirst).filter((t) => t.atom !== ')');
+  if (!rest.length) return false;
+  for (const tok of rest) {
+    const pred = charSetPredicate(tok.atom);
+    if (!pred) return false;
+    if (pred(first) || pred(first.toLowerCase()) || pred(first.toUpperCase())) return false;
+  }
+  return true;
 }
 
 // Unwrap a body that is exactly one group, recursively: ((a|aa)) has body
@@ -386,11 +585,7 @@ function unwrapSingleGroup(body) {
       const c = b[i];
       if (c === '\\') { i++; continue; }
       if (c === '[') {
-        let j = i + 1;
-        if (b[j] === '^') j++;
-        if (b[j] === ']') j++;
-        while (j < b.length && b[j] !== ']') { if (b[j] === '\\') j++; j++; }
-        i = j;
+        i = Math.min(skipCharClass(b, i), b.length - 1);
         continue;
       }
       if (c === '(') depth++;
@@ -413,12 +608,9 @@ function splitTopLevel(inner) {
     const c = inner[i];
     if (c === '\\') { cur += c + (inner[i + 1] || ''); i++; continue; }
     if (c === '[') {
-      let j = i + 1;
-      if (inner[j] === '^') j++;
-      if (inner[j] === ']') j++;
-      while (j < inner.length && inner[j] !== ']') { if (inner[j] === '\\') j++; j++; }
-      cur += inner.slice(i, j + 1);
-      i = j;
+      const close = Math.min(skipCharClass(inner, i), inner.length - 1);
+      cur += inner.slice(i, close + 1);
+      i = close;
       continue;
     }
     if (c === '(') depth++;
@@ -485,6 +677,14 @@ export function hasNestedQuantifier(pat) {
   const backref = inspectBackrefs(s);
   if (backref.hasQuantifiedBackref) return true;
   if (backref.hasBackref && spans.some(([l, r]) => hasInnerVariable(groupBody(s.slice(l + 1, r))))) return true;
+  // A backreference inside a quantified group is a quantified backreference
+  // with one wrapper: a+(a)(?:\1)+$ repeats \1 just like \1+ does, but the
+  // direct scanner only sees ')' after the reference. Any quantifier suffix
+  // on the group (including '?' and {1}) counts.
+  if (backref.hasBackref && spans.some(([l, r]) => {
+    const suffix = /^(?:[+*]\??|\?\??|\{\s*\d+\s*(?:,\s*\d*\s*)?\}\??)/.exec(s.slice(r + 1));
+    return !!suffix && inspectBackrefs(groupBody(s.slice(l + 1, r))).hasBackref;
+  })) return true;
   // Adjacent quantified atoms (a+a+a+b, .*.*). Only overlapping sets are
   // flagged: [a-z]+[0-9]+ and [\w-]+\.[\w-]+ are linear and must keep working.
   if (hasOverlappingAdjacentQuantifiers(s)) return true;
@@ -493,42 +693,54 @@ export function hasNestedQuantifier(pat) {
 }
 
 // True when some atom after `start` MUST match: atoms/groups whose own
-// quantifier is optional (?, *, {0,...}) are skipped, as are anchors and a
-// closing paren. Used to tell ".*" (cheap) from ".*x" (scans to end).
+// quantifier is optional (?, *, {0,...}) are skipped, as are ^ and a
+// closing paren. A trailing '$' IS a required terminator, not a free
+// anchor: a+$ (and a+a?$) against a long run of a's followed by a
+// non-matching character rescans/backtracks from every start position,
+// exactly like a+b — it was previously skipped, so the shape read as
+// cheap. Used to tell ".*" (cheap) from ".*x" (scans to end).
 function hasRequiredAtomAfter(s, start) {
   let i = start;
+  // Consume a quantifier at i; returns true when it makes its atom optional.
+  const consumeQuantifier = () => {
+    const q = /^(?:[+*]\??|\?\??|\{\s*\d+\s*(?:,\s*\d*\s*)?\}\??)/.exec(s.slice(i));
+    if (!q) return false;
+    i += q[0].length;
+    return q[0][0] === '?' || q[0][0] === '*' || /^\{\s*0\s*(?:,|\})/.test(q[0]);
+  };
   while (i < s.length) {
     const c = s[i];
     if (c === '|') return false;
-    if (c === '$' || c === ')') { i++; continue; }
+    if (c === '$') return true;
+    if (c === ')' || c === '^') { i++; continue; }
     if (c === '(') {
       // Skip the whole group, then judge it by its own quantifier.
       let depth = 0;
       let j = i;
       for (; j < s.length; j++) {
         if (s[j] === '\\') { j++; continue; }
+        if (s[j] === '[') { j = skipCharClass(s, j); continue; }
         if (s[j] === '(') depth++;
         else if (s[j] === ')' && --depth === 0) break;
       }
       if (depth !== 0) return false; // unbalanced — leave to RegExp to reject
       i = j + 1;
-      const q = s[i];
-      if (q === '?' || q === '*') { i++; continue; }
-      if (q === '{' && /^\{\s*0\s*[,}]/.test(s.slice(i))) { i++; continue; }
+      if (consumeQuantifier()) continue;
       return true;
     }
-    // Plain atom (escape sequence, character class or single character).
-    if (c === '\\') i += 2;
-    else if (c === '[') {
-      let j = i + 1;
-      if (s[j] === '^') j++;
-      if (s[j] === ']') j++;
-      while (j < s.length && s[j] !== ']') { if (s[j] === '\\') j++; j++; }
-      i = j + 1;
-    } else i++;
-    const q = s[i];
-    if (q === '?' || q === '*') { i++; continue; }
-    if (q === '{' && /^\{\s*0\s*[,}]/.test(s.slice(i))) { i++; continue; }
+    // Plain atom (escape sequence, character class or single code point).
+    if (c === '\\') {
+      const esc = /^\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|u[0-9a-fA-F]{4}|[pP]\{[^}]*\}|k<[^>]+>|[\s\S])/.exec(s.slice(i));
+      const atom = esc ? esc[0] : s.slice(i, i + 2);
+      i += atom.length;
+      // Zero-width assertions consume nothing and are not required atoms.
+      if (atom === '\\b' || atom === '\\B') continue;
+    } else if (c === '[') {
+      i = Math.min(skipCharClass(s, i) + 1, s.length);
+    } else {
+      i += String.fromCodePoint(s.codePointAt(i)).length;
+    }
+    if (consumeQuantifier()) continue;
     return true;
   }
   return false;
@@ -561,20 +773,47 @@ function advanceStringIndex(src, i, fullUnicode) {
   return i + 1;
 }
 
-// Pure matcher (testable): pattern + flags + text -> matches or error
-export function findMatches(pattern, flags, text) {
+// Pure matcher (testable): pattern + flags + text -> matches or error.
+// options.guarded === false is the worker path: length/match/step caps
+// still apply, but the risky/slow heuristics do not — a stuck exec() there
+// is bounded by the caller's terminate-on-timeout, not by refusal. The
+// default (guarded) path is the no-Worker fallback and keeps every refusal.
+export function findMatches(pattern, flags, text, options = {}) {
   const pat = String(pattern == null ? '' : pattern);
   const src = String(text == null ? '' : text);
+  const guarded = !options || options.guarded !== false;
   if (!pat) return { ok: false, error: 'Pattern is empty' };
   if (pat.length > RX_MAX_PATTERN) return { ok: false, error: `Pattern too long (max ${RX_MAX_PATTERN} chars)` };
   if (src.length > RX_MAX_TEXT) return { ok: false, error: `Text too long (max ${RX_MAX_TEXT} chars)` };
+  // Optional-chain allowance scales with chain length, not just text
+  // length: a run of n overlapping optionals against a k-char text explores
+  // sum_{i<=k} C(n,i) include/skip splits, so 'a?'.repeat(50) + 'b' hangs
+  // even on a 20-char text that the flat risky allowance would permit.
+  // Refuse when the split estimate passes ~4M (a?22 on 22 chars is the
+  // rough edge; short chains like a?a?a?b stay allowed on short text).
+  if (guarded) {
+    const chainRun = maxOptionalChainRun(pat);
+    if (chainRun >= 3) {
+      const k = Math.min(chainRun, src.length);
+      let term = 1;
+      let splits = 1;
+      for (let i = 1; i <= k; i++) {
+        term *= (chainRun - i + 1) / i;
+        splits += term;
+        if (splits > 4194304) break;
+      }
+      if (splits > 4194304) {
+        return { ok: false, error: `Risky pattern (${chainRun} optional atoms in a row) with ${src.length.toLocaleString('en-US')}-char text — shorten the text or the optional chain, or simplify the pattern` };
+      }
+    }
+  }
   // Block paste-triggered ReDoS: risky patterns are fine on tiny
   // texts but a single exec() on longer input hangs the tab before any step
   // budget applies (measured: (a+)+$ vs 25 chars hangs ~6s, uninterruptible).
-  if (src.length > RX_RISKY_TEXT && hasNestedQuantifier(pat)) {
+  if (guarded && src.length > RX_RISKY_TEXT && hasNestedQuantifier(pat)) {
     return { ok: false, error: `Risky pattern (nested/overlapping quantifier) with ${src.length.toLocaleString('en-US')}-char text — keep the text to 20 chars or fewer, or simplify the pattern (e.g. (a+)+ to (a+))` };
   }
-  if (src.length > RX_SLOW_TEXT && hasSlowShape(pat, String(flags || ''))) {
+  if (guarded && src.length > RX_SLOW_TEXT && hasSlowShape(pat, String(flags || ''))) {
     // kind:'slow' lets the UI say "valid but too slow for this text" instead
     // of "invalid pattern", which would send users hunting for a syntax error.
     return { ok: false, kind: 'slow', error: `This pattern can rescan the whole text from every position, so it is limited to ${RX_SLOW_TEXT.toLocaleString('en-US')}-char text (yours has ${src.length.toLocaleString('en-US')}) — shorten the text, or anchor the pattern with ^` };
@@ -724,30 +963,128 @@ export function initRegexTool() {
     syncRxActions();
   }
 
-  function syncRxActions() {
-    const hasMatches = !!(rxResults && rxResults.querySelector('.rx-list > li'));
-    if ($('rxCopy')) $('rxCopy').disabled = !hasMatches;
-    if ($('rxClear')) $('rxClear').disabled = !(rxPattern?.value || rxText?.value || hasMatches);
-  }
-
   let rxTimer = null;
   let rxSuppressLive = false;
+  // Every run owns a generation token (mirrors aesRunSeq): a newer run,
+  // Clear, Sample or undo invalidates it, so a late worker result can
+  // never repaint output the user has already replaced or cleared.
+  let rxRunSeq = 0;
+  let rxBusy = false;
+  // Persistent worker, respawned after a timeout/supersede termination.
+  // rxWorkerPending settles the in-flight run's promise when its worker is
+  // terminated (terminate fires neither onmessage nor onerror).
+  let rxWorker = null;
+  let rxWorkerPending = null;
+  let rxWorkerFailures = 0;
+  let rxWorkerUnavailable = typeof Worker === 'undefined' ||
+    (typeof location !== 'undefined' && location.protocol === 'file:');
 
-  // skipFocus=true keeps programmatic runs from stealing focus
-  function runRegex(skipFocus = false) {
+  function syncRxActions() {
+    const hasMatches = !!(rxResults && rxResults.querySelector('.rx-list > li'));
+    // Copy is disabled while a run is in flight: the visible matches belong
+    // to the previous pattern/text and must not be copied as current.
+    if ($('rxCopy')) $('rxCopy').disabled = !hasMatches || rxBusy;
+    if ($('rxClear')) $('rxClear').disabled = !(rxPattern?.value || rxText?.value || hasMatches || rxBusy);
+  }
+
+  function setRxBusy(busy) {
+    rxBusy = !!busy;
+    if (rxResults) rxResults.setAttribute('aria-busy', rxBusy ? 'true' : 'false');
+    syncRxActions();
+  }
+
+  function terminateRxWorker(reason) {
+    if (rxWorker) {
+      try { rxWorker.terminate(); } catch { /* ignore */ }
+      rxWorker = null;
+    }
+    if (rxWorkerPending) {
+      const pending = rxWorkerPending;
+      rxWorkerPending = null;
+      pending.reject(Object.assign(new Error(reason), { code: reason }));
+    }
+  }
+
+  // Invalidate any in-flight run without starting a new one (Clear, Sample,
+  // undo-to-empty): bump the generation, kill a busy worker so it cannot
+  // answer later, and release the busy state.
+  function invalidateRxRun() {
+    rxRunSeq++;
     clearTimeout(rxTimer);
+    if (rxWorkerPending) terminateRxWorker('superseded');
+    setRxBusy(false);
+  }
+
+  // One worker run. Resolves with the findMatches result; rejects with
+  // code 'timeout' (worker terminated, respawn next run), 'superseded'
+  // (a newer run/Clear took over — silent), or 'unavailable' (worker
+  // could not start/answer — caller falls back to the guarded matcher).
+  function runRegexInWorker(pat, flags, src, runId) {
+    return new Promise((resolve, reject) => {
+      if (!rxWorker) {
+        try {
+          rxWorker = new Worker(new URL('../workers/regex-worker.js', import.meta.url), { type: 'module' });
+        } catch {
+          reject(Object.assign(new Error('regex worker unavailable'), { code: 'unavailable' }));
+          return;
+        }
+      }
+      const worker = rxWorker;
+      let settled = false;
+      let busyTimer = null;
+      const settle = (fn, arg) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearTimeout(busyTimer);
+        if (rxWorkerPending && rxWorkerPending.runId === runId) rxWorkerPending = null;
+        fn(arg);
+      };
+      const timer = setTimeout(() => {
+        // Stuck in backtracking: terminate is the only interrupt. The
+        // worker slot is cleared so the next run respawns a fresh one.
+        if (rxWorker === worker) rxWorker = null;
+        try { worker.terminate(); } catch { /* ignore */ }
+        settle(reject, Object.assign(new Error('regex worker timed out'), { code: 'timeout' }));
+      }, RX_WORKER_TIMEOUT_MS);
+      // Busy badge only if the run outlives a blink — fast runs never flicker.
+      busyTimer = setTimeout(() => {
+        if (settled || runId !== rxRunSeq) return;
+        clearChildren(rxStatus);
+        rxStatus.appendChild(makeBadge('warn', 'Running…'));
+        rxStatus.appendChild(document.createTextNode(' Matching in a background worker — edit or clear to cancel.'));
+      }, 150);
+      rxWorkerPending = {
+        runId,
+        reject: (err) => settle(reject, err),
+      };
+      worker.onmessage = (ev) => {
+        const msg = ev && ev.data;
+        if (!msg || msg.id !== runId) return;
+        rxWorkerFailures = 0;
+        if (msg.ok && msg.result) settle(resolve, msg.result);
+        else settle(reject, Object.assign(new Error((msg && msg.error) || 'regex worker failed'), { code: 'worker-error' }));
+      };
+      worker.onerror = () => {
+        // Load/compile failure (or a crash): drop the worker and let the
+        // caller fall back to the guarded inline matcher for this run.
+        if (rxWorker === worker) rxWorker = null;
+        try { worker.terminate(); } catch { /* ignore */ }
+        settle(reject, Object.assign(new Error('regex worker failed'), { code: 'unavailable' }));
+      };
+      try {
+        worker.postMessage({ id: runId, pattern: pat, flags, text: src });
+      } catch {
+        if (rxWorker === worker) rxWorker = null;
+        try { worker.terminate(); } catch { /* ignore */ }
+        settle(reject, Object.assign(new Error('regex worker unavailable'), { code: 'unavailable' }));
+      }
+    });
+  }
+
+  function renderRegexResult(res, src, skipFocus) {
     clearChildren(rxStatus);
     clearChildren(rxError);
-    const pat = rxPattern ? rxPattern.value : '';
-    const src = rxText ? rxText.value : '';
-    if (!pat.trim()) {
-      rxStatus.appendChild(makeBadge('warn', 'Empty pattern'));
-      rxStatus.appendChild(document.createTextNode(' Enter a regular expression above.'));
-      if (rxCount) rxCount.textContent = '';
-      renderHighlight('', []);
-      return;
-    }
-    const res = findMatches(pat, readFlags(), src);
     if (!res.ok) {
       const err = document.createElement('div');
       err.className = 'json-error';
@@ -756,6 +1093,9 @@ export function initRegexTool() {
       if (res.kind === 'slow') {
         rxStatus.appendChild(makeBadge('warn', 'Too slow for this text'));
         rxStatus.appendChild(document.createTextNode(' The pattern is valid, but it would rescan the whole text from every position — shorten the text or anchor the pattern.'));
+      } else if (res.kind === 'timeout') {
+        rxStatus.appendChild(makeBadge('err', 'Timed out'));
+        rxStatus.appendChild(document.createTextNode(' The pattern took too long on this text and was stopped — simplify it (nested quantifiers backtrack exponentially) or shorten the text.'));
       } else {
         rxStatus.appendChild(makeBadge('err', 'Invalid pattern'));
         rxStatus.appendChild(document.createTextNode(' Fix the pattern and try again.'));
@@ -774,12 +1114,75 @@ export function initRegexTool() {
     if (!skipFocus && rxResults) focusResult(rxResults);
   }
 
+  // skipFocus=true keeps programmatic runs from stealing focus
+  async function runRegex(skipFocus = false) {
+    clearTimeout(rxTimer);
+    const runId = ++rxRunSeq;
+    // A busy worker is stuck on a superseded pattern/text: terminate and
+    // respawn rather than queue behind it (its result would be discarded
+    // as stale anyway, and it may never finish).
+    if (rxWorkerPending) terminateRxWorker('superseded');
+    const pat = rxPattern ? rxPattern.value : '';
+    const src = rxText ? rxText.value : '';
+    if (!pat.trim()) {
+      setRxBusy(false);
+      clearChildren(rxStatus);
+      clearChildren(rxError);
+      rxStatus.appendChild(makeBadge('warn', 'Empty pattern'));
+      rxStatus.appendChild(document.createTextNode(' Enter a regular expression above.'));
+      if (rxCount) rxCount.textContent = '';
+      renderHighlight('', []);
+      return;
+    }
+    // Length caps are cheap and synchronous — no worker round-trip needed.
+    if (pat.length > RX_MAX_PATTERN || src.length > RX_MAX_TEXT) {
+      setRxBusy(false);
+      renderRegexResult(findMatches(pat, readFlags(), src), src, skipFocus);
+      return;
+    }
+    if (rxWorkerUnavailable) {
+      // No-Worker fallback (file://, old engines): guarded inline matcher.
+      setRxBusy(false);
+      renderRegexResult(findMatches(pat, readFlags(), src), src, skipFocus);
+      return;
+    }
+    setRxBusy(true);
+    let res;
+    try {
+      res = await runRegexInWorker(pat, readFlags(), src, runId);
+    } catch (err) {
+      if (runId !== rxRunSeq || (err && err.code === 'superseded')) return; // newer run owns the UI
+      if (err && err.code === 'timeout') {
+        setRxBusy(false);
+        renderRegexResult({
+          ok: false,
+          kind: 'timeout',
+          error: `Pattern timed out after ${RX_WORKER_TIMEOUT_MS / 1000}s on this text — it was stopped in the background worker, so the tab stayed responsive. Simplify the pattern or shorten the text.`,
+        }, src, skipFocus);
+        return;
+      }
+      // Worker unavailable/failed: guarded inline fallback for this run.
+      // Repeated failures (e.g. module workers blocked) stop retrying; a
+      // structured { ok: false } reply from a healthy worker does not.
+      if (!err || err.code === 'unavailable') {
+        rxWorkerFailures++;
+        if (rxWorkerFailures >= 2) rxWorkerUnavailable = true;
+      }
+      setRxBusy(false);
+      renderRegexResult(findMatches(pat, readFlags(), src), src, skipFocus);
+      return;
+    }
+    if (runId !== rxRunSeq) return; // stale result — discard
+    setRxBusy(false);
+    renderRegexResult(res, src, skipFocus);
+  }
+
   rxTestBtn.addEventListener('click', () => runRegex());
 
   if ($('rxSample')) {
     $('rxSample').addEventListener('click', () => {
       // Load only: keep the current flags and wait for Test Regex.
-      clearTimeout(rxTimer);
+      invalidateRxRun();
       rxSuppressLive = true;
       if (rxPattern) rxPattern.value = '\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b';
       if (rxText) {
@@ -821,7 +1224,7 @@ export function initRegexTool() {
 
   if ($('rxClear')) {
     $('rxClear').addEventListener('click', () => {
-      clearTimeout(rxTimer);
+      invalidateRxRun();
       const snapshot = {
         pattern: rxPattern ? rxPattern.value : '',
         text: rxText ? rxText.value : '',
@@ -860,7 +1263,7 @@ export function initRegexTool() {
             if (flagEls[f]) flagEls[f].checked = !!snapshot.flags[f];
           }
           if (snapshot.pattern) runRegex(true);
-          else syncRxActions();
+          else { invalidateRxRun(); syncRxActions(); }
           (rxPattern || rxText)?.focus();
         });
       }
@@ -872,6 +1275,7 @@ export function initRegexTool() {
 
   if ($('rxCopy')) {
     $('rxCopy').addEventListener('click', async () => {
+      if (rxBusy) { toast('Matching in progress — wait for the current run'); return; }
       const items = rxResults ? rxResults.querySelectorAll('.rx-list > li') : [];
       if (!items.length) {
         toast('Nothing to copy — run a test with matches first');
