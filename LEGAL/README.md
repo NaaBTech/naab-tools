@@ -35,12 +35,20 @@ NaaB Tech maintains a clean, professional open-source governance and trademark a
 
 ## 3. SPDX License Identifiers
 
-Every source file in the NaaB Tools repository carries or is governed by standard SPDX identifiers:
+The runtime JavaScript modules (`js/**/*.js`, `js/**/*.mjs` if any, and
+`sw.js`) carry an SPDX header near the top of each file, verified by
+`scripts/compliance-check.py`:
 
 ```text
 SPDX-License-Identifier: AGPL-3.0-only
-SPDX-FileCopyrightText: 2026 NaaB Tech <tools@naabtech.ir>
+Copyright (c) 2026 NaaB Tech <tools@naabtech.ir>
+Additional terms under AGPLv3 Section 7 apply; see LEGAL/COPYRIGHT-POLICY.md
 ```
+
+Other files (HTML, CSS, scripts, documentation) do not each carry a
+per-file SPDX header; they are governed by the repository
+[LICENSE](../LICENSE) and this LEGAL suite. Do not claim per-file SPDX
+coverage beyond the runtime JavaScript modules above.
 
 ---
 

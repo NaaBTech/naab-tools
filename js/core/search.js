@@ -21,7 +21,7 @@ import { $, escapeHtml, getRootPath, storageGet, storageSet } from './utils.js';
 export const toolMeta = [
   { tab: 'encoder', name: 'Encoder / Decoder', cat: 'Crypto & Encoding', keywords: 'base64 url hex html rot13 binary octal decimal encode decode batch' },
   { tab: 'hash', name: 'Hash Generator', cat: 'Crypto & Encoding', keywords: 'md5 sha1 sha256 sha512 sha3 hmac hash digest checksum' },
-  { tab: 'aes', name: 'AES Encrypt / Decrypt', cat: 'Crypto & Encoding', keywords: 'aes encrypt decrypt symmetric passphrase gcm cipher' },
+  { tab: 'aes', name: 'AES Encrypt / Decrypt', cat: 'Crypto & Encoding', keywords: 'aes aes-256 aes256 256 encrypt decrypt symmetric passphrase gcm cipher' },
   { tab: 'revshell', name: 'Reverse Shell', cat: 'Security & Pentest', keywords: 'reverse shell bash python php powershell netcat ruby perl socat payload' },
   { tab: 'dork', name: 'Google Dork Builder', cat: 'Security & Pentest', keywords: 'google dork search recon intitle inurl filetype osint' },
   { tab: 'jwt', name: 'JWT Debugger', cat: 'Security & Pentest', keywords: 'jwt json web token decode debug signature verify hs256' },
@@ -120,7 +120,13 @@ export function initSearch() {
   if (openedTab) recordRecent(openedTab);
 
   function renderSearchResults(q) {
-    const tokens = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const rawQuery = String(q || '').trim();
+    const tokens = rawQuery.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    // A non-empty query with zero searchable tokens (punctuation-only or
+    // non-ASCII text) is a query that matches nothing — not an empty
+    // search. Falling through to the full list would tell the user every
+    // tool matches "!!!".
+    const hasQuery = rawQuery.length > 0;
     const scoreTool = (t) => {
       // Word-boundary hits (tab/name/keyword tokens) rank above pure
       // substrings (e.g. "aes" should hit AES first, not "case" in Cascading).
@@ -139,11 +145,13 @@ export function initSearch() {
       }
       return score;
     };
-    searchMatches = tokens.length ? toolMeta
-      .map((t) => ({ t, s: scoreTool(t) }))
-      .filter((x) => x.s >= 0)
-      .sort((a, b) => b.s - a.s)
-      .map((x) => x.t) : toolMeta.slice();
+    searchMatches = !hasQuery ? toolMeta.slice()
+      : !tokens.length ? []
+      : toolMeta
+        .map((t) => ({ t, s: scoreTool(t) }))
+        .filter((x) => x.s >= 0)
+        .sort((a, b) => b.s - a.s)
+        .map((x) => x.t);
     searchSelected = -1;
     searchInput.setAttribute('aria-expanded', 'true');
 
@@ -160,7 +168,7 @@ export function initSearch() {
     // quick-access group are NOT repeated under their category — each tool
     // appears exactly once in the listbox.
     const quickTabs = new Set();
-    if (!tokens.length) {
+    if (!hasQuery) {
       const pinned = storedTabs(PIN_KEY, Infinity);
       const recent = storedTabs(RECENT_KEY).filter((t) => !pinned.includes(t));
       pinned.forEach((t) => quickTabs.add(t));
@@ -366,7 +374,9 @@ export function initSearch() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
+    // Ctrl+Shift+K is exempt (browser devtools/console shortcuts own it);
+    // plain Ctrl/Cmd+K — including CapsLock 'K' without Shift — opens search.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
       e.preventDefault();
       openSearchInternal();
     } else if (e.key === 'Escape') {

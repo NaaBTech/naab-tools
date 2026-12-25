@@ -18,7 +18,7 @@
  * terminates in-flight work immediately.
  */
 
-import { AES_TAG_LEN, deriveAesKey, buildV1Payload } from '../tools/aes.js';
+import { AES_TAG_LEN, AES_MAX_PLAIN_BYTES, AES_MAX_CIPHER_BYTES, deriveAesKey, buildV1Payload } from '../tools/aes.js';
 
 self.onmessage = async (e) => {
   const data = (e && e.data) || {};
@@ -28,7 +28,16 @@ self.onmessage = async (e) => {
     if (typeof crypto === 'undefined' || !crypto.subtle) {
       throw new Error('Web Crypto API is unavailable in worker context.');
     }
-    const key = await deriveAesKey(pass, salt, iterations);
+    if (mode !== 'encrypt' && mode !== 'decrypt') throw new Error('Unsupported worker mode');
+    // Size guards before the expensive derivation, mirroring the UI caps.
+    if (mode === 'encrypt' && (!(data.inputBuffer instanceof ArrayBuffer) || data.inputBuffer.byteLength > AES_MAX_PLAIN_BYTES)) {
+      throw new Error('Input too large (max 1 MB UTF-8).');
+    }
+    if (mode === 'decrypt' && (!(data.ctBuffer instanceof ArrayBuffer) || data.ctBuffer.byteLength > AES_MAX_CIPHER_BYTES)) {
+      throw new Error('Ciphertext too large — decoded payload would exceed the 1 MB plaintext limit.');
+    }
+    // passNormalize=false is the legacy unnormalized-passphrase retry.
+    const key = await deriveAesKey(pass, salt, iterations, { normalize: data.passNormalize !== false });
     if (mode === 'encrypt') {
       self.postMessage({ id, phase: 'encrypting' });
       const ct = await crypto.subtle.encrypt(

@@ -23,17 +23,21 @@ export function quoteIfNeeded(v) {
   // Google treats a space as AND — wrap multi-word operator values in quotes.
   // Preserve leading "-" (negation) OUTSIDE the quotes: -"my site" is valid,
   // " -my site" changes semantics (minus becomes part of the phrase).
+  // Repeated leading dashes collapse to one negation (--foo is not a
+  // double negation Google understands).
   let neg = '';
   let val = String(v);
-  if (val.startsWith('-')) { neg = '-'; val = val.slice(1); }
-  // Strip stray quotes, then re-quote only when needed.
+  if (val.startsWith('-')) { neg = '-'; val = val.replace(/^-+/, ''); }
+  // A value that is exactly one balanced quoted phrase (no inner quotes)
+  // is already correct — keep it verbatim.
+  if (/^"[^"]*"$/.test(val)) return `${neg}${val}`;
+  // Any other embedded quote is stray: Google has no quote-escape inside a
+  // phrase, so a"b / "a b"c / say "hi" there would break the phrase (or
+  // leak the rest of the query into it). Strip the stray quotes, then
+  // re-quote only when the result is multi-word.
   const stripped = val.replace(/"/g, '');
-  if (/[\s]/.test(stripped) && !(val.startsWith('"') && val.endsWith('"') && val.length >= 2)) {
-    return `${neg}"${stripped}"`;
-  }
-  // Already quoted or single token: restore negation without mangling.
-  if (val.startsWith('"') && val.endsWith('"')) return `${neg}${val}`;
-  return `${neg}${val}`;
+  if (/\s/.test(stripped)) return `${neg}"${stripped}"`;
+  return `${neg}${stripped}`;
 }
 
 // Pure query builder (testable): fields -> query string
@@ -41,8 +45,21 @@ export function quoteIfNeeded(v) {
 function emitOp(op, v) {
   const raw = String(v || '').trim();
   const neg = raw.startsWith('-') ? '-' : '';
-  const core = neg ? raw.slice(1).trim() : raw;
+  // Collapse repeated leading dashes: --foo.com in the site field is a
+  // negated site, not site:-foo.com (a value Google reads literally).
+  let core = neg ? raw.replace(/^-+/, '').trim() : raw;
   if (!core) return '';
+  if (op === 'site') {
+    // site:https://example.com/ — strip the scheme (and a root-only
+    // trailing slash); a real path is kept (site:example.com/admin).
+    core = core.replace(/^https?:\/\//i, '').replace(/^([^/\s]+)\/$/, '$1');
+    if (!core) return '';
+  } else if (op === 'filetype') {
+    // filetype:.pdf — the leading dot is extension punctuation, not part
+    // of the type Google matches.
+    core = core.replace(/^\.+/, '');
+    if (!core) return '';
+  }
   return `${neg}${op}:${quoteIfNeeded(core)}`;
 }
 
@@ -66,7 +83,11 @@ export function buildDorkQuery({ site = '', intitle = '', inurl = '', intext = '
 // (ext:, allintext:, before:, ...). Such queries round-trip verbatim
 // through the keyword field instead of being destructured (and corrupted).
 export function isUnstructuredDork(query) {
-  const q = String(query || '');
+  // Quoted phrases are literal text: OR / AND / parentheses / operator-like
+  // words inside "..." are phrase content, not query structure, and must
+  // not force the whole query into the keyword field. An unbalanced quote
+  // swallows the rest of the query as phrase content, mirroring Google.
+  const q = String(query || '').replace(/"[^"]*"?/g, '""');
   if (/[()]/.test(q)) return true;
   if (/(^|\s)(OR|AND)(\s|$)/.test(q)) return true;
   const found = q.match(/(?:^|\s)-?[A-Za-z][A-Za-z0-9]*:(?!\/\/)/g) || [];
@@ -81,7 +102,7 @@ export function isUnstructuredDork(query) {
 export function parseDorkQuery(query) {
   const out = { site: '', intitle: '', inurl: '', intext: '', filetype: '', keyword: '' };
   // Operator-aware: keeps intitle:"admin login" as ONE token; leading "-" (negation) stays with the token
-  const tokenRe = /(-?\w+:"[^"]*"|-?\w+:\S+|"[^"]*"|\S+)/g;
+  const tokenRe = /(-?\w+:-?"[^"]*"|-?\w+:\S+|"[^"]*"|\S+)/g;
   const remaining = [];
   let m;
   while ((m = tokenRe.exec(query)) !== null) {
@@ -91,7 +112,7 @@ export function parseDorkQuery(query) {
     const colon = core.indexOf(':');
     if (colon > 0) {
       const op = core.slice(0, colon).toLowerCase();
-      const val = core.slice(colon + 1).replace(/^"(.*)"$/, '$1');
+      const val = core.slice(colon + 1).replace(/^(-?)"(.*)"$/, '$1$2');
       if (DORK_OPS.includes(op)) {
         // First occurrence fills the structured field; repeats and
         // negations-of-repeats stay verbatim in keyword so

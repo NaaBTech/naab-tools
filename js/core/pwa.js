@@ -45,20 +45,68 @@ export function initPwa() {
     if ('serviceWorker' in navigator) {
       const hadController = !!navigator.serviceWorker.controller;
       let reloaded = false;
+      // Snapshot the state a reload would destroy that has no reliable
+      // "default" to compare against: generated output regions (a password,
+      // hash result, diff, QR/canvas render the user has not copied yet),
+      // <select> choices (defaultSelected is unset when no option carries
+      // the selected attribute, so it cannot tell user choice from markup
+      // default), and canvases. Taken at init; tool modules that populate
+      // defaults right after boot can only make this read "dirty", which
+      // defers the reload — the safe direction.
+      const OUTPUT_SEL = '.output, .code-output, .pw-output, .uuid-output, ' +
+        '.jwt-part, .results, .diff-view, .diff-side, .rx-list, ' +
+        '#hashResults, #lookupResults, #cidrResults, #cidrSubnets';
+      const snapshot = (sel, read) => Array.from(document.querySelectorAll(sel)).map((el) => {
+        try { return [el, read(el)]; } catch { return [el, null]; }
+      });
+      const outputSnap = snapshot(OUTPUT_SEL, (el) => (el.textContent || '').trim());
+      const selectSnap = snapshot('select', (el) => el.value);
+      const canvasSig = (el) => {
+        try {
+          if (!el.width || !el.height) return '';
+          const d = el.toDataURL();
+          return d.length + ':' + d.slice(-64);
+        } catch { return 'unreadable'; }
+      };
+      const canvasSnap = snapshot('canvas', canvasSig);
+      const changed = (snap, read) => snap.some(([el, before]) => {
+        try { return before !== null && read(el) !== before; } catch { return false; }
+      });
+      const isDirty = () => {
+        // Focus inside an editor counts even when the value still equals
+        // its default (e.g. a prefilled sample being edited).
+        const ae = document.activeElement;
+        if (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT' ||
+                   ae.tagName === 'SELECT' || ae.isContentEditable)) return true;
+        const fieldDirty = Array.from(document.querySelectorAll('textarea, input')).some((el) => {
+          try {
+            if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+            if (el.type === 'file') return !!(el.files && el.files.length);
+            return el.value !== el.defaultValue;
+          } catch { return false; }
+        });
+        if (fieldDirty) return true;
+        if (changed(selectSnap, (el) => el.value)) return true;
+        // Only a non-empty output is work worth keeping; clearing a result
+        // back to empty/placeholder loses nothing on reload.
+        if (outputSnap.some(([el, before]) => {
+          try {
+            const now = (el.textContent || '').trim();
+            return before !== null && now !== '' && now !== before;
+          } catch { return false; }
+        })) return true;
+        // A canvas painted since boot (code screenshot) is generated work;
+        // one already painted at snapshot time compares equal and is not.
+        if (changed(canvasSnap, canvasSig)) return true;
+        return false;
+      };
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController || reloaded) return;
         reloaded = true;
-        // A deploy must never discard text the user is typing: defer the
-        // reload to the next navigation (network-first) when any field
-        // differs from its initial value.
+        // A deploy must never discard work in progress: defer the reload
+        // to the next navigation (network-first) when the page is dirty.
         try {
-          const dirty = Array.from(document.querySelectorAll('textarea, input')).some((el) => {
-            try {
-              if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
-              return el.value !== el.defaultValue;
-            } catch { return false; }
-          });
-          if (dirty) return;
+          if (isDirty()) return;
         } catch { /* dirty check is best-effort */ }
         window.location.reload();
       });

@@ -65,9 +65,10 @@ export function initPins() {
     btn.setAttribute('aria-pressed', String(on));
     btn.innerHTML = on ? PIN_FILLED : PIN_OUTLINE;
     btn.title = on ? `Unpin ${name}` : `Pin ${name}`;
-    btn.setAttribute('aria-label', on ? `Unpin ${name}` : `Pin ${name}`);
+    btn.setAttribute('aria-label', `Pin ${name}`);
   }
 
+  const pinButtons = [];
   // One overlay pin per sidebar tool row (home excluded)
   nav.querySelectorAll('.cat-menu li').forEach((li) => {
     const a = li.querySelector('a[data-tab]');
@@ -83,6 +84,7 @@ export function initPins() {
     b.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      pinned = loadPinned(); // another tab may have changed pins since boot
       const on = !pinned.includes(tab);
       const next = on ? [...new Set([...pinned, tab])] : pinned.filter((t) => t !== tab);
       // Persist first: if storage is unavailable (private mode/quota) the
@@ -97,7 +99,19 @@ export function initPins() {
       toast(on ? `Pinned ${meta.name}` : `Unpinned ${meta.name}`);
     });
     li.appendChild(b);
+    pinButtons.push({ btn: b, tab, name: meta.name });
   });
+  // Cross-tab sync: pinning/unpinning in another tab fires `storage` here
+  // (never in the tab that made the change) — repaint so this sidebar does
+  // not keep showing the stale state until reload. e.key === null means
+  // localStorage.clear(), which also unpins everything.
+  try {
+    window.addEventListener('storage', (e) => {
+      if (e.key !== null && e.key !== PIN_KEY) return;
+      pinned = loadPinned();
+      pinButtons.forEach(({ btn, tab, name }) => paint(btn, pinned.includes(tab), name));
+    });
+  } catch { /* storage events are best-effort */ }
   // Pins inject focusable buttons after navigation's initial inert sync —
   // re-apply the hidden-drawer guard so a closed mobile drawer stays untabbable.
   try { resyncSidebarInert(); } catch { /* best-effort */ }

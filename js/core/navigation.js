@@ -334,7 +334,7 @@ export function addSidebarIcons(scope) {
   const root = scope || document;
   root.querySelectorAll('.cat-menu a[data-tab]').forEach((a) => {
     const tab = a.getAttribute ? a.getAttribute('data-tab') : (a.dataset && a.dataset.tab);
-    const paths = TOOL_ICONS[tab];
+    const paths = Object.prototype.hasOwnProperty.call(TOOL_ICONS, tab) ? TOOL_ICONS[tab] : null;
     if (!paths || a.querySelector('.nav-ico')) return;
     const ico = document.createElement('span');
     ico.className = 'nav-ico';
@@ -392,6 +392,7 @@ export function initNavigation() {
         const firstItem = sidebar.querySelector('.cat-menu a');
         if (firstItem) {
           const focusFirst = () => {
+            if (!sidebar.classList.contains('open')) return;
             try { firstItem.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
           };
           const raf = window.requestAnimationFrame;
@@ -725,6 +726,7 @@ export function initNavigation() {
 
   let scrollTicking = false;
   const raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (fn) => setTimeout(fn, 16);
+  backToTopBtn.classList.toggle('visible', window.scrollY > 400);
   window.addEventListener('scroll', () => {
     if (!scrollTicking) {
       scrollTicking = true;

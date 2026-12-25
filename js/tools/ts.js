@@ -292,18 +292,52 @@ export function initTsTool() {
   function updateFromDate() {
     try {
       const outEl = $('tsFromdate');
+      const note = $('tsDstNote');
       if (!outEl) return;
       if (!dtpHasValue) {
         outEl.textContent = '—';
+        if (note) { note.textContent = ''; note.classList.add('is-hidden'); }
         return;
       }
       const d = ymd(selYear, selMonth, selDay);
       d.setHours(selHour, selMin, 0, 0);
       if (isNaN(d.getTime())) {
         outEl.textContent = '—';
+        if (note) { note.textContent = ''; note.classList.add('is-hidden'); }
         return;
       }
       outEl.textContent = String(Math.floor(d.getTime() / 1000));
+      // DST spring-forward gap: setHours silently normalizes a nonexistent
+      // local time (02:30 -> 03:30), so the displayed selection and the
+      // emitted epoch would disagree by an hour with no indication.
+      // DST fall-back fold is the mirror problem: the selected wall time
+      // occurs TWICE, and setHours silently picks one occurrence — say
+      // which one the timestamp is for.
+      if (note) {
+        const shifted = d.getFullYear() !== selYear || d.getMonth() !== selMonth ||
+          d.getDate() !== selDay || d.getHours() !== selHour || d.getMinutes() !== selMin;
+        let foldNote = '';
+        if (!shifted) {
+          const sameWall = (t) => {
+            const o = new Date(t);
+            return o.getFullYear() === selYear && o.getMonth() === selMonth &&
+              o.getDate() === selDay && o.getHours() === selHour && o.getMinutes() === selMin;
+          };
+          // Fold width is usually 1h (30m in some zones): probe both ways.
+          const deltas = [30, 60, 90, 120].map((m) => m * 60000);
+          const earlier = deltas.some((ms) => sameWall(d.getTime() - ms));
+          const later = deltas.some((ms) => sameWall(d.getTime() + ms));
+          if (earlier || later) {
+            foldNote = `Note: ${pad(selHour)}:${pad(selMin)} occurs twice on this date in your time zone (daylight-saving fall-back) — the timestamp above is for the ${earlier ? 'second' : 'first'} occurrence.`;
+          }
+        }
+        note.classList.toggle('is-hidden', !shifted && !foldNote);
+        if (shifted) {
+          note.textContent = `Note: ${pad(selHour)}:${pad(selMin)} does not exist on this date in your time zone (daylight-saving gap) — the timestamp above is for ${pad(d.getHours())}:${pad(d.getMinutes())} local time.`;
+        } else if (foldNote) {
+          note.textContent = foldNote;
+        }
+      }
     } finally {
       syncTsCopy();
     }
@@ -339,6 +373,16 @@ export function initTsTool() {
 
   function spinStep(input, delta, min, max) {
     if (!input) return;
+    // Stepping a time before picking a date defaults the date part to
+    // today (same as typing a time in setDtpTime) instead of leaving the
+    // picker valueless with a year-0 selection behind the scenes.
+    if (!dtpHasValue) {
+      const d = new Date();
+      selYear = d.getFullYear(); selMonth = d.getMonth(); selDay = d.getDate();
+      viewYear = selYear; viewMonth = selMonth;
+      dtpHasValue = true;
+      renderDtp();
+    }
     let v = parseInt(input.value, 10);
     if (!Number.isFinite(v)) v = min;
     v += delta;

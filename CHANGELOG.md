@@ -10,6 +10,70 @@ and the product version in [`VERSION`](./VERSION) follows
 
 Nothing yet.
 
+## [1.1.1] - 2026-12-23
+
+Patch release from two deep-review rounds (`SW_VERSION` bumped to `naab-v14`).
+
+### Fixed
+
+- **Regex**: closed ReDoS-guard bypasses (anchored wildcard bodies, Unicode
+  property escapes, v-flag nested classes, named backreferences, grouped
+  adjacent/optional quantifiers).
+- **JWT**: verifier now binds header `alg` to the requested algorithm, rejects
+  non-object payloads and string NumericDates, supports `oct` JWKs, and warns
+  on embedded-key headers.
+- **Hash**: file mode honours the HMAC key instead of silently clearing it;
+  binary HMAC-MD5 in the worker no longer UTF-8-decodes file bytes.
+- **Encoder**: full HTML4 named-entity decoding; stale output is marked and
+  Copy/Swap disabled until re-run.
+- **JSON**: integer-like key reordering is detected — Copy exports the
+  original verbatim with a warning.
+- **IP/DNS**: provider responses are size-capped before parsing/rendering.
+- **Crontab**: wrapped-range steps continue across the wrap; full-set day
+  fields no longer mis-explained. **Timestamp**: DST-gap selections are
+  flagged instead of silently shifted.
+- **Service worker**: navigation cache stores only canonical precached shells
+  (no query strings); static revalidation fetches the canonical URL.
+- **Share**: prefers the canonical URL and never leaks local `file://` paths.
+- **Release tooling**: `build-dist --check` rejects junk/secrets/symlinks
+  anywhere in `dist/` (new fixture suite); expired/invalid TLS fails
+  verify-deploy; provider shape errors are no longer "unreachable";
+  release.mjs rejects unknown flags and foreign E2E servers; E2E captures
+  `console.error` and CI requires axe.
+- Assorted: manifest paths are subfolder-relative, robots no longer hides the
+  404 `noindex`, chmod commands single-quote paths, text drag-and-drop works
+  again, password output is not announced by screen readers.
+- **Regex worker (final round)**: matching now runs in a dedicated Web Worker
+  with a hard 2 s timeout (terminate + respawn), so catastrophic patterns can
+  no longer freeze the tab; the heuristic guard remains as the no-Worker
+  fallback and was hardened against non-ASCII, zero-width-separator,
+  optional-anchor, backreference and optional-chain bypasses.
+- **JSON (final round)**: key-order scan is linear (quote-heavy documents no
+  longer freeze Format/Minify), the >200k-key blind spot is gone, tree filter
+  reveals matched subtrees and restores collapse state, file drop no longer
+  overwrites typing during the read.
+- **JWT (final round)**: algorithm-confusion guard covers JWK Sets and
+  OpenSSH cert/security-key formats; verify-only path shows the same header
+  warnings as Decode; `oct` JWK metadata validated; private JWKs rejected
+  like private PEMs; weak RSA and `kid` mismatch flagged.
+- **Service worker (final round)**: precache and static revalidation validate
+  content type/body, so captive-portal or SPA-fallback HTML cannot poison the
+  cache; offline `/tool` and `/tool/index.html` resolve to the tool shell.
+- **Apache (final round)**: backup/log/secret-file `RedirectMatch` patterns
+  actually match the files they name; `X-Robots-Tag` only on error responses.
+- **Tooling (final round)**: verify-deploy pins the full CSP and header
+  values and refuses cross-origin/downgrade redirects; validate.py catches
+  commented-out CSP, nested HTML and case/quote variants; check-providers
+  requires the full provider matrix; build-dist rejects unknown flags,
+  unclassified/hidden dirs and symlinked sources, and now ships `LICENSE`;
+  release gate uses the max SW version ever shipped, blocks on the precache
+  warning, and restores sitemap/sw.js after a failed gate.
+- **Assorted (final round)**: AES passphrase NFC normalization with legacy
+  retry, encoder post-Swap stale marking + HTML5 entities, hash empty-input
+  and file-mode short-key warning, crontab full-set day explanation, DST
+  fold note, print palette, search zero-token/Ctrl+Shift+K, pins cross-tab
+  repaint, privacy claims qualified with the user-triggered-lookup exception.
+
 ## [1.1.0] - 2026-12-16
 
 Minor release combining post-1.0.0 feature additions (compact mobile topbar,

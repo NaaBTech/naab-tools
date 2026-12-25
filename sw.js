@@ -19,7 +19,7 @@
  */
 // IMPORTANT: bump on every release that changes css/js/shell HTML — clients
 // purge old caches by version name, so a stale version strands them.
-const SW_VERSION = 'naab-v12';
+const SW_VERSION = 'naab-v14';
 const APP_SHELL = [
   './',
   // './index.html' is a separate cache key from './' and doubles as the
@@ -59,6 +59,7 @@ const APP_SHELL = [
   './js/tools/contact.js',
   './js/workers/hash-worker.js',
   './js/workers/aes-worker.js',
+  './js/workers/regex-worker.js',
   './assets/manifest.webmanifest',
   './assets/logo.svg',
   './assets/favicon.svg',
@@ -103,6 +104,67 @@ const APP_SHELL = [
 // response would fail install forever. The index entry is the real root.
 const CRITICAL_SHELL = new Set(['./index.html', './css/style.css', './js/app.js', './js/core/init.js']);
 
+// A 200 is not proof of the right bytes: a captive portal / interstitial /
+// misconfigured SPA fallback answers EVERY URL with its own HTML page, and
+// cache.add() would happily store that page as style.css/app.js/icon.png.
+// Activate would then delete the previous (good) cache and strand offline
+// visitors on portal markup. So every precache and static-SWR write is
+// validated by entry class first: the Content-Type must match the class
+// (generous aliases for the spellings real hosts use) and, for text classes,
+// the body must carry a marker only our files carry. Binary classes are
+// checked by magic bytes. Anything else is treated as a failed fetch and
+// never reaches Cache Storage.
+const SHELL_TYPES = [
+  [/\.css$/i, ['text/css']],
+  [/\.m?js$/i, ['text/javascript', 'application/javascript', 'application/x-javascript']],
+  [/\.png$/i, ['image/png']],
+  [/\.svg$/i, ['image/svg+xml']],
+  [/\.ico$/i, ['image/x-icon', 'image/vnd.microsoft.icon', 'image/icon']],
+  [/\.webmanifest$/i, ['application/manifest+json', 'application/json']],
+  [/\.json$/i, ['application/json']],
+  [/\.txt$/i, ['text/plain']],
+  [/(?:\/|\.html?)$/i, ['text/html']],
+];
+function expectedTypes(entry) {
+  const path = String(entry || '').split(/[?#]/)[0];
+  for (const [re, types] of SHELL_TYPES) if (re.test(path)) return types;
+  return null; // unknown class: caller must not cache it blindly
+}
+async function shellResponseOk(entry, res) {
+  try {
+    if (!res || !res.ok || res.redirected) return false;
+    const types = expectedTypes(entry);
+    if (!types) return false;
+    const ct = ((res.headers && res.headers.get('content-type')) || '').split(';')[0].trim().toLowerCase();
+    if (!types.includes(ct)) return false;
+    const path = String(entry || '').split(/[?#]/)[0].toLowerCase();
+    if (path.endsWith('.png') || path.endsWith('.ico')) {
+      const bytes = new Uint8Array(await res.clone().arrayBuffer());
+      if (path.endsWith('.png')) {
+        return bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      }
+      // ICO header: reserved 0x0000, type 1 (icon) or 2 (cursor), count >= 1.
+      return bytes.length > 6 && bytes[0] === 0 && bytes[1] === 0 &&
+        (bytes[2] === 1 || bytes[2] === 2) && bytes[3] === 0 && bytes[4] >= 1;
+    }
+    const body = await res.clone().text();
+    if (!body) return false;
+    if (path.endsWith('.css')) return body.includes('--bg:') || body.includes('THEME TOKENS');
+    if (path.endsWith('.svg')) return body.includes('<svg');
+    if (path.endsWith('.webmanifest') || path.endsWith('.json')) return body.includes('NaaB');
+    // HTML shells and JS modules all carry the project name (title/header
+    // comment); a portal page served as text/html or text/javascript won't.
+    return body.includes('NaaB');
+  } catch {
+    return false;
+  }
+}
+// Entry label for a canonical shell URL (validation keys off the extension /
+// trailing slash, so the pathname is enough).
+function entryForUrl(url) {
+  try { return new URL(url).pathname; } catch { return String(url || ''); }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SW_VERSION)
@@ -110,9 +172,22 @@ self.addEventListener('install', (event) => {
       // void the whole pre-cache on partial deploys. 'reload' bypasses the
       // HTTP cache so a version-bump precache can never store yesterday's
       // bytes (JS/CSS carry a 1-day HTTP TTL) under the new SW version.
-      .then((cache) => Promise.all(APP_SHELL.map((u) => cache.add(new Request(u, { cache: 'reload' })).catch((err) => {
-        try { console.warn('[NaaB SW] precache skipped:', u, err && err.message); } catch { /* ignore */ }
-        return u;
+      .then((cache) => Promise.all(APP_SHELL.map(async (u) => {
+        // fetch+validate+put, not cache.add(): add() stores any 200 body,
+        // including a captive portal's HTML under a .js/.css/.png key.
+        // A wrong-type/wrong-body response counts as a precache failure —
+        // for CRITICAL_SHELL entries that fails install below, keeping the
+        // previous worker and its intact cache in charge.
+        const req = new Request(u, { cache: 'reload' });
+        const res = await fetch(req);
+        if (!(await shellResponseOk(u, res))) {
+          throw new Error(`unexpected content for ${u} (${(res && res.headers && res.headers.get('content-type')) || 'no content-type'})`);
+        }
+        await cache.put(req, res);
+        return null;
+      }).map((p, i) => p.catch((err) => {
+        try { console.warn('[NaaB SW] precache skipped:', APP_SHELL[i], err && err.message); } catch { /* ignore */ }
+        return APP_SHELL[i];
       }))))
       .then((failed) => {
         const criticalFailed = failed.filter((u) => u && CRITICAL_SHELL.has(u));
@@ -160,35 +235,53 @@ self.addEventListener('fetch', (event) => {
     const isRootNav = url.pathname === new URL('./', self.location.href).pathname ||
       url.pathname === new URL('./index.html', self.location.href).pathname;
     const offlineFallback = () => caches.open(SW_VERSION)
-      .then((c) => c.match(req, { ignoreSearch: true })
+      .then(async (c) => {
+        // Normalize directory spellings to the precached canonical shell:
+        // /encoder and /encoder/index.html are the same page as /encoder/
+        // online (server redirect / canonicalize rule), so offline they must
+        // land on that shell too — not on the 404 page. Only extensionless
+        // last segments get the slash; /foo.html stays an unknown path.
+        const normalized = new URL(req.url);
+        normalized.search = '';
+        normalized.hash = '';
+        if (/\/index\.html?$/i.test(normalized.pathname)) {
+          normalized.pathname = normalized.pathname.replace(/index\.html?$/i, '');
+        } else if (!normalized.pathname.endsWith('/') &&
+                   !/\.[^/]+$/.test(normalized.pathname)) {
+          normalized.pathname += '/';
+        }
         // ignoreSearch: an offline navigation to /jwt/?utm=… must still land
         // on the precached tool page, not fall through. Unknown paths get
         // the 404 page (not a soft-200 Home); root navigations get index.
-        .then((hit) => hit || (isRootNav ? c.match('./index.html') : c.match('./404.html')))
-        .then((hit) => hit || c.match('./404.html')))
+        return (await c.match(normalized.href, { ignoreSearch: true })) ||
+          (await c.match(req, { ignoreSearch: true })) ||
+          (await (isRootNav ? c.match('./index.html') : c.match('./404.html'))) ||
+          c.match('./404.html');
+      })
       .catch(() => undefined);
     event.respondWith(
       fetch(req)
         .then((res) => {
           // Never poison the navigation cache with error pages or redirects.
-          // Only cache clean pathnames (no query/hash blowup) + cap size.
-          if (res && res.ok && !res.redirected && (!url.search || url.search.length < 200)) {
+          // Only precached shell pages are stored, under their query-stripped
+          // canonical key: a shared link's query string (token/UTM/PII) must
+          // not persist in Cache Storage, and a navigation to a non-shell
+          // path (e.g. /js/app.js behind an SPA fallback or captive portal)
+          // must not overwrite the precached asset with HTML.
+          const navCanonical = new URL(req.url);
+          navCanonical.search = '';
+          navCanonical.hash = '';
+          if (res && res.ok && !res.redirected && shell.has(navCanonical.href)) {
             const copy = res.clone();
             caches.open(SW_VERSION).then(async (c) => {
-              try { await c.put(req, copy); } catch { /* best-effort */ }
-              // Cap RUNTIME navigation entries (never the precached shell):
-              // keep at most 50 non-shell entries, oldest first. Throttled
-              // to ~1-in-10 navigations: c.keys() on every page load is
-              // wasted I/O when the cap is rarely hit.
-              if (Math.random() < 0.12) {
-                try {
-                  const keys = await c.keys();
-                  const runtime = keys.filter((k) => !shell.has(k.url));
-                  if (runtime.length > 50) {
-                    await Promise.all(runtime.slice(0, runtime.length - 50).map((k) => c.delete(k).catch(() => {})));
-                  }
-                } catch { /* cap is best-effort */ }
-              }
+              try {
+                // Same content-type/body guard as precache & static SWR:
+                // a captive-portal / interstitial 200 page must not replace
+                // the shell page offline.
+                if (await shellResponseOk(entryForUrl(navCanonical.href), copy)) {
+                  await c.put(new Request(navCanonical.href), copy);
+                }
+              } catch { /* best-effort */ }
             }).then(finishOps, finishOps);
           } else {
             finishOps();
@@ -225,9 +318,16 @@ self.addEventListener('fetch', (event) => {
     const hit = await cache.match(cacheReq).catch(() => undefined);
     // 'no-cache': conditional revalidation that cannot resurrect a stale
     // HTTP-cached copy (1-day JS/CSS TTLs) into the SW cache.
-    const net = fetch(req, { cache: 'no-cache' })
+    // Revalidate the CANONICAL url, not the query variant: a host/CDN rule
+    // that varies content by query must not poison the canonical entry.
+    const net = fetch(cacheReq, { cache: 'no-cache' })
       .then(async (res) => {
-        if (res && res.ok && !res.redirected) {
+        // Same captive-portal guard as precache: a 200 with the wrong
+        // Content-Type/body must never overwrite the good cached shell
+        // entry. The network response itself is still returned when there
+        // is no cache hit (online behaviour is unchanged); it just is not
+        // stored.
+        if (await shellResponseOk(entryForUrl(canonical.href), res)) {
           try { await cache.put(cacheReq, res.clone()).catch(() => {}); } catch { /* best-effort */ }
         }
         return res;

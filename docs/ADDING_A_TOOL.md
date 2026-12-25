@@ -23,8 +23,9 @@ Create `<slug>/index.html` by copying the closest existing tool page, then:
 - Sidebar: the sidebar markup is **canonical in `index.html`** — add
   `<a href="<slug>/" data-tab="<slug>">` there under the right category
   (move `has-active` onto that category on the new page only), then run
-  `node scripts/sync-shell.mjs` to propagate topbar/sidebar/footer to every
-  page. Editing a single tool page's sidebar drifts from the other 21 and
+  `node scripts/sync-shell.mjs --write` to propagate topbar/sidebar/footer to every
+  page (then `node scripts/sync-shell.mjs --check` must exit 0). Editing a
+  single tool page's sidebar drifts from the other 21 and
   fails the sync-shell CI gate. Also update the homepage inventory in
   `index.html`: the "17 Tools" badge/stat counts, the category card chips,
   the `ItemList` JSON-LD, and the footer Tools links.
@@ -81,6 +82,8 @@ forbidden by CI (`validate.py` fails on any reference).
 - `scripts/validate.py` → add the slug to its gated tool set and
   `_CAT_TO_DATA` category map (breadcrumb category names must match
   `toolMeta`); its failure messages name the exact rule either way.
+- `scripts/sync-shell.mjs` → add the slug to `TOOL_TABS` so shell syncing
+  keeps the active sidebar highlight and passes `validate.py`.
 - `scripts/build-dist.mjs` → add the directory to `RUNTIME_DIRS` (the
   builder refuses to run while a page directory is unlisted).
 - `scripts/init-smoke.mjs` + `scripts/e2e-smoke.mjs` → register the new
