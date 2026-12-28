@@ -41,7 +41,7 @@
   // Per-call safe storage: one throwing getItem (private mode / sandboxed
   // iframe / cookies blocked) must not abort theme + banner pre-hydration.
   function safeGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
-  function safeSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+  function safeSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function safeDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
   try {
     // Validate each key independently: a garbage 'naab_theme' ("blue") must
@@ -78,6 +78,48 @@
     }
     if (safeGet('naab_ethical_dismissed') === '1' || safeGet('psak-ethical-dismissed') === '1') {
       try { document.documentElement.classList.add('banner-dismissed'); } catch (e) {}
+      // Complete the one-way migration privacy/ promises: persist under the
+      // new key, and drop the legacy one only if the new key is persisted.
+      if (safeGet('naab_ethical_dismissed') === '1' || safeSet('naab_ethical_dismissed', '1')) {
+        safeDel('psak-ethical-dismissed');
+      }
+    }
+  } catch (e) {}
+  // Theme toggle pre-hydration: the static shell markup hard-codes the
+  // dark state (label "Dark", aria-pressed="false"), but data-theme above
+  // may already be light — until the deferred theme module loads, the
+  // toggle would announce/show the wrong state. This script runs in
+  // <head> before the toggle is parsed, so watch for it and sync label,
+  // pressed state and title the moment it appears (theme.js re-syncs on
+  // boot and owns every later change).
+  try {
+    var syncThemeToggle = function () {
+      try {
+        var toggle = document.getElementById('themeToggle');
+        if (!toggle) return false;
+        var label = document.getElementById('themeLabel');
+        if (!label && document.readyState === 'loading') return false;
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        if (label) label.textContent = light ? 'Light' : 'Dark';
+        toggle.setAttribute('aria-pressed', String(light));
+        toggle.title = light ? 'Switch to dark theme' : 'Switch to light theme';
+        return true;
+      } catch (e) { return false; }
+    };
+    if (!syncThemeToggle() && typeof MutationObserver === 'function' && document.documentElement) {
+      var themeTimer = null;
+      var themeObserver = new MutationObserver(function () {
+        if (syncThemeToggle()) {
+          if (themeTimer !== null) { clearTimeout(themeTimer); themeTimer = null; }
+          try { themeObserver.disconnect(); } catch (e) {}
+        }
+      });
+      themeObserver.observe(document.documentElement, { childList: true, subtree: true });
+      // Never observe for the page's lifetime if the shell is absent.
+      themeTimer = setTimeout(function () {
+        themeTimer = null;
+        try { themeObserver.disconnect(); } catch (e) {}
+      }, 10000);
     }
   } catch (e) {}
   // Watchdog: if the app module never boots (blocked module script on

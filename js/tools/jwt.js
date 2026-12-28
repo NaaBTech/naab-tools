@@ -65,7 +65,230 @@ export function critHeaderError(header) {
   return `Unsupported critical extension(s) (${crit.join(', ')}) — this tool implements no crit extensions and refuses to verify a token whose semantics it cannot evaluate.`;
 }
 
-async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
+
+// Shared JWK policy for both asymmetric and oct (HMAC) keys: a key that
+// declares a different alg, a non-signature use, or key_ops without
+// "verify" must not be used to verify, whichever family it belongs to.
+function validateJwkCommon(jwk, normalizedAlg) {
+  if (jwk.key_ops !== undefined && jwk.key_ops !== null) {
+    if (!Array.isArray(jwk.key_ops) || !jwk.key_ops.includes('verify')) {
+      const ops = Array.isArray(jwk.key_ops) ? jwk.key_ops.join(', ') : String(jwk.key_ops);
+      throw new Error(`JWK key_ops [${ops}] does not permit "verify".`);
+    }
+  }
+  if (jwk.use !== undefined && jwk.use !== null && jwk.use !== 'sig') {
+    throw new Error(`JWK use "${jwk.use}" does not permit signature verification (expected "sig").`);
+  }
+  if (jwk.alg !== undefined && jwk.alg !== null && jwk.alg !== normalizedAlg) {
+    throw new Error(`JWK alg "${jwk.alg}" does not match token algorithm ${normalizedAlg}.`);
+  }
+}
+
+function isAsymmetricJwkEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const kty = String(entry.kty || '').toUpperCase();
+  if (kty) return kty !== 'OCT';
+  // RSA/EC public fields without kty are still a public key, not a secret.
+  return !!((entry.n && entry.e) || (entry.x && entry.y));
+}
+
+// Strict oct JWK decoding: alg/use/key_ops policy (same as asymmetric),
+// strict base64url "k" (standard-alphabet '+'/'/', whitespace, bad padding
+// and non-canonical pad bits are rejected instead of silently tolerated).
+function decodeOctJwk(jwk, normalizedAlg, headerKid) {
+  validateJwkCommon(jwk, normalizedAlg);
+  if (jwk.kid != null && headerKid != null && String(jwk.kid) !== String(headerKid)) {
+    throw new Error(`JWK kid "${String(jwk.kid).slice(0, 64)}" does not match token header kid "${String(headerKid).slice(0, 64)}" — refusing to verify with a key identified for a different token.`);
+  }
+  if (typeof jwk.k !== 'string' || !jwk.k) {
+    throw new Error('Invalid oct JWK: missing base64url "k" key value.');
+  }
+  const k = jwk.k;
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(k)) {
+    throw new Error('Invalid oct JWK: "k" is not strict base64url.');
+  }
+  const unpadded = k.replace(/=+$/, '');
+  const pad = k.length - unpadded.length;
+  if (unpadded.length % 4 === 1 || (pad > 0 && (k.length % 4 !== 0 || pad !== (4 - (unpadded.length % 4)) % 4))) {
+    throw new Error('Invalid oct JWK: "k" has malformed base64url padding.');
+  }
+  let bytes;
+  try {
+    bytes = b64urlToBytes(k);
+  } catch {
+    throw new Error('Invalid oct JWK: "k" is not valid base64url.');
+  }
+  if (!bytes.length) throw new Error('Invalid oct JWK: "k" decodes to an empty key.');
+  const recanon = bytesToB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  if (recanon !== unpadded) {
+    throw new Error('Invalid oct JWK: "k" is non-canonical base64url (non-zero pad bits).');
+  }
+  return bytes;
+}
+
+// If the HMAC "secret" is actually a JWK / JWK Set, resolve it: asymmetric
+// entries are algorithm confusion (including inside a {"keys":[...]} set,
+// which previously slipped past the single-JWK check and verified as a
+// literal JSON-text secret with no warning); a single oct entry supplies
+// the raw key bytes. Returns null for ordinary literal secrets (including
+// JSON-looking text that is not a JWK).
+function resolveHmacJwkSecret(trimmed, normalizedAlg, headerKid) {
+  if (!trimmed.startsWith('{')) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const confusion = (what) => new Error(
+    `Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key is ${what}. Symmetric verification with a public key is a known security vulnerability.`);
+  if (Array.isArray(parsed.keys)) {
+    for (const entry of parsed.keys) {
+      if (isAsymmetricJwkEntry(entry)) {
+        throw confusion(`a JWK Set containing an asymmetric "${entry.kty || 'RSA/EC'}" key`);
+      }
+    }
+    if (parsed.keys.length !== 1) {
+      throw new Error('Invalid JWK Set: must contain exactly 1 key for single-token verification — paste the matching JWK object.');
+    }
+    const entry = parsed.keys[0];
+    if (!entry || typeof entry !== 'object' || String(entry.kty || '').toUpperCase() !== 'OCT') {
+      throw new Error('Invalid JWK Set: the single entry is not an oct (symmetric) JWK.');
+    }
+    return decodeOctJwk(entry, normalizedAlg, headerKid);
+  }
+  if (isAsymmetricJwkEntry(parsed)) {
+    throw confusion(parsed.kty
+      ? `an asymmetric "${parsed.kty}" JWK`
+      : 'an asymmetric JWK (missing kty)');
+  }
+  if (String(parsed.kty || '').toUpperCase() === 'OCT') {
+    return decodeOctJwk(parsed, normalizedAlg, headerKid);
+  }
+  return null;
+}
+
+// Effective HMAC key length in BYTES for the weak-secret warning: an oct
+// JWK's JSON text is long even when "k" decodes to a 3-byte key, so the
+// warning must measure the decoded key, not the pasted string length.
+export function hmacKeyByteLength(secretOrKey) {
+  const secret = String(secretOrKey == null ? '' : secretOrKey);
+  const trimmed = secret.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const entry = parsed && Array.isArray(parsed.keys) && parsed.keys.length === 1
+        ? parsed.keys[0]
+        : parsed;
+      if (entry && typeof entry === 'object' &&
+          String(entry.kty || '').toUpperCase() === 'OCT' && typeof entry.k === 'string') {
+        return b64urlToBytes(entry.k).length;
+      }
+    } catch { /* fall through to literal length */ }
+  }
+  return new TextEncoder().encode(secret).length;
+}
+
+// Non-fatal key warnings for the UI (verification itself returns a boolean,
+// so warnings travel separately). RSA JWK moduli below 2048 bits verify
+// fine cryptographically but must not pass silently. PEM modulus size is
+// not parsed here — the JWK form is the one whose size is directly visible.
+export function jwtKeyWarnings(secretOrKey) {
+  const warnings = [];
+  const trimmed = String(secretOrKey == null ? '' : secretOrKey).trim();
+  if (!trimmed.startsWith('{')) return warnings;
+  try {
+    const parsed = JSON.parse(trimmed);
+    const entry = parsed && Array.isArray(parsed.keys) && parsed.keys.length === 1
+      ? parsed.keys[0]
+      : parsed;
+    if (entry && typeof entry === 'object' &&
+        String(entry.kty || '').toUpperCase() === 'RSA' && typeof entry.n === 'string' && entry.n) {
+      const nBytes = b64urlToBytes(entry.n);
+      let first = 0;
+      while (first < nBytes.length && nBytes[first] === 0) first++;
+      if (first < nBytes.length) {
+        const bits = (nBytes.length - first - 1) * 8 + (32 - Math.clz32(nBytes[first]));
+        if (bits < 2048) {
+          warnings.push(`Weak RSA key — modulus is ${bits} bits, below the 2048-bit minimum for new keys. Verification result stands, but this key should be retired.`);
+        }
+      }
+    }
+  } catch { /* warnings are best-effort; import errors surface separately */ }
+  return warnings;
+}
+
+// Canonical-base64url check per segment. Decoding stays tolerant (a
+// debugger should show what liberal parsers see), but non-canonical
+// segments — standard-alphabet '+'/'/' or non-zero trailing pad bits
+// ('QR' where 'QQ' is canonical) — are flagged, since strict JWS
+// stacks reject them. Mere '=' padding presence is not flagged.
+export function hasNonCanonicalSegment(parts) {
+  const segCanonical = (seg) => {
+    try {
+      const recanon = bytesToB64(b64urlToBytes(seg)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return recanon === seg.replace(/=+$/, '');
+    } catch { return false; }
+  };
+  return (parts || []).some((seg) => !!seg && !segCanonical(seg));
+}
+
+// Header/payload security warnings shared by the Decode view and the
+// verify-only path (verifying without decoding previously showed none of
+// these, so an embedded-key or path-traversal-kid token could report a
+// bare "Signature Valid"). Returns [{ cls, text }] in display order.
+export function collectJwtWarnings(headerObj, payloadObj, parts, headerText, payloadText, { includeTimeClaims = false } = {}) {
+  const warnings = [];
+  if (!headerObj) return warnings;
+  // kid is attacker-controlled metadata: values resembling filesystem
+  // paths or shell metacharacters must never be trusted as key paths.
+  if (headerObj.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(headerObj.kid))) {
+    warnings.push({ cls: 'jwt-none-warn', text: 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.' });
+  }
+  // Embedded-key headers: this tool never fetches jku/x5u or trusts
+  // jwk/x5c, but a debugger should flag that the token carries its
+  // own key material / key URL — backends must never trust either.
+  const embedded = ['jku', 'x5u', 'jwk', 'x5c'].filter((k) => headerObj[k] != null);
+  if (embedded.length) {
+    warnings.push({ cls: 'jwt-none-warn', text: `Embedded key header (${embedded.join(', ')}) — the token carries its own key or key URL. This tool ignores it; a backend that trusts it accepts attacker-signed tokens.` });
+  }
+  if (headerObj.typ != null && String(headerObj.typ).toLowerCase() !== 'jwt') {
+    warnings.push({ cls: 'jwt-none-warn', text: `Unusual typ "${String(headerObj.typ).slice(0, 40)}" — expected "JWT"; check the token is not a different JWS type being replayed here.` });
+  }
+  // crit: unknown/malformed critical extensions change payload semantics —
+  // verification refuses them (RFC 7515 §4.3).
+  const critErr = critHeaderError(headerObj);
+  if (critErr) {
+    warnings.push({ cls: 'jwt-none-warn', text: 'Critical header (crit) problem — ' + critErr });
+  }
+  // Duplicate JSON keys: JSON.parse kept only the last value, so other
+  // parsers may read a different alg/claims than shown here.
+  const dupHeaderKey = headerText ? findDuplicateKey(headerText) : null;
+  if (dupHeaderKey !== null) {
+    warnings.push({ cls: 'jwt-none-warn', text: `Duplicate header key "${dupHeaderKey}" — JSON.parse kept the last value; other parsers may disagree on this token.` });
+  }
+  const dupPayloadKey = payloadText ? findDuplicateKey(payloadText) : null;
+  if (dupPayloadKey !== null) {
+    warnings.push({ cls: 'jwt-none-warn', text: `Duplicate payload key "${dupPayloadKey}" — JSON.parse kept the last value; other parsers may disagree on this token.` });
+  }
+  if (hasNonCanonicalSegment(parts)) {
+    warnings.push({ cls: 'badge warn', text: 'Non-canonical base64url — a segment uses the standard alphabet or non-zero pad bits; strict verifiers will reject this token.' });
+  }
+  if (includeTimeClaims && payloadObj) {
+    // A non-number (or out-of-range) exp/nbf is malformed (RFC 7519
+    // NumericDate): the signature can still verify, so say explicitly
+    // that time-validity could not be established from these claims.
+    for (const claim of ['exp', 'nbf']) {
+      if (payloadObj[claim] != null && tsToUtc(payloadObj[claim]) === null) {
+        warnings.push({ cls: 'badge warn', text: `Malformed ${claim} claim — expected a NumericDate (JSON number), got ${Array.isArray(payloadObj[claim]) ? 'array' : typeof payloadObj[claim]}; time-validity cannot be established from this claim.` });
+      }
+    }
+  }
+  return warnings;
+}
+
+async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg, headerKid) {
   const trimmed = String(secretOrKey).trim();
   const importAlg = spec.type === 'ECDSA'
     ? { name: 'ECDSA', namedCurve: spec.namedCurve }
@@ -88,14 +311,20 @@ async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error(`Invalid JWK public key for ${normalizedAlg}: expected a JSON object.`);
     }
-    if (Array.isArray(parsed.key_ops) && !parsed.key_ops.includes('verify')) {
-      throw new Error(`JWK key_ops [${parsed.key_ops.join(', ')}] does not permit "verify".`);
+    // Private JWK members are rejected like a private PEM: verification
+    // needs only the public half, and silently stripping d/p/q/... would
+    // normalize pasting private key material into a debugger.
+    const privateMembers = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth']
+      .filter((m) => hasOwn(parsed, m) && parsed[m] !== undefined && parsed[m] !== null);
+    if (privateMembers.length) {
+      throw new Error(`Private JWK rejected — the pasted JWK contains private member(s) (${privateMembers.join(', ')}). Paste the public JWK (kty/n/e or kty/crv/x/y only) for signature verification.`);
     }
-    if (parsed.use !== undefined && parsed.use !== null && parsed.use !== 'sig') {
-      throw new Error(`JWK use "${parsed.use}" does not permit signature verification (expected "sig").`);
-    }
-    if (parsed.alg !== undefined && parsed.alg !== null && parsed.alg !== normalizedAlg) {
-      throw new Error(`JWK alg "${parsed.alg}" does not match token algorithm ${normalizedAlg}.`);
+    validateJwkCommon(parsed, normalizedAlg);
+    // A JWK that names a different kid than the token header is the wrong
+    // key for this token, however well-formed: refuse instead of reporting
+    // a bare signature mismatch (or, worse, a match under the wrong key).
+    if (parsed.kid != null && headerKid != null && String(parsed.kid) !== String(headerKid)) {
+      throw new Error(`JWK kid "${String(parsed.kid).slice(0, 64)}" does not match token header kid "${String(headerKid).slice(0, 64)}" — refusing to verify with a key identified for a different token.`);
     }
     const kty = String(parsed.kty || '').toUpperCase();
     let publicJwk;
@@ -193,21 +422,36 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   if (!isPlainJsonObject(headerObj)) {
     throw new Error('Invalid JWT header: header must be a JSON object.');
   }
+  // The header alg must match the algorithm the caller asked to verify
+  // with. Without this, a token whose header says RS256 but which is
+  // HMAC-signed verifies as "HS256" — the exact alg-confusion surface
+  // this verifier exists to close, for any caller passing a fixed alg.
+  if (headerObj.alg !== normalizedAlg) {
+    throw new Error(`Algorithm mismatch: token header alg is ${JSON.stringify(headerObj.alg ?? null)}, not ${normalizedAlg} — refusing to verify under a different algorithm than the token declares.`);
+  }
   const critErr = critHeaderError(headerObj);
   if (critErr) throw new Error(critErr);
   const dupHeaderKey = findDuplicateKey(headerText);
   if (dupHeaderKey !== null) {
     throw new Error(`Duplicate header key "${dupHeaderKey}" — refusing to verify a token whose JSON reading is ambiguous.`);
   }
+  // Payload must be a JSON object (RFC 7519 claims set). A correctly
+  // signed non-JSON / array payload is not a JWT and must not report
+  // "Signature Valid" — the UI can reach Verify without Decode.
+  let payloadText;
+  let payloadObj;
   try {
-    const dupPayloadKey = findDuplicateKey(b64urlDecode(parts[1]));
-    if (dupPayloadKey !== null) {
-      throw new Error(`Duplicate payload key "${dupPayloadKey}" — refusing to verify a token whose JSON reading is ambiguous.`);
-    }
-  } catch (e) {
-    if (e && /Duplicate payload key/.test(e.message || '')) throw e;
-    // Undecodable payload segment: the signature below still covers the raw
-    // signing input; duplicate scanning is best-effort for this segment.
+    payloadText = b64urlDecode(parts[1]);
+    payloadObj = JSON.parse(payloadText);
+  } catch {
+    throw new Error('Invalid JWT payload: could not decode the payload segment (Base64URL/JSON).');
+  }
+  if (!isPlainJsonObject(payloadObj)) {
+    throw new Error('Invalid JWT payload: payload must be a JSON object (claims set).');
+  }
+  const dupPayloadKey = findDuplicateKey(payloadText);
+  if (dupPayloadKey !== null) {
+    throw new Error(`Duplicate payload key "${dupPayloadKey}" — refusing to verify a token whose JSON reading is ambiguous.`);
   }
 
   const signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);
@@ -236,24 +480,23 @@ function isAsn1DerPublicKey(bytes) {
 }
 
   if (spec.type === 'HMAC') {
+    let hmacKeyBytes = null; // set when an oct JWK supplies the raw key
     // Prevent Algorithm Confusion: user supplies an asymmetric PEM or JWK public key for a symmetric HMAC algorithm.
     // Also catches raw base64 SPKI/DER keys (no PEM armor) that would otherwise bypass the PEM check.
     if (typeof secretOrKey === 'string') {
       const trimmed = secretOrKey.trim();
-      if (/-----BEGIN\s+(?:[A-Z0-9\s]+KEY|CERTIFICATE|X509\s+CERTIFICATE)/i.test(trimmed)) {
+      // OpenSSH public-key lines, including certificate and FIDO/security-key
+      // variants (ssh-rsa-cert-v01@openssh.com, sk-ssh-ed25519@openssh.com,
+      // sk-ecdsa-sha2-nistp256-cert-v01@openssh.com, ...): the plain
+      // ssh-rsa/ssh-ed25519 check let those verify as HMAC secrets silently.
+      if (/-----\s*BEGIN\s+(?:[A-Z0-9\s]+KEY|CERTIFICATE|X509\s+CERTIFICATE)/i.test(trimmed) ||
+          /^(?:ssh-[a-z0-9-]+(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[a-z0-9]+(?:-cert-v01@openssh\.com)?|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)(?:-cert-v01)?@openssh\.com)\s+\S+/.test(trimmed)) {
         throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key or certificate. Symmetric verification with a public key is a known security vulnerability.`);
       }
-      if (trimmed.startsWith('{')) {
-        try {
-          const maybeJwk = JSON.parse(trimmed);
-          const kty = maybeJwk && typeof maybeJwk === 'object' ? String(maybeJwk.kty || '').toUpperCase() : '';
-          if (kty && kty !== 'OCT') {
-            throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key is an asymmetric "${maybeJwk.kty}" JWK. Symmetric verification with a public key is a known security vulnerability.`);
-          }
-        } catch (e) {
-          if (e && /Algorithm Confusion Protection/.test(e.message)) throw e;
-        }
-      }
+      // JWK / JWK Set secrets: asymmetric entries (single or inside
+      // {"keys":[...]}) are confusion; a single oct entry supplies the
+      // decoded key bytes. Ordinary JSON-looking secrets stay literal.
+      hmacKeyBytes = resolveHmacJwkSecret(trimmed, normalizedAlg, headerObj.kid);
       // Check raw Base64/Base64URL SPKI/DER public keys of any curve/modulus
       // size (EC P-256 starts at ~124 chars / 91 bytes, RSA-1024 at ~216 chars).
       const b64chars = trimmed.replace(/\s+/g, '');
@@ -272,7 +515,7 @@ function isAsn1DerPublicKey(bytes) {
 
     const cryptoKey = await crypto.subtle.importKey(
       'raw',
-      new TextEncoder().encode(secretOrKey),
+      hmacKeyBytes || new TextEncoder().encode(secretOrKey),
       { name: 'HMAC', hash: spec.hash },
       false,
       ['verify']
@@ -280,13 +523,13 @@ function isAsn1DerPublicKey(bytes) {
 
     return await crypto.subtle.verify('HMAC', cryptoKey, signatureBytes, signingInput);
   } else if (spec.type === 'RSA') {
-    const cryptoKey = await importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg);
+    const cryptoKey = await importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg, headerObj.kid);
     const verifyAlg = spec.name === 'RSA-PSS'
       ? { name: 'RSA-PSS', saltLength: spec.saltLength }
       : 'RSASSA-PKCS1-v1_5';
     return await crypto.subtle.verify(verifyAlg, cryptoKey, signatureBytes, signingInput);
   } else if (spec.type === 'ECDSA') {
-    const cryptoKey = await importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg);
+    const cryptoKey = await importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg, headerObj.kid);
     // JWS ES256/ES384/ES512 uses fixed-width IEEE P1363 (r || s) signatures.
     if (signatureBytes.length !== spec.coordBytes * 2) return false;
     return await crypto.subtle.verify({ name: 'ECDSA', hash: spec.hash }, cryptoKey, signatureBytes, signingInput);
@@ -297,7 +540,9 @@ function isAsn1DerPublicKey(bytes) {
 // showing a wrapped/absurd date (e.g. exp:99999999999 -> year 5138).
 const JWT_TS_MAX = 8640000000000;
 export function tsToUtc(ts) {
-  const n = typeof ts === 'number' ? ts : (typeof ts === 'string' && /^-?\d+(\.\d+)?$/.test(ts.trim()) ? Number(ts.trim()) : NaN);
+  // RFC 7519 NumericDate is a JSON number; a string exp/iat/nbf is
+  // malformed and must surface as Invalid, not be honoured as a date.
+  const n = typeof ts === 'number' ? ts : NaN;
   if (!Number.isFinite(n)) return null;
   if (Math.abs(n) > JWT_TS_MAX) return null;
   const d = new Date(n * 1000);
@@ -306,7 +551,7 @@ export function tsToUtc(ts) {
 }
 
 export function tsToMs(ts) {
-  const n = typeof ts === 'number' ? ts : (typeof ts === 'string' && /^-?\d+(\.\d+)?$/.test(ts.trim()) ? Number(ts.trim()) : NaN);
+  const n = typeof ts === 'number' ? ts : NaN;
   return Number.isFinite(n) ? n * 1000 : NaN;
 }
 
@@ -503,19 +748,6 @@ export function initJwtTool() {
       return;
     }
 
-    // Canonical-base64url check per segment. Decoding stays tolerant (a
-    // debugger should show what liberal parsers see), but non-canonical
-    // segments — standard-alphabet '+'/'/' or non-zero trailing pad bits
-    // ('QR' where 'QQ' is canonical) — are flagged, since strict JWS
-    // stacks reject them. Mere '=' padding presence is not flagged.
-    const segCanonical = (seg) => {
-      try {
-        const recanon = bytesToB64(b64urlToBytes(seg)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-        return recanon === seg.replace(/=+$/, '');
-      } catch { return false; }
-    };
-    const hasNonCanonical = parts.some((seg) => !!seg && !segCanonical(seg));
-
     let header = null;
     let payload = null;
     let headerOk = false;
@@ -626,43 +858,14 @@ export function initJwtTool() {
           aw.appendChild(makeBadge('warn', 'Unknown algorithm ' + (rawAlg || 'Unknown')));
           aw.appendChild(document.createTextNode(hint));
         }
-        // kid is attacker-controlled metadata: values resembling filesystem
-        // paths or shell metacharacters must never be trusted as key paths.
-        if (headerObj.kid != null && /\.\.[\\/]|^[\\/]|[|;&$`'"\\]/.test(String(headerObj.kid))) {
+        // Shared with the verify-only path (collectJwtWarnings): dangerous
+        // kid, embedded jku/x5u/jwk/x5c, unusual typ, crit, duplicate keys,
+        // non-canonical base64url. Time-claim notes are verify-only here —
+        // the token-claims panel already badges invalid exp/nbf/iat.
+        for (const w of collectJwtWarnings(headerObj, payloadObj, parts, headerText, payloadText)) {
           const warn = document.createElement('div');
-          warn.className = 'jwt-none-warn';
-          warn.textContent = 'Untrusted kid — this Key ID contains path or shell metacharacters (../, |, ;) and must never be used as a filesystem path or SQL fragment when resolving verification keys.';
-          aw.appendChild(warn);
-        }
-        // crit: displayed above, but unknown/malformed critical extensions
-        // change payload semantics — verification refuses them (RFC 7515 §4.3).
-        const critErr = critHeaderError(headerObj);
-        if (critErr) {
-          const warn = document.createElement('div');
-          warn.className = 'jwt-none-warn';
-          warn.textContent = 'Critical header (crit) problem — ' + critErr;
-          aw.appendChild(warn);
-        }
-        // Duplicate JSON keys: JSON.parse kept only the last value, so other
-        // parsers may read a different alg/claims than shown here.
-        const dupHeaderKey = headerText ? findDuplicateKey(headerText) : null;
-        if (dupHeaderKey !== null) {
-          const warn = document.createElement('div');
-          warn.className = 'jwt-none-warn';
-          warn.textContent = `Duplicate header key "${dupHeaderKey}" — JSON.parse kept the last value; other parsers may disagree on this token.`;
-          aw.appendChild(warn);
-        }
-        const dupPayloadKey = payloadText ? findDuplicateKey(payloadText) : null;
-        if (dupPayloadKey !== null) {
-          const warn = document.createElement('div');
-          warn.className = 'jwt-none-warn';
-          warn.textContent = `Duplicate payload key "${dupPayloadKey}" — JSON.parse kept the last value; other parsers may disagree on this token.`;
-          aw.appendChild(warn);
-        }
-        if (hasNonCanonical) {
-          const warn = document.createElement('div');
-          warn.className = 'badge warn';
-          warn.textContent = 'Non-canonical base64url — a segment uses the standard alphabet or non-zero pad bits; strict verifiers will reject this token.';
+          warn.className = w.cls;
+          warn.textContent = w.text;
           aw.appendChild(warn);
         }
       }
@@ -692,7 +895,7 @@ export function initJwtTool() {
           if (audVal !== '') tc.appendChild(makeMetaRow('Audience (aud)', audVal.slice(0, 1000)));
         }
 
-        // Timing claims: iat (accept numeric strings too)
+        // Timing claims: iat (NumericDate must be a JSON number)
         if (payloadObj.iat != null && tsToUtc(payloadObj.iat) !== null) {
           const iatUtc = tsToUtc(payloadObj.iat);
           const iatMs = tsToMs(payloadObj.iat);
@@ -911,13 +1114,40 @@ export function initJwtTool() {
       jwtVerifyStatus.appendChild(makeSpinner('Verifying...'));
 
       // Short HMAC secrets are brute-forceable — warn after clearing spinner so
-      // verification completion doesn't erase the warning badge.
-      const isWeakHmac = spec.type === 'HMAC' && secret.length < 8;
+      // verification completion doesn't erase the warning badge. Measured in
+      // decoded key bytes: an oct JWK wrapping a 3-byte key is weak however
+      // long its JSON text is.
+      const isWeakHmac = spec.type === 'HMAC' && hmacKeyByteLength(secret) < 8;
       const appendWeakSecretWarning = () => {
         if (!isWeakHmac) return;
         jwtVerifyStatus.appendChild(document.createTextNode(' '));
         jwtVerifyStatus.appendChild(makeBadge('warn', 'Weak Secret'));
-        jwtVerifyStatus.appendChild(document.createTextNode(' HMAC secret is shorter than 8 characters and can be brute-forced — use a longer, high-entropy secret.'));
+        jwtVerifyStatus.appendChild(document.createTextNode(' HMAC key is shorter than 8 bytes and can be brute-forced — use a longer, high-entropy secret.'));
+      };
+      // Verify-only must surface the same header warnings as Decode
+      // (embedded jku/x5u/jwk/x5c, dangerous kid, unusual typ,
+      // non-canonical base64url) plus malformed exp/nbf and weak-key
+      // notes — a bare "Signature Valid" hid all of them.
+      let activePayload = null;
+      try { activePayload = JSON.parse(activePayloadText); } catch { activePayload = null; }
+      const verifyWarnings = collectJwtWarnings(
+        activeHeader,
+        isPlainJsonObject(activePayload) ? activePayload : null,
+        token.split('.'),
+        activeHeaderText,
+        activePayloadText,
+        { includeTimeClaims: true }
+      );
+      for (const text of jwtKeyWarnings(secret)) {
+        verifyWarnings.push({ cls: 'badge warn', text });
+      }
+      const appendVerifyWarnings = () => {
+        for (const w of verifyWarnings) {
+          const warn = document.createElement('div');
+          warn.className = w.cls;
+          warn.textContent = w.text;
+          jwtVerifyStatus.appendChild(warn);
+        }
       };
 
       jwtVerifyBtn.disabled = true;
@@ -954,12 +1184,14 @@ export function initJwtTool() {
           jwtVerifyStatus.appendChild(makeBadge('err', 'Invalid Signature'));
           jwtVerifyStatus.appendChild(document.createTextNode(' Signature mismatch. Secret key or payload is incorrect.'));
         }
+        appendVerifyWarnings();
         appendWeakSecretWarning();
       } catch (err) {
         if (verifyRun !== jwtVerifySeq) return;
         clearChildren(jwtVerifyStatus);
         jwtVerifyStatus.appendChild(makeBadge('err', 'Verification Failed'));
         jwtVerifyStatus.appendChild(document.createTextNode(' ' + err.message));
+        appendVerifyWarnings();
         appendWeakSecretWarning();
       } finally {
         if (verifyRun === jwtVerifySeq) {

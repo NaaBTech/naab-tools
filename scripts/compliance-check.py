@@ -26,6 +26,11 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
 errors: list[str] = []
 warnings: list[str] = []
 
@@ -102,7 +107,7 @@ def check_license_integrity() -> None:
 # 2. Source Code SPDX, Copyright, and Section 7 Notices
 # ---------------------------------------------------------------------------
 def check_source_headers() -> None:
-    js_files = sorted(list((ROOT / "js").rglob("*.js")) + [ROOT / "sw.js"])
+    js_files = sorted(list((ROOT / "js").rglob("*.js")) + list((ROOT / "js").rglob("*.mjs")) + [ROOT / "sw.js"])
     if not js_files:
         fail("No JavaScript source files found in js/ or sw.js")
         return
@@ -113,11 +118,16 @@ def check_source_headers() -> None:
 
     for f in js_files:
         content = f.read_text(encoding="utf-8")
-        if "SPDX-License-Identifier: AGPL-3.0-only" not in content:
+        # Header must be NEAR THE TOP (first 40 lines), not a substring
+        # anywhere: a stray mention in a string/comment deep in the file
+        # is not a licence header, and header-stripping tools only read
+        # the top of the file.
+        head = "\n".join(content.splitlines()[:40])
+        if "SPDX-License-Identifier: AGPL-3.0-only" not in head:
             missing_spdx.append(f.relative_to(ROOT).as_posix())
-        if "Copyright (c) 2026 NaaB Tech" not in content:
+        if "Copyright (c) 2026 NaaB Tech" not in head:
             missing_cpr.append(f.relative_to(ROOT).as_posix())
-        if "Additional terms under AGPLv3 Section 7 apply; see LEGAL/COPYRIGHT-POLICY.md" not in content:
+        if "Additional terms under AGPLv3 Section 7 apply; see LEGAL/COPYRIGHT-POLICY.md" not in head:
             missing_sec7.append(f.relative_to(ROOT).as_posix())
         if "or any later version" in content.lower() or "agpl-3.0-or-later" in content.lower():
             fail(f"Contradictory license versioning in {f.relative_to(ROOT).as_posix()}: contains 'or any later version'")
@@ -130,7 +140,7 @@ def check_source_headers() -> None:
         fail(f"Files missing Section 7 notice pointing to LEGAL/COPYRIGHT-POLICY.md: {missing_sec7}")
 
     if not missing_spdx and not missing_cpr and not missing_sec7:
-        ok(f"SPDX headers, Copyright notices & Section 7 terms present in all {len(js_files)} runtime JavaScript modules")
+        ok(f"SPDX headers (top 40 lines), Copyright notices & Section 7 terms present in all {len(js_files)} runtime JavaScript modules")
 
 # ---------------------------------------------------------------------------
 # 3. Absence of Bilateral Contracts and Contractual Infrastructure
@@ -150,6 +160,21 @@ def check_no_contractual_infrastructure() -> None:
     for rel_path in prohibited_files:
         if (ROOT / rel_path).exists():
             found_prohibited.append(rel_path)
+    # Case-insensitive pattern sweep over every path in the tree: renaming
+    # to Legal/CLA_Registry.JSON or moving it out of LEGAL/ must not evade
+    # the check (case-insensitive filesystems would collide anyway).
+    _prohibited_re = re.compile(
+        r"(cla[-_ ]?registry|contributor[-_ ]license[-_ ]agreement|corporate[-_ ]cla|"
+        r"commercial[-_ ]licensing|dual[-_ ]licensing|version[-_ ]history)",
+        re.IGNORECASE,
+    )
+    for _p in sorted(ROOT.rglob("*")):
+        _parts = _p.relative_to(ROOT).parts
+        if any(part in (".git", "dist", "node_modules", "__pycache__") for part in _parts):
+            continue
+        _rel = _p.relative_to(ROOT).as_posix()
+        if _prohibited_re.search(_rel) and _rel not in found_prohibited:
+            found_prohibited.append(_rel)
 
     if found_prohibited:
         fail(f"Found prohibited bilateral contractual files: {found_prohibited}")
@@ -161,11 +186,24 @@ def check_no_contractual_infrastructure() -> None:
 # ---------------------------------------------------------------------------
 MAINTAINER_EMAILS = {"mamad.mh11@gmail.com", "tools@naabtech.ir", "legal@naabtech.ir", "compliance@naabtech.ir", "security@naabtech.ir"}
 
+INTERNAL_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+
 def _is_external_pr(is_fork: bool, pr_association: str | None) -> bool:
     """Single source of truth for externality — used by verify_pr_commits()
     AND by the --self-test scenarios, so the self-test exercises the real
-    decision logic instead of a hand-copied re-implementation."""
-    return bool(is_fork or (pr_association is not None and pr_association.upper() in ["NONE", "FIRST_TIME_CONTRIBUTOR", "CONTRIBUTOR"]))
+    decision logic instead of a hand-copied re-implementation.
+    Fail closed: anything other than an explicit internal association
+    (OWNER, MEMBER, COLLABORATOR) is treated as external."""
+    if is_fork:
+        return True
+    return (pr_association or "").strip().upper() not in INTERNAL_ASSOCIATIONS
+
+def _dco_matches(signoff_emails: list[str], author_email: str, committer_email: str) -> bool:
+    """A Signed-off-by trailer only counts when its email matches the
+    commit author or committer — signing off as somebody else certifies
+    nothing about this commit's provenance."""
+    identities = {author_email.strip().lower(), committer_email.strip().lower()} - {""}
+    return any(e.strip().lower() in identities for e in signoff_emails)
 
 def _dco_outcome(is_external: bool, has_dco: bool) -> str:
     """DCO policy: external contributions MUST carry a sign-off (error);
@@ -186,8 +224,12 @@ def verify_pr_commits(
     local_errors: list[str] = []
     target_root = repo_root or ROOT
     head_ref = pr_head or "HEAD"
+    if pr_base.startswith("-") or head_ref.startswith("-"):
+        err = f"Refusing invalid git ref starting with '-': {pr_base!r} / {head_ref!r}"
+        fail(err)
+        return [err]
     try:
-        log_cmd = ["git", "log", f"{pr_base}..{head_ref}", "--format=%an|%ae|%B---COMMIT-DELIM---"]
+        log_cmd = ["git", "log", f"{pr_base}..{head_ref}", "--format=%x1e%an%x00%ae%x00%ce%x00%B"]
         log_res = subprocess.run(log_cmd, cwd=str(target_root), capture_output=True, text=True, check=True)
         raw_log = log_res.stdout
 
@@ -195,29 +237,36 @@ def verify_pr_commits(
             ok(f"No commits found between {pr_base} and {head_ref}.")
             return []
 
-        commits = raw_log.split("---COMMIT-DELIM---")
+        commits = raw_log.split("\x1e")
         authors_to_check: set[str] = set()
         missing_dco_commits = 0
         is_external_pr = _is_external_pr(is_fork, pr_association)
 
         for c in commits:
-            c = c.strip()
             if not c:
                 continue
-            lines = c.splitlines()
-            if not lines:
+            parts = c.split("\x00", 3)
+            if len(parts) < 4:
                 continue
-            parts = lines[0].split("|")
-            if len(parts) >= 2:
-                authors_to_check.add(parts[1].strip().lower())
+            author_email = parts[1].strip()
+            committer_email = parts[2].strip()
+            body = parts[3]
+            if author_email:
+                authors_to_check.add(author_email.lower())
+            if committer_email:
+                authors_to_check.add(committer_email.lower())
 
-            has_dco = False
-            for line in lines[1:]:
-                m_co = re.search(r'co-authored-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE)
-                if m_co:
-                    authors_to_check.add(m_co.group(2).strip().lower())
-                if re.search(r'signed-off-by:\s*(.+?)<([^>]+)>', line, re.IGNORECASE):
-                    has_dco = True
+            signoff_emails: list[str] = []
+            for m_co in re.finditer(r'co-authored-by:\s*(.+?)<([^>]+)>', body, re.IGNORECASE):
+                authors_to_check.add(m_co.group(2).strip().lower())
+            for m_so in re.finditer(r'signed-off-by:\s*(.+?)<([^>]+)>', body, re.IGNORECASE):
+                signoff_emails.append(m_so.group(2).strip())
+            has_dco = _dco_matches(signoff_emails, author_email, committer_email)
+            if signoff_emails and not has_dco:
+                err = (f"DCO sign-off email {signoff_emails} matches neither author "
+                       f"({author_email}) nor committer ({committer_email}).")
+                fail(err)
+                local_errors.append(err)
 
             if not has_dco:
                 missing_dco_commits += 1
@@ -331,7 +380,8 @@ def run_self_tests() -> bool:
         is_external = _is_external_pr(is_fork, pr_assoc)
         if is_external:
             for a in authors:
-                if a in MAINTAINER_EMAILS or a.endswith("@naabtech.ir"):
+                a_low = a.strip().lower()
+                if a_low in MAINTAINER_EMAILS or a_low.endswith("@naabtech.ir"):
                     scenario_errors.append("Spoofing detected")
 
         # Check prohibited contractual file reintroduction
@@ -401,8 +451,18 @@ def run_self_tests() -> bool:
         else:
             print("  ok: [Scenario] Signed PR commit with synthetic merge HEAD -> As expected (ACCEPTED via pr_head)")
 
+    # Scenario 8: DCO trailer signed as somebody else does not count
+    if _dco_matches(["someone-else@example.com"], "author@example.com", "committer@example.com"):
+        print("  FAIL: [Scenario] Mismatched DCO sign-off email -> unexpectedly ACCEPTED")
+        test_failures += 1
+    elif not _dco_matches(["Author@Example.com"], "author@example.com", "committer@example.com"):
+        print("  FAIL: [Scenario] Matching DCO sign-off email -> unexpectedly REJECTED")
+        test_failures += 1
+    else:
+        print("  ok: [Scenario] DCO sign-off email must match author/committer -> As expected")
+
     if test_failures == 0:
-        print("SUCCESS: All 7 security & compliance self-tests passed cleanly.\n")
+        print("SUCCESS: All 8 security & compliance self-tests passed cleanly.\n")
         return True
     else:
         print(f"FAILED: {test_failures} self-test scenario(s) failed.\n")

@@ -19,10 +19,20 @@
  * users. Line endings are normalized on both sides (CRLF -> LF) so Windows
  * working copies do not produce phantom diffs.
  *
- * Environment vs deployment failures are separated: DNS/network failures
- * (ENOTFOUND, EAI_AGAIN, connection refused/timeout, TLS breakdown) exit 2 —
- * "cannot verify, network environment" — and are retriable; anything else
- * exits 1 — a real deployment failure. Exit 0 = deploy verified.
+ * Environment vs deployment failures are separated: DNS/connection failures
+ * (ENOTFOUND, EAI_AGAIN, connection refused/timeout) exit 2 — "cannot
+ * verify, network environment" — and are retriable; anything else exits 1 —
+ * a real deployment failure. TLS certificate/configuration errors
+ * (CERT_HAS_EXPIRED, UNABLE_TO_VERIFY_LEAF_SIGNATURE, EPROTO) are deployment
+ * failures (exit 1), never network-inconclusive. Exit 0 = deploy verified.
+ *
+ * Redirects are followed manually (max 5) and only same-origin, or an
+ * http -> https upgrade on the same host; a cross-origin or downgrade
+ * redirect is a deployment failure, never silently followed. The CSP
+ * (header and home-page meta) is parsed into a directive map and pinned
+ * exactly — widened/missing/extra directives (script-src-elem, connect-src,
+ * object-src, base-uri, ...) fail — and security-header VALUES are checked,
+ * not just their presence.
  *
  * Header-only checks are advisory: GitHub Pages cannot set custom headers, so
  * the meta CSP and the SW precache are the real enforcement there. Anything
@@ -51,10 +61,11 @@ let origin = (process.argv[2] || process.env.DEPLOY_URL || DEFAULT_ORIGIN).repla
   let parsed = null;
   try { parsed = new URL(origin); } catch { /* refused below */ }
   const host = parsed ? parsed.hostname : '';
-  const portOk = !!parsed && (parsed.port === '' || Number(parsed.port) <= 65535);
+  const portNum = parsed ? Number(parsed.port) : NaN;
+  const portOk = !!parsed && (parsed.port === '' || (portNum >= 1 && portNum <= 65535));
   const noCreds = !!parsed && !parsed.username && !parsed.password;
   const isLoopbackHost = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
-  const valid = !!parsed && portOk && noCreds && parsed.pathname === '/' && (
+  const valid = !!parsed && portOk && noCreds && parsed.pathname === '/' && !parsed.search && !parsed.hash && (
     (parsed.protocol === 'https:' && /^(?:[a-z0-9-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9]{2,})$/i.test(host)) ||
     ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopbackHost)
   );
@@ -89,7 +100,12 @@ function warn(name, detail) {
 const NETWORK_CODES = new Set([
   'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH',
   'ENETUNREACH', 'ETIMEDOUT', 'ECONNABORTED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'EPROTO', 'EMFILE',
+  'EMFILE',
+  // Deliberately NOT environmental: CERT_HAS_EXPIRED,
+  // UNABLE_TO_VERIFY_LEAF_SIGNATURE and EPROTO describe the deployment's
+  // TLS configuration — exactly what a post-deploy verifier exists to
+  // catch. Classifying them as network-environment turned an expired
+  // production certificate into a green workflow.
 ]);
 function isNetworkError(e) {
   if (!e) return false;
@@ -100,12 +116,36 @@ function isNetworkError(e) {
 }
 const isLoopback = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin);
 
-async function get(path, init = {}) {
+async function get(path, init = {}, { allowRedirect = true } = {}) {
   let res;
+  let current = new URL(origin + path);
   try {
     // Bounded fetch: a hung origin must fail inconclusive (exit 2), never
-    // burn the whole workflow timeout.
-    res = await fetch(origin + path, { redirect: 'follow', signal: AbortSignal.timeout(20000), ...init });
+    // burn the whole workflow timeout. Redirects are manual: fetch's
+    // redirect:'follow' would happily land on a foreign origin (or downgrade
+    // https -> http) and every later check would then "verify" the wrong
+    // site. Only same-origin hops, or an http -> https upgrade on the same
+    // host (default ports only), are allowed; callers like /sw.js pass
+    // allowRedirect: false because browsers refuse redirected service workers.
+    for (let hop = 0; ; hop++) {
+      res = await fetch(current, { ...init, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+      if (![301, 302, 303, 307, 308].includes(res.status)) break;
+      if (!allowRedirect) break;
+      const loc = res.headers.get('location');
+      if (!loc) break; // redirect status without Location: judged as-is below
+      if (hop >= 5) throw new Error(`too many redirects for ${path} (>5)`);
+      const next = new URL(loc, current);
+      const sameOrigin = next.origin === current.origin;
+      const defaultPortUpgrade = (current.port === '' || current.port === '80') &&
+        (next.port === '' || next.port === '443');
+      const httpsUpgrade = current.protocol === 'http:' && next.protocol === 'https:'
+        && next.hostname === current.hostname && defaultPortUpgrade;
+      if (!sameOrigin && !httpsUpgrade) {
+        throw new Error(`refusing redirect from ${current.origin} to ${next.origin} for ${path} (only same-origin or http->https same-host upgrade is allowed)`);
+      }
+      try { await res.body?.cancel(); } catch { /* body already consumed/gone */ }
+      current = next;
+    }
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
     err.environmental = isNetworkError(err);
@@ -124,7 +164,7 @@ async function get(path, init = {}) {
       throw err;
     }
   }
-  return { res, body, status: res.status, headers: res.headers };
+  return { res, body, status: res.status, headers: res.headers, finalUrl: current.href, finalOrigin: current.origin };
 }
 
 async function check(name, fn) {
@@ -138,6 +178,64 @@ async function check(name, fn) {
     const detail = String((e && e.message) || e) + (cause && !String(e.message).includes(cause) ? ` (${cause})` : '');
     bad(name, detail, { environmental: !!e.environmental });
   }
+}
+
+
+// --- exact CSP pinning -----------------------------------------------------
+// The deployed CSP must equal the pinned directive map exactly. Presence or
+// substring checks pass widenings such as `script-src-elem *`,
+// `connect-src 'self' https://evil.example`, `object-src *` or a dropped
+// `base-uri 'none'`; an exact map does not. The header policy is the ipdns
+// meta policy plus frame-ancestors (which meta cannot enforce); the home
+// page meta policy is the strict connect-src 'self' variant.
+const CSP_CONNECT = ["'self'", 'https://ipwho.is', 'https://freeipapi.com',
+  'https://api.ipquery.io', 'https://api.ipify.org', 'https://api6.ipify.org',
+  'https://dns.google', 'https://doh.sb', 'https://api.hackertarget.com',
+  'https://cloudflare-dns.com'];
+function expectedCsp({ header }) {
+  return {
+    'default-src': ["'self'"],
+    'script-src': ["'self'"],
+    'worker-src': ["'self'"],
+    'style-src': ["'self'"],
+    'font-src': ["'self'"],
+    'manifest-src': ["'self'"],
+    'frame-src': ["'none'"],
+    'child-src': ["'none'"],
+    'connect-src': header ? CSP_CONNECT : ["'self'"],
+    'img-src': ["'self'", 'data:'],
+    'object-src': ["'none'"],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+    ...(header ? { 'frame-ancestors': ["'none'"] } : {}),
+    'upgrade-insecure-requests': [],
+  };
+}
+function parseCsp(text) {
+  const out = {};
+  let dup = false;
+  for (const part of String(text).split(';')) {
+    const toks = part.trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) continue;
+    const name = toks[0].toLowerCase();
+    if (name in out) dup = true;
+    out[name] = toks.slice(1);
+  }
+  return { map: out, dup };
+}
+function checkCspExact(label, text, expected) {
+  const { map, dup } = parseCsp(text);
+  if (dup) return bad(label, 'duplicate CSP directive');
+  const diffs = [];
+  for (const k of new Set([...Object.keys(expected), ...Object.keys(map)])) {
+    const want = [...(expected[k] || [])].sort().join(' ');
+    const got = [...(map[k] || [])].sort().join(' ');
+    if (!(k in map)) diffs.push(`${k} missing`);
+    else if (!(k in expected)) diffs.push(`${k} unexpected (${got})`);
+    else if (want !== got) diffs.push(`${k} is "${got}", want "${want}"`);
+  }
+  if (diffs.length) bad(label, diffs.slice(0, 4).join('; ').slice(0, 240));
+  else ok(label);
 }
 
 // --- local parity helpers (deployed bytes must equal the repo bytes) ------
@@ -179,16 +277,28 @@ await check('home page', async () => {
   const ct = res.headers.get('content-type') || '';
   if (/text\/html/i.test(ct)) ok('home page content-type is HTML');
   else bad('home page content-type is HTML', `got "${ct}"`);
-  const canon = /<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i.exec(body) || /<link[^>]+href="([^"]+)"[^>]+rel="canonical"/i.exec(body);
+  // Strip HTML comments (repeatedly, incl. --!>) before canonical, meta CSP
+  // and <title> checks so a commented-out policy or tag cannot mask a live one.
+  let bodyNc = body;
+  for (let prev; prev !== bodyNc; ) {
+    prev = bodyNc;
+    bodyNc = bodyNc.replace(/<!--[\s\S]*?--!?>/g, '');
+  }
+  const canon = /<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i.exec(bodyNc) || /<link[^>]+href="([^"]+)"[^>]+rel="canonical"/i.exec(bodyNc);
   if (canon && /^https?:\/\//i.test(canon[1])) {
     // Loopback previews serve the production canonical by design (same as the
-    // sitemap URL check): verify presence there, origin match in production.
-    if (isLoopback || canon[1].startsWith(origin + '/') || canon[1] === origin + '/') ok('canonical URL present');
+    // sitemap URL check): verify presence there, exact root origin match in production.
+    if (isLoopback || canon[1] === origin + '/') ok('canonical URL present');
     else bad('canonical URL matches the deployed origin', `canonical points at "${canon[1]}"`);
   } else bad('canonical URL present');
-  if (/http-equiv="Content-Security-Policy"/i.test(body)) ok('meta CSP present');
-  else bad('meta CSP present');
-  if (/<title>[^<]{8,}<\/title>/i.test(body)) ok('page has a real title');
+  const metaCsps = [...bodyNc.matchAll(/<meta[^>]+http-equiv=(["'])Content-Security-Policy\1[^>]*>/gi)];
+  if (metaCsps.length !== 1) bad('meta CSP present exactly once', `found ${metaCsps.length}`);
+  else {
+    const cm = /content=(["'])([\s\S]*?)\1/i.exec(metaCsps[0][0]);
+    if (!cm) bad('meta CSP has a content attribute');
+    else checkCspExact('meta CSP matches the pinned policy exactly', cm[2], expectedCsp({ header: false }));
+  }
+  if (/<title>[^<]{8,}<\/title>/i.test(bodyNc)) ok('page has a real title');
   else bad('page has a real title');
 });
 
@@ -284,7 +394,7 @@ await check('security.txt', async () => {
 
 // --- service worker: must revalidate, and must match the shipped cache ----
 await check('service worker', async () => {
-  const { res, body } = await get('/sw.js');
+  const { res, body } = await get('/sw.js', {}, { allowRedirect: false });
   if (res.status !== 200) return bad('sw.js returns 200', `status=${res.status}`);
   ok('sw.js returns 200');
   const ct = res.headers.get('content-type') || '';
@@ -299,7 +409,13 @@ await check('service worker', async () => {
   if (ml && ml[0] === m[0]) ok('deployed SW_VERSION matches the local release version');
   else bad('deployed SW_VERSION matches the local release version', `deployed "${m[1]}" but the repository ships "${ml ? /naab-v\d+/.exec(ml[0])[0] : 'unparsable'}" — stale deploy or unreleased bump`);
   const cc = res.headers.get('cache-control') || '';
-  if (/no-cache|must-revalidate|max-age=0/i.test(cc)) ok('sw.js is not long-cached');
+  // Bare "must-revalidate" paired with a long max-age still caches sw.js fresh
+  // for the entire max-age window. Require no-cache/no-store or max-age=0
+  // (and reject conflicting positive max-age unless no-cache/no-store overrides it).
+  const hasRevalidateDirective = /\b(?:no-cache|no-store)\b/i.test(cc);
+  const hasZeroMaxAge = /\bmax-age=0\b/i.test(cc);
+  const hasPositiveMaxAge = /\bmax-age=[1-9]\d*\b/i.test(cc);
+  if (hasRevalidateDirective || (hasZeroMaxAge && !hasPositiveMaxAge)) ok('sw.js is not long-cached');
   else if (EXPECT_HEADERS) bad('sw.js is not long-cached (strict headers)', cc ? `"${cc}"` : 'Cache-Control header absent on a host expected to set .htaccess/_headers rules');
   else warn('sw.js cache-control', cc ? `"${cc}" — deploys may take a day to reach clients` : 'header absent (host default); rely on the SW update check');
 });
@@ -323,24 +439,28 @@ await check('security headers', async () => {
   const { headers } = await get('/', { method: 'HEAD' });
   const csp = headers.get('content-security-policy');
   if (!csp) {
-    if (EXPECT_HEADERS) return bad('CSP header present (strict headers)', 'absent on a host expected to set .htaccess/_headers rules — check the server config');
-    return warn('CSP header', 'absent — GitHub Pages ignores .htaccess/_headers; the meta CSP is the fallback');
+    if (EXPECT_HEADERS) bad('CSP header present (strict headers)', 'absent on a host expected to set .htaccess/_headers rules — check the server config');
+    else warn('CSP header', 'absent — GitHub Pages ignores .htaccess/_headers; the meta CSP is the fallback');
+  } else {
+    ok('CSP header present');
+    // Exact directive-map pin: script-src-elem/connect-src/object-src/
+    // base-uri widenings and missing directives all fail here.
+    checkCspExact('CSP header matches the pinned policy exactly', csp, expectedCsp({ header: true }));
   }
-  ok('CSP header present');
-  for (const h of ['x-content-type-options', 'x-frame-options', 'referrer-policy']) {
-    if (headers.get(h)) ok(`${h} header present`);
-    else if (EXPECT_HEADERS) bad(`${h} header present (strict headers)`, 'absent on a host expected to set .htaccess/_headers rules');
-    else warn(`${h} header`, 'absent (set by .htaccess/_headers on supporting hosts)');
-  }
-  const connect = /connect-src([^;]*)/i.exec(csp);
-  if (connect) {
-    const origins = new Set(
-      connect[1].trim().split(/\s+/).map((s) => {
-        try { return new URL(s).origin; } catch { return ''; }
-      }),
-    );
-    if (origins.has('https://dns.google') && origins.has('https://cloudflare-dns.com')) ok('CSP connect-src covers the DNS providers');
-    else bad('CSP connect-src covers the DNS providers', connect[1].trim().slice(0, 120));
+  // Header VALUES, not just presence: `X-Frame-Options: ALLOWALL` or
+  // `Referrer-Policy: unsafe-url` present-but-wrong must fail on any host.
+  const expectedHeaders = [
+    ['x-frame-options', /^DENY$/i, 'DENY'],
+    ['x-content-type-options', /^nosniff$/i, 'nosniff'],
+    ['referrer-policy', /^no-referrer$/i, 'no-referrer'],
+  ];
+  for (const [h, wantRe, want] of expectedHeaders) {
+    const v = headers.get(h);
+    if (v === null || v === undefined || v === '') {
+      if (EXPECT_HEADERS) bad(`${h} header present (strict headers)`, 'absent on a host expected to set .htaccess/_headers rules');
+      else warn(`${h} header`, 'absent (set by .htaccess/_headers on supporting hosts)');
+    } else if (wantRe.test(v.trim())) ok(`${h} header value is ${want}`);
+    else bad(`${h} header value is ${want}`, `got "${v}"`);
   }
 });
 
@@ -356,9 +476,12 @@ console.log(`\n${pass} passed, ${failures.length} failed, ${warnings.length} war
 if (pass === 0 && failures.length) {
   console.log('\nfailures:');
   for (const f of failures) console.log(` - ${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
-  console.log('environment unreachable (first fetch already failed to resolve or connect) — the deployment itself could not be judged');
-  if (failures.every((f) => f.environmental)) console.log('all failures are DNS/connection errors — re-run from a network that can reach the origin (exit 2)');
-  process.exit(2);
+  if (failures.every((f) => f.environmental)) {
+    console.log('environment unreachable (first fetch already failed to resolve or connect) — the deployment itself could not be judged');
+    console.log('all failures are DNS/connection errors — re-run from a network that can reach the origin (exit 2)');
+    process.exit(2);
+  }
+  process.exit(1);
 }
 if (failures.length) {
   console.log('\nfailures:');

@@ -19,7 +19,7 @@ import { $, toast, copyText, clearChildren, makeBadge } from '../core/utils.js';
 
 const CONTACT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function isValidContactEmail(email) {
+export function isValidContactEmail(email) {
   if (!CONTACT_EMAIL_RE.test(email)) return false;
   // Reject consecutive dots and leading/trailing dots in local/domain parts
   if (email.includes('..')) return false;
@@ -28,10 +28,14 @@ function isValidContactEmail(email) {
   if (email.split('@').length !== 2) return false;
   const [local, domain] = email.split('@');
   if (!local || !domain) return false;
+  if (email.length > 254 || local.length > 64 || domain.length > 253) return false; // RFC 5321 limits
   if (local.startsWith('.') || local.endsWith('.')) return false;
   if (domain.startsWith('.') || domain.startsWith('-') || domain.endsWith('.')) return false;
+  // Underscores are legal in the local part but never in a hostname label
+  // (user@my_domain.com is not a deliverable domain).
+  if (domain.includes('_')) return false;
   // Reject per-label leading/trailing hyphens (e.g. user@b-.com, user@-b.com)
-  if (domain.split('.').some((lbl) => !lbl || lbl.startsWith('-') || lbl.endsWith('-'))) return false;
+  if (domain.split('.').some((lbl) => !lbl || lbl.length > 63 || lbl.startsWith('-') || lbl.endsWith('-'))) return false;
   // TLD must hold letters (incl. Unicode IDN) or punycode — a numeric TLD
   // (user@example.123) is an IP-shaped string, not a domain.
   const tld = domain.split('.').pop();

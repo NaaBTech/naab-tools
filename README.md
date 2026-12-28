@@ -5,7 +5,7 @@
 [![Documentation lint](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml)
 [![CodeQL](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/NaaBTech/naab-tools/badge)](https://scorecard.dev/viewer/?uri=github.com/NaaBTech/naab-tools)
-[![Version](https://img.shields.io/badge/version-1.1.0-informational.svg)](./VERSION)
+[![Version](https://img.shields.io/badge/version-1.1.1-informational.svg)](./VERSION)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
@@ -18,7 +18,7 @@
   <img src="./assets/og-image.png" alt="NaaB Tools — Fast. Private. Browser-native. Free developer and security tools running 100% client-side." width="760">
 </a>
 
-**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.1.0](https://github.com/NaaBTech/naab-tools/releases/tag/v1.1.0)** · **[Security Policy](./SECURITY.md)**
+**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.1.1](https://github.com/NaaBTech/naab-tools/releases/tag/v1.1.1)** · **[Security Policy](./SECURITY.md)**
 
 </div>
 
@@ -175,6 +175,7 @@ NaaBTools/
 │   ├── precache-budget.json        # Measured baseline + centrally defined thresholds
 │   ├── test-precache-budget.mjs    # Fixture tests for budget accounting
 │   ├── test-release-gate.mjs       # Fixture tests for the SW cache-version gate
+│   ├── test-build-dist.mjs         # Fixture tests for dist/ builder fail-closed checks
 │   ├── sync-shell.mjs              # Checks/syncs shared header/sidebar/footer shell across HTML pages
 │   ├── build-dist.mjs              # Populates/verifies gitignored dist/ static deploy bundle
 │   └── release.mjs                 # One command: sitemap + SW reminder + all CI gates + budget
@@ -205,7 +206,8 @@ NaaBTools/
 │   │   └── navigation.js           # Mobile drawer, .csel dropdown enhancer, stepper, back-to-top
 │   ├── workers/                    # Background Web Workers for non-blocking computation
 │   │   ├── aes-worker.js           # Background PBKDF2 + AES-256-GCM worker for encrypt/decrypt
-│   │   └── hash-worker.js          # Background MD5/SHA-3 computation for file hashing
+│   │   ├── hash-worker.js          # Background MD5/SHA-3 computation for file hashing
+│   │   └── regex-worker.js         # Background regex execution with hard timeout (ReDoS containment)
 │   └── tools/                      # Standalone browser-native tool modules
 │       ├── encoder.js              # Encoder / Decoder logic (pure codecs at module scope)
 │       ├── hash.js                 # Hash & HMAC with NIST SHA-3 (pure MD5/SHA-3 shared with worker)
@@ -305,6 +307,7 @@ node scripts/test-sitemap.cjs
 # Precache budget fixtures + the real APP_SHELL budget (uncompressed bytes)
 node scripts/test-precache-budget.mjs
 node scripts/test-release-gate.mjs
+node scripts/test-build-dist.mjs
 node scripts/precache-budget.mjs
 
 # One command for all gates above + Git-based sitemap + SW_VERSION reminder:
@@ -315,7 +318,9 @@ Two checks need something CI does not have:
 
 ```bash
 # Live DoH providers (needs an unfiltered network — ISPs commonly block them):
-# exit 0 = verified, 1 = provider JSON shape drifted, 2 = network blocked (inconclusive)
+# exit 0 = EVERY provider x type + NXDOMAIN probe verified, 1 = provider JSON
+# shape drifted (incl. empty MX/TXT for a known name), 2 = partial/unreachable
+# (inconclusive, never "verified")
 node scripts/check-providers.mjs [example.com]
 
 # Firefox/Safari + screen-reader coverage: automated gates only drive Chrome
@@ -343,7 +348,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v12`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v14`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -360,28 +365,36 @@ warning (exit 2 is not a red build).
    static host actually causes — CSS/JS/manifest served with the wrong content-type
    (the classic misconfigured 404 rewrite), sitemap/robots/`security.txt` reachable and
    pointing at the live origin, `sw.js` shipping the expected `SW_VERSION` and not being
-   long-cached, unknown paths answering 404 rather than a fake page, and CSP header/
-   `connect-src` parity. Header checks are advisory: GitHub Pages cannot set custom
-   headers, so the meta CSP and the SW precache are the enforcement there.
+   long-cached, unknown paths answering 404 rather than a fake page, the CSP
+   (header and meta) pinned to the exact directive map, and security-header
+   values (`X-Frame-Options: DENY`, `nosniff`, `no-referrer`). Redirects are
+   followed manually and only same-origin (or http→https same-host upgrade).
+   Missing-header checks are advisory: GitHub Pages cannot set custom
+   headers, so the meta CSP and the SW precache are the enforcement there;
+   a present-but-wrong header value or widened CSP always fails.
 
 Steps 1–7 run in order with one command: `node scripts/release.mjs` (it refreshes the
 sitemap, prints/bumps `SW_VERSION`, then executes every gate and stops on the first failure).
 Step 8 is deliberately separate — it needs the live origin, so it runs after the upload.
 The same verifier is available from GitHub Actions: **Deployment verification**
 (`workflow_dispatch` with an optional `origin`, or a successful production
-`deployment_status`). Exit 2 (DNS/connection/TLS) is reported as a warning,
-not a deployment defect.
+`deployment_status`). Exit 2 (DNS/connection only) is reported as a warning,
+not a deployment defect; TLS certificate/configuration errors (expired or
+untrusted cert) exit 1 — they are deployment defects.
 
 ### 📦 Offline Precache Budget
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
-shipped JS/CSS module (`65` APP_SHELL entries covering `64` unique files,
-`1,523,097` uncompressed bytes at the `2026-12-11` deep-audit baseline).
+shipped JS/CSS module (`66` APP_SHELL entries covering `65` unique files,
+`1,607,150` uncompressed bytes at the `2026-12-23` round-2 baseline,
+including `js/workers/regex-worker.js`).
 `scripts/precache-budget.json` records the baseline, per-file sizes, a
-`1,600,000`-byte warning threshold and a `1,815,000`-byte hard limit.
+`1,670,000`-byte warning threshold and a `1,885,000`-byte hard limit.
 `node scripts/precache-budget.mjs` prints totals, categories, largest
-resources, new entries and the largest increases; CI and `release.mjs` fail
-only at the hard limit. Raising a threshold is a reviewed change, not a
+resources, new entries and the largest increases; CI fails at the hard
+limit, and `release.mjs` blocks on the warning threshold too (refresh the
+baseline with a recorded justification, or shrink the shell). Raising a
+threshold is a reviewed change, not a
 side-effect of adding an asset. Full offline behavior is asserted in E2E by
 opening every tool route with the network disabled and running a real in-page
 operation (hash vector, AES roundtrip, JSON parse, canvas export, and so on)
@@ -390,7 +403,7 @@ for each of the 17 tools.
 ### 🏷️ Versioning & Release Workflow
 
 - The product version lives in [`VERSION`](./VERSION) — currently
-  **`1.1.0`**, released `2026-12-16`. (No `package.json` exists by policy: this
+  **`1.1.1`**, released `2026-12-23`. (No `package.json` exists by policy: this
   is a zero-dependency static site, so there is nothing to keep in sync.)
 - Every release ships as a semantic version update (`PATCH` / `MINOR` / `MAJOR`
   per SemVer) — bump `VERSION`, add a dated section at the top of `CHANGELOG.md`,
@@ -401,7 +414,7 @@ for each of the 17 tools.
 
 ### 🌐 Static Hosting Deployment
 
-Upload the production runtime files (`dist/` or the shipped root HTML/CSS/JS/assets, `.htaccess`, `_headers`, `robots.txt`, `sitemap.xml`, `sw.js`, `favicon.ico`, and `.well-known/security.txt`) directly to your web server document root (`public_html` / `htdocs`). All assets and inter-page navigation use relative paths (`../css/style.css`, `../js/app.js`), making tool pages portable across subfolders or root domains. Two root-absolute exceptions for domain-root installs: `404.html` deliberately uses root-absolute paths (`/css/style.css`, `/encoder/`) so it renders correctly no matter which missing URL triggered it, and `.htaccess` assumes `RewriteBase /` + `ErrorDocument /404.html` (for a subfolder install e.g. `example.com/tools/`, set `ErrorDocument /tools/404.html` and `RewriteBase /tools/` as noted at the top of `.htaccess`).
+Upload the production runtime files (`dist/` — which now includes `LICENSE` and `LEGAL/COPYRIGHT-POLICY.md` so hosted recipients receive the licence text and Section 7 terms — or the shipped root HTML/CSS/JS/assets, `.htaccess`, `_headers`, `robots.txt`, `sitemap.xml`, `sw.js`, `favicon.ico`, `LICENSE`, `LEGAL/COPYRIGHT-POLICY.md`, and `.well-known/security.txt`) directly to your web server document root (`public_html` / `htdocs`). **Domain-root deployment (`/`) is the only supported layout**: although most tool pages use relative asset paths, `404.html` references assets with root-absolute paths (`/css/style.css`, `/encoder/`), `.htaccess` uses `RewriteBase /` and `ErrorDocument /404.html`, and canonical/OG URLs plus the Service Worker scope are root-based (see the header note in `.htaccess`).
 
 TLS / apex: HSTS is sent (no redirect in `.htaccess` — terminate TLS at the host/CDN).
 On classic Apache/DirectAdmin without a CDN, uncomment the www→apex block at the top
@@ -431,6 +444,7 @@ NaaB Tools is genuine free and open-source software. Software source code is lic
 - **Brand Asset Licensing**: Official logos, favicons, PWA icons, and social graphics in `assets/` and `favicon.ico` are excluded from AGPLv3 and governed by the [Brand Asset License](./LEGAL/ASSET-LICENSING.md). Downstream forks may freely replace them with generic or custom artwork.
 - **Trademark Protection**: The names `NaaB`, `NaaB Tech`, `NaaB Tools`, individual product names, logos, and visual assets are protected brand identities owned by NaaB Tech. Independent downstream forks and derivative services must be rebranded and remove official logos as specified in our [Trademark Policy](./LEGAL/TRADEMARK-POLICY.md) (rebranding rules do not apply to personal development forks maintained for upstream pull request contributions).
 - **Contributor Governance**: Contributions are welcomed under standard open-source inbound=outbound licensing (GNU AGPL-3.0-only). Contributors retain copyright in their own contributions and certify provenance via the Developer Certificate of Origin (DCO sign-off). No CLA or bilateral contract is required.
+- **SPDX headers**: Per-file SPDX headers are carried by the runtime JavaScript modules (`js/**` and `sw.js`, verified near the top of each file by `scripts/compliance-check.py`); other files are governed by [LICENSE](./LICENSE) and the [LEGAL](./LEGAL/README.md) suite rather than per-file headers.
 
 For full community and legal documentation, visit the [LEGAL/](./LEGAL/README.md) directory:
 

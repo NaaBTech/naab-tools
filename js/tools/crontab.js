@@ -116,12 +116,22 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
         addVal(i);
       }
     } else {
-      // Wrapped range (e.g. 6-1 for Sat-Mon)
-      for (let i = start; i <= maxVal; i += step) {
-        addVal(i);
-      }
-      for (let i = minVal; i <= end; i += step) {
-        addVal(i);
+      // Wrapped range (e.g. 6-1 for Sat-Mon). The step CONTINUES across
+      // the wrap (50-10/7 -> 50, 57, 4) instead of restarting at minVal
+      // (which produced 50, 57, 0, 7 — a different, undocumented set).
+      if (isDow) {
+        // Day-of-week 7 is an alias for Sunday (0), so the circle has 7
+        // positions, not 8: 6-1 is Sat,Sun,Mon (6,0,1), not 6,7,0.
+        const s0 = start % 7;
+        const e0 = end % 7;
+        const length = ((e0 - s0 + 7) % 7) + 1;
+        for (let k = 0; k < length; k += step) addVal((s0 + k) % 7);
+      } else {
+        const span = maxVal - minVal + 1;
+        const length = (maxVal - start) + (end - minVal) + 1;
+        for (let k = 0; k < length; k += step) {
+          addVal(minVal + ((start - minVal + k) % span));
+        }
       }
     }
   }
@@ -240,7 +250,7 @@ export function explainCron(expr) {
   // Day of month (*/1 is a star field with the full set — saying "every
   // day" next to a restricted dow would contradict the AND day rule).
   let domStr = '';
-  if (dom !== '*') {
+  if (dom !== '*' && res.parsed.dom.length < 31) {
     domStr = domStep
       ? (domStep[1] === '1' ? '' : `every ${domStep[1]} days`)
       : `on day ${dom} of the month`;
@@ -263,8 +273,8 @@ export function explainCron(expr) {
   // Day of week
   let dowStr = '';
   const dowStepMatch = /^[*?]\/(\d+)$/.exec(dow);
-  if (dow === '*') {
-    dowStr = '';
+  if (dow === '*' || res.parsed.dow.length >= 7) {
+    dowStr = ''; // full week selected (e.g. *,1) — no restriction to name
   } else if (dowStepMatch && dowStepMatch[1] === '1') {
     dowStr = ''; // */1 dow is unrestricted for wording purposes (see dom)
   } else if (dowStepMatch) {
@@ -290,6 +300,20 @@ export function explainCron(expr) {
   // matches — a plain comma list reads as AND ("Friday the 13th"), so say
   // "or" explicitly, mirroring getNextCronRuns.
   const isStarField = (f) => typeof f === 'string' && (f.startsWith('*') || f.startsWith('?'));
+  // A full-set non-star day field (dom 1-31, dow 0-6) under the OR rule
+  // matches every day, so the other field's restriction adds nothing:
+  // 0 9 1-31 * 1 runs DAILY, not on Mondays (next-runs already did; the
+  // explanation named only Monday). Say every-day explicitly.
+  if (!isStarField(dom) && !isStarField(dow) &&
+      (res.parsed.dom.length >= 31 || res.parsed.dow.length >= 7)) {
+    const fullField = res.parsed.dom.length >= 31 && res.parsed.dow.length >= 7
+      ? 'both day fields cover every day'
+      : (res.parsed.dom.length >= 31
+        ? `day-of-month ${dom} covers every day`
+        : `day-of-week ${dow} covers every day`);
+    const mid = monStr ? `, ${monStr}` : '';
+    return `${timeStr}, every day${mid} (${fullField}, and either day field matching is enough).`;
+  }
   if (domStr && dowStr && !isStarField(dom) && !isStarField(dow)) {
     const mid = monStr ? `, ${monStr}` : '';
     return `${timeStr}, ${domStr}${mid}, or ${dowStr} (either day field matching is enough).`;

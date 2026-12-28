@@ -17,9 +17,9 @@ coverage/
 node_modules/
 dist/
 
-# Environment files and local credentials. The committed .env holds safe
-# defaults and the committed .env.example is a template; everything else
-# carries local values and is never committed.
+# Environment files and local credentials. No .env file is committed in
+# this repository (there is no committed .env or .env.example); every
+# .env* variant is local-only and never committed.
 .env.local
 .env.local.php
 .env.*.local

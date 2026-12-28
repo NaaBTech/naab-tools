@@ -58,7 +58,10 @@ export function diffLines(aLines, bLines, opts = {}) {
   let j = 0;
   while (i < n && j < m) {
     if (ka[i] === kb[j]) {
-      ops.push({ type: 'same', text: a[i] });
+      // Keep BOTH raw lines: under ignoreCase/ignoreWhitespace the keys
+      // match while the texts differ ("Hello" vs "hello"), and the
+      // side-by-side B cell must show B's line, not a copy of A's.
+      ops.push({ type: 'same', text: a[i], textB: b[j] });
       i++;
       j++;
     } else if (dp[(i + 1) * w + j] >= dp[i * w + (j + 1)]) {
@@ -102,15 +105,18 @@ function splitWords(s) {
 
 // Pure word diff (testable): tokenizes two lines and marks changed token
 // indexes on each side. Returns null when inputs are too big to bother.
-export function wordDiff(a, b) {
+export function wordDiff(a, b, opts = {}) {
   const ta = splitWords(a);
   const tb = splitWords(b);
   if (ta.length > WORD_DIFF_MAX_TOKENS || tb.length > WORD_DIFF_MAX_TOKENS) return null;
   const w = tb.length + 1;
   const dp = new Uint32Array((ta.length + 1) * w);
+  const key = (t) => (opts.ignoreCase ? t.toLowerCase() : t);
+  const ka = ta.map(key);
+  const kb = tb.map(key);
   for (let i = ta.length - 1; i >= 0; i--) {
     for (let j = tb.length - 1; j >= 0; j--) {
-      dp[i * w + j] = ta[i] === tb[j]
+      dp[i * w + j] = ka[i] === kb[j]
         ? dp[(i + 1) * w + (j + 1)] + 1
         : Math.max(dp[(i + 1) * w + j], dp[i * w + (j + 1)]);
     }
@@ -120,7 +126,7 @@ export function wordDiff(a, b) {
   let i = 0;
   let j = 0;
   while (i < ta.length && j < tb.length) {
-    if (ta[i] === tb[j]) { i++; j++; }
+    if (ka[i] === kb[j]) { i++; j++; }
     else if (dp[(i + 1) * w + j] >= dp[i * w + (j + 1)]) { changedA.add(i); i++; }
     else { changedB.add(j); j++; }
   }
@@ -147,6 +153,21 @@ export function formatDiffCopyLine(sign, code, isBlank) {
   return prefix ? `${prefix} ${text}` : text;
 }
 
+// Pure (testable): whole diff -> clipboard text. A truncated comparison
+// (>DIFF_MAX_LINES lines per side) must say so in the copy itself — the
+// status line does not travel with the clipboard, and an unmarked partial
+// diff reads as the complete comparison.
+export function formatDiffCopy(ops, truncated = false) {
+  const lines = (Array.isArray(ops) ? ops : []).map((op) => {
+    const sign = op.type === 'same' ? ' ' : (op.type === 'del' ? '- ' : '+ ');
+    return formatDiffCopyLine(sign, op.text, op.text === '');
+  });
+  if (truncated) {
+    lines.push(`… [truncated past ${DIFF_MAX_LINES} lines per side — this copy is incomplete]`);
+  }
+  return lines.join('\n');
+}
+
 export function initDiffTool() {
   const diffCompareBtn = $('diffCompare');
   if (!diffCompareBtn) return;
@@ -163,6 +184,7 @@ export function initDiffTool() {
   const diffClearBtn = $('diffClear');
   const diffSwapBtn = $('diffSwap');
   let diffLastOps = null;
+  let diffLastTruncated = false;
   let diffLastSnapshot = null;
 
   function readDiffOpts() {
@@ -271,7 +293,8 @@ export function initDiffTool() {
         row.className = 'diff-side-row';
         row.setAttribute('role', 'row');
         row.appendChild(makeCell(ops[k], null, oldLine + 1, 'A'));
-        row.appendChild(makeCell(ops[k], null, newLine + 1, 'B'));
+        // B cell shows B's raw line (differs from A's under ignore options).
+        row.appendChild(makeCell({ ...ops[k], text: ops[k].textB ?? ops[k].text }, null, newLine + 1, 'B'));
         side.appendChild(row);
         oldLine++; newLine++; k++;
         continue;
@@ -307,6 +330,7 @@ export function initDiffTool() {
       // Clear stale output first: an old diff must never linger next to the
       // error badge (copy would export the previous comparison's text).
       diffLastOps = null;
+      diffLastTruncated = false;
       diffLastSnapshot = null;
       setDiffStale(false);
       clearChildren(diffOutput);
@@ -323,6 +347,7 @@ export function initDiffTool() {
     clearChildren(diffOutput);
     if (!aText && !bText) {
       diffLastOps = null;
+      diffLastTruncated = false;
       diffLastSnapshot = null;
       setDiffStale(false);
       const hint = document.createElement('div');
@@ -350,7 +375,7 @@ export function initDiffTool() {
             const di = k + p;
             const ai = adds[p];
             if (!ops[di].text || !ops[ai].text) continue;
-            const wd = wordDiff(ops[di].text, ops[ai].text);
+            const wd = wordDiff(ops[di].text, ops[ai].text, opts);
             if (!wd) continue;
             wordPairs++;
             delPair.set(di, { changed: wd.changedA, tokens: wd.tokensA });
@@ -425,6 +450,7 @@ export function initDiffTool() {
         diffOutput.appendChild(pre);
       }
       diffLastOps = ops;
+      diffLastTruncated = !!truncated;
       diffLastSnapshot = {
         a: aText, b: bText,
         ignoreCase: !!opts.ignoreCase, ignoreWhitespace: !!opts.ignoreWhitespace,
@@ -511,6 +537,7 @@ export function initDiffTool() {
         diffB.dispatchEvent(new Event('input', { bubbles: true }));
       }
       diffLastOps = null;
+      diffLastTruncated = false;
       diffLastSnapshot = null;
       setDiffStale(false);
       syncDiffActions();
@@ -569,10 +596,7 @@ export function initDiffTool() {
         toast('Nothing to copy — compare two texts first');
         return;
       }
-      const txt = diffLastOps.map((op) => {
-        const sign = op.type === 'same' ? ' ' : (op.type === 'del' ? '- ' : '+ ');
-        return formatDiffCopyLine(sign, op.text, op.text === '');
-      }).join('\n');
+      const txt = formatDiffCopy(diffLastOps, diffLastTruncated);
       const ok = await copyText(txt);
       toast(ok ? 'Diff copied!' : 'Copy failed');
     });

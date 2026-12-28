@@ -65,7 +65,7 @@ jobs:
             echo "Exit code: \`$code\` (0 verified, 1 deployment mismatch, 2 network inconclusive)"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" -eq 2 ]; then
-            echo '::warning title=Deployment verification inconclusive::The origin could not be reached (DNS/connection/TLS). This is not a confirmed deployment defect; re-run from another network.'
+            echo '::warning title=Deployment verification inconclusive::The origin could not be reached (DNS/connection). TLS certificate/configuration errors exit 1, not 2. This is not a confirmed deployment defect; re-run from another network.'
             exit 0
           elif [ "$code" -ne 0 ]; then
             echo '::error title=Deployment verification failed::The deployed bytes/headers do not match this repository; see the job summary.'

@@ -36,7 +36,7 @@ export function parseAppShell(source) {
   // shared semantics with validate.py/release.mjs, so a reflowed APP_SHELL
   // (multiple entries per line) cannot silently undercount the budget.
   const stripped = block[1].replace(/\/\/[^\n]*/g, '');
-  const entries = [...stripped.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const entries = [...stripped.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
   if (!entries.length) throw new Error('APP_SHELL is empty');
   return entries;
 }

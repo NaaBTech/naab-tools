@@ -8,7 +8,7 @@
  * precache budget, E2E smoke) and stops at the first failure. Zero dependencies.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +16,22 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const E2E_PORT = 8123;
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
+// Reject unknown flags: a typo like --skip-e2 or --no-bum was previously
+// ignored silently, so the operator believed a step was skipped (or the
+// sitemap untouched) when it was not.
+const KNOWN_FLAGS = new Set(['--bump-sw', '--gate-only', '--no-bump', '--skip-e2e']);
+for (const a of args) {
+  if (!KNOWN_FLAGS.has(a)) {
+    console.error(`release: unknown flag "${a}" (known: ${[...KNOWN_FLAGS].join(' ')})`);
+    process.exit(2);
+  }
+}
+// --gate-only is a read-only test hook: combining it with --bump-sw would
+// rewrite sw.js and then "test" the gate against the rewritten tree.
+if (has('--gate-only') && has('--bump-sw')) {
+  console.error('release: --gate-only refuses --bump-sw (the gate test must not mutate sw.js)');
+  process.exit(2);
+}
 
 function collectFiles(dir, ext, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -105,7 +121,7 @@ function precacheSurface() {
   // then take every quoted entry — shared semantics with validate.py and
   // precache-budget.mjs, so a reflowed APP_SHELL cannot undercount here.
   const stripped = block[1].replace(/\/\/[^\n]*/g, '');
-  const entries = [...stripped.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const entries = [...stripped.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
   if (!entries.length) throw new Error('APP_SHELL list is empty in sw.js');
   const paths = new Set();
   for (let e of entries) {
@@ -134,10 +150,17 @@ function lastShippedVersionCommit() {
   let baseline = null;
   let prevVal = null;
   let foundBump = false;
+  // Rollback guard: the baseline for "is this version new?" is the MAXIMUM
+  // version ever shipped in history, not merely the newest bump. A history
+  // v1 -> v5 -> v3 (rollback) must not let v3/v4 pass as "bumped": clients
+  // still holding the v5 cache would keep serving it (or collide with the
+  // reused version) while new HTML loads.
+  let maxVersion = null;
   for (const c of commits) {
     const shown = gitOutput(['show', `${c}:sw.js`], { allowFail: true });
     const v = shown ? swVersionIn(shown) : null;
     if (v === null) continue; // commit predates sw.js, or SW_VERSION line absent
+    if (maxVersion === null || v > maxVersion) maxVersion = v;
     if (prevVal === null) {
       prevVal = v;
       baseline = c;
@@ -162,10 +185,10 @@ function lastShippedVersionCommit() {
     if (head) {
       const shown = gitOutput(['show', `${head}:sw.js`], { allowFail: true });
       const v = shown ? swVersionIn(shown) : null;
-      if (v !== null) return { commit: head, version: v };
+      if (v !== null) return { commit: head, version: v, maxVersion };
     }
   }
-  return { commit: baseline, version: swVersionIn(gitOutput(['show', `${baseline}:sw.js`])) };
+  return { commit: baseline, version: swVersionIn(gitOutput(['show', `${baseline}:sw.js`])), maxVersion };
 }
 
 function changedSinceBaseline(baselineCommit, cachedPaths) {
@@ -193,11 +216,19 @@ async function cacheVersionGate() {
   if (current === null) throw new Error("could not read `const SW_VERSION = 'naab-vN'` from sw.js");
 
   const cachedPaths = precacheSurface();
-  const { commit: baselineCommit, version: baselineVersion } = lastShippedVersionCommit();
+  const { commit: baselineCommit, version: baselineVersion, maxVersion } = lastShippedVersionCommit();
   const changed = changedSinceBaseline(baselineCommit, cachedPaths);
-  // Forward-only: reusing/rolling back to an older version number strands
-  // clients already on that cache, so only a strictly newer version covers.
-  const bumped = current > baselineVersion;
+  // Forward-only, against the maximum version ever shipped: reusing or
+  // rolling back to an older version number strands clients already on
+  // that cache, so only a strictly newer-than-everything version covers
+  // a change, and a bare rollback fails even with no other changes.
+  if (maxVersion !== null && current < maxVersion) {
+    throw new Error(
+      `SW_VERSION naab-v${current} is a rollback: naab-v${maxVersion} already shipped in this history. ` +
+      `Clients holding the naab-v${maxVersion} cache would keep serving it. Fix: bump past naab-v${maxVersion} (--bump-sw may need several runs, or edit sw.js directly).`,
+    );
+  }
+  const bumped = current > Math.max(baselineVersion, maxVersion ?? baselineVersion);
 
   if (changed.length && !bumped) {
     const shown = changed.slice(0, 8).join(', ') + (changed.length > 8 ? ` (+${changed.length - 8} more)` : '');
@@ -211,6 +242,32 @@ async function cacheVersionGate() {
     console.log(`   ${changed.length} cache-relevant change(s) since naab-v${baselineVersion}; SW_VERSION is naab-v${current} — covered`);
   } else {
     console.log(`   no cache-relevant changes since naab-v${baselineVersion} — naab-v${current} stays valid`);
+  }
+}
+
+// Snapshot sitemap.xml + sw.js before this runner mutates either, so a
+// failed gate restores the tree exactly as found (including any
+// uncommitted edits the operator already had) instead of leaving a
+// half-bumped release behind. Restored at the summary when failed.
+const releaseSnapshot = ['sitemap.xml', 'sw.js'].map((rel) => {
+  const fp = join(ROOT, rel);
+  return { rel, fp, existed: existsSync(fp), text: existsSync(fp) ? readFileSync(fp, 'utf8') : null };
+});
+function restoreSnapshot() {
+  for (const { rel, fp, existed, text } of releaseSnapshot) {
+    try {
+      if (existed) {
+        if (!existsSync(fp) || readFileSync(fp, 'utf8') !== text) {
+          writeFileSync(fp, text, 'utf8');
+          console.error(`release: restored ${rel} to its pre-release state (gate failed)`);
+        }
+      } else if (existsSync(fp)) {
+        rmSync(fp, { force: true });
+        console.error(`release: removed ${rel} created during the failed release`);
+      }
+    } catch (e) {
+      console.error(`release: WARNING could not restore ${rel}: ${e.message}`);
+    }
   }
 }
 
@@ -282,7 +339,25 @@ await step('static validation (validate.py)', () => {
   if (r.status !== 0) throw new Error('validate.py reported errors');
 });
 
-await step('precache budget', () => runNode('scripts/precache-budget.mjs'));
+await step('precache budget', () => {
+  // A warning BLOCKS the release: previously only the hard limit failed,
+  // so the shell could grow past the warning budget release after release
+  // with nobody recording why. Refresh the baseline in
+  // scripts/precache-budget.json (with the reason in the release notes)
+  // or shrink the shell.
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'precache-budget.mjs'), '--json'], { cwd: ROOT, encoding: 'utf8' });
+  let report = null;
+  try { report = JSON.parse(r.stdout || ''); } catch { /* handled below */ }
+  if (!report) {
+    process.stdout.write(r.stdout || '');
+    process.stderr.write(r.stderr || '');
+    throw new Error(`precache-budget.mjs exited ${r.status ?? 'crash'} without a JSON report`);
+  }
+  console.log(`   precache ${report.total} B (baseline ${report.baselineBytes} B, warning ${report.warningBytes} B, hard ${report.hardBytes} B) — ${report.status}`);
+  if (r.status !== 0 || report.status !== 'ok') {
+    throw new Error(`precache budget status is "${report.status}" (exit ${r.status}) — warning and hard both block the release; refresh scripts/precache-budget.json baseline with a recorded justification or reduce the shell`);
+  }
+});
 
 // Gates the README release checklist promises but this file previously
 // skipped: shared-shell drift, legal compliance, the fixture suites for the
@@ -299,6 +374,7 @@ await step('legal compliance audit', () => {
 await step('sitemap generator fixtures', () => runNode('scripts/test-sitemap.cjs'));
 await step('precache budget fixtures', () => runNode('scripts/test-precache-budget.mjs'));
 await step('release gate fixtures', () => runNode('scripts/test-release-gate.mjs'));
+await step('dist builder fixtures', () => runNode('scripts/test-build-dist.mjs'));
 
 await step('dist bundle build + verify', () => {
   runNode('scripts/build-dist.mjs');
@@ -316,19 +392,34 @@ if (!has('--skip-e2e')) {
     let spawnError = null;
     server.on('error', (e) => { spawnError = e; });
     try {
+      // Verify the bytes served are THIS repo's index.html: if another
+      // server already listens on E2E_PORT, our http.server dies on bind
+      // (not a spawn error) and readiness would succeed against the
+      // foreign site, running E2E against the wrong tree.
+      const expectedIndex = readFileSync(join(ROOT, 'index.html'), 'utf8');
       let ready = false;
+      let foreign = false;
       for (let i = 0; i < 40 && !ready; i++) {
         if (spawnError) break;
         try {
           const res = await fetch(`http://127.0.0.1:${E2E_PORT}/index.html`);
-          ready = res.ok;
-          await res.arrayBuffer();
+          const body = await res.text();
+          if (res.ok && body === expectedIndex) ready = true;
+          else if (res.ok) foreign = true;
         } catch { /* not up yet */ }
         if (!ready) await new Promise((r) => setTimeout(r, 250));
       }
       if (spawnError) throw new Error(`local server spawn failed: ${spawnError.message}`);
+      if (!ready && foreign) throw new Error(`port ${E2E_PORT} is already serving a different site — stop it or free the port before releasing`);
       if (!ready) throw new Error(`local server did not start on port ${E2E_PORT}`);
-      const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'e2e-smoke.mjs')], { cwd: ROOT, stdio: 'inherit' });
+      // Explicit environment: the release E2E must run the FULL suite
+      // against THIS server with the axe audit mandatory. An inherited
+      // E2E_FILTER would silently shrink it to one section, an inherited
+      // E2E_BASE would point it at another site, and a missing axe bundle
+      // must fail the release instead of reporting SKIP.
+      const e2eEnv = { ...process.env, E2E_BASE: `http://127.0.0.1:${E2E_PORT}`, E2E_REQUIRE_AXE: '1' };
+      delete e2eEnv.E2E_FILTER;
+      const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'e2e-smoke.mjs')], { cwd: ROOT, stdio: 'inherit', env: e2eEnv });
       if (r.status !== 0) {
         if (!process.env.E2E_CHROME) {
           console.error('   hint: set E2E_CHROME to your system Chrome, e.g.');
@@ -347,4 +438,12 @@ for (const s of steps) console.log(`${s.skipped ? 'SKIP' : s.ok ? 'PASS' : 'FAIL
 const passed = steps.filter((s) => s.ok).length;
 const blocked = steps.filter((s) => !s.ok && !s.skipped).length;
 console.log(`\n${passed} passed, ${blocked} failed${failed ? ' — release blocked' : ' — release ready'}`);
-if (failed) process.exit(1);
+if (failed) {
+  restoreSnapshot();
+  // Rebuild dist/ after restoring sitemap.xml/sw.js so a failed post-build
+  // gate (e.g. E2E) never leaves dist/ reflecting the reverted release bump.
+  try {
+    spawnSync(process.execPath, [join(ROOT, 'scripts', 'build-dist.mjs')], { cwd: ROOT, stdio: 'inherit' });
+  } catch { /* best-effort */ }
+  process.exit(1);
+}

@@ -1,6 +1,8 @@
 # The pinned dependencies are kept current by Dependabot. The versions are
-# pinned so that a local run and the CI run use the same ones, so an update
-# is reviewed like any other change rather than merged blindly.
+# pinned so that a local run and the CI run use the same ones. Eligible
+# Dependabot PRs are auto-merged by .github/workflows/auto-merge.yml (org
+# reusable workflow; see that file for its guards) once its conditions are
+# met — updates are not individually reviewed before merging.
 version: 2
 
 updates:

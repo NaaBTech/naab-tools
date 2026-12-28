@@ -119,7 +119,7 @@ jobs:
           trap 'kill $SRV 2>/dev/null || true' EXIT
           # Readiness poll: starting e2e immediately raced the server bind.
           for _ in $(seq 1 40); do curl -fsS http://127.0.0.1:8123/index.html >/dev/null 2>&1 && break; sleep 0.25; done
-          node scripts/e2e-smoke.mjs
+          E2E_REQUIRE_AXE=1 node scripts/e2e-smoke.mjs
 
       - name: Static site validation (links, CSP, manifest, sitemap, JSON-LD, hygiene)
         run: python3 scripts/validate.py
@@ -132,6 +132,9 @@ jobs:
 
       - name: Release gate Git fixture tests
         run: node scripts/test-release-gate.mjs
+
+      - name: Dist builder fixture tests
+        run: node scripts/test-build-dist.mjs
 
       - name: Precache budget (hard limit; warns with contributor report)
         run: node scripts/precache-budget.mjs
@@ -195,7 +198,7 @@ jobs:
             echo '::error title=DoH provider contract failed::A provider returned an unexpected response shape; see the job summary.'
             exit 1
           elif [ "$code" -eq 2 ]; then
-            echo '::warning title=DoH provider check inconclusive::No provider was reachable from this runner network. Re-run from an unfiltered network before treating it as a regression.'
+            echo '::warning title=DoH provider check inconclusive::Not every provider/type/NXDOMAIN combination verified from this runner network (partial coverage is inconclusive, never verified). Re-run from an unfiltered network before treating it as a regression.'
           elif [ "$code" -ne 0 ]; then
             echo "provider check crashed with exit $code"
             exit 1

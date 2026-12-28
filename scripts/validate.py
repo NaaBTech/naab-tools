@@ -49,7 +49,20 @@ def ok(msg: str) -> None:
     print(f"ok: {msg}")
 
 SKIP_BUILD_DIRS = {"dist", "node_modules", "naab-tools-check", "__pycache__"}
-HTML_FILES = sorted(p for p in ROOT.glob("**/index.html") if not any(part in SKIP_BUILD_DIRS or (part.startswith(".") and part != ".well-known") for part in p.parts)) + ([ROOT / "404.html"] if (ROOT / "404.html").exists() else [])
+# EVERY *.html in the tree, not just */index.html + 404.html: a nested
+# assets/evil.html (or hash/extra.html) ships in dist/ (build-dist copies
+# runtime dirs by extension), so it must pass the same canonical/CSP/
+# hygiene gates as a routed page — where it will fail, as it should.
+HTML_FILES = sorted(
+    p for p in ROOT.glob("**/*.html")
+    if not any(part in SKIP_BUILD_DIRS or (part.startswith(".") and part != ".well-known")
+               for part in p.relative_to(ROOT).parts)
+)
+
+def _strip_html_comments(text: str) -> str:
+    """Remove <!-- ... --> so a commented-out strict CSP/canonical/id can
+    never mask the live (possibly widened) markup, and vice versa."""
+    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
 print(f"Checking {len(HTML_FILES)} HTML files...")
 
 # Exact meta-CSP pinning: directive -> source set. Substring checks pass
@@ -95,19 +108,19 @@ def _parse_csp(text):
 
 for f in HTML_FILES:
     rel = f.relative_to(ROOT).as_posix()
-    t = f.read_text(encoding="utf-8")
+    t = _strip_html_comments(f.read_text(encoding="utf-8"))
     # canonical (attribute order agnostic; quote style agnostic via backreference
     # so inner 'self'-style quotes never truncate the match)
-    m = re.search(r'''rel=(["'])canonical\1\s+href=(["'])(?P<cu>.+?)\2''', t)
+    m = re.search(r'''rel=(["'])canonical\1\s+href=(["'])(?P<cu>.+?)\2''', t, re.I)
     if m:
         canon = m.group("cu")
     else:
-        m2 = re.search(r'''href=(["'])(?P<cu>.+?)\1\s+rel=(["'])canonical\3''', t)
+        m2 = re.search(r'''href=(["'])(?P<cu>.+?)\1\s+rel=(["'])canonical\3''', t, re.I)
         canon = m2.group("cu") if m2 else ""
         m = m2
     if not m:
         fail(f"{rel}: missing canonical")
-    if len(re.findall(r'''rel=(["'])canonical\1''', t)) != 1:
+    if len(re.findall(r'''rel=(["'])canonical\1''', t, re.I)) != 1:
         fail(f"{rel}: exactly one canonical link required")
     if canon and not canon.startswith("https://naabtools.ir/"):
         fail(f"{rel}: canonical host mismatch: {canon}")
@@ -123,8 +136,8 @@ for f in HTML_FILES:
             expected_canon = ""
         if expected_canon and canon != expected_canon:
             fail(f"{rel}: canonical mismatch: {canon} (want {expected_canon})")
-    ogm = (re.search(r'''property=(["'])og:url\1\s+content=(["'])(?P<ou>.+?)\2''', t)
-           or re.search(r'''content=(["'])(?P<ou>.+?)\1\s+property=(["'])og:url\3''', t))
+    ogm = (re.search(r'''property=(["'])og:url\1\s+content=(["'])(?P<ou>.+?)\2''', t, re.I)
+           or re.search(r'''content=(["'])(?P<ou>.+?)\1\s+property=(["'])og:url\3''', t, re.I))
     og = ogm.group("ou") if ogm else ""
     if m and not og:
         fail(f"{rel}: missing og:url")
@@ -133,9 +146,9 @@ for f in HTML_FILES:
     # CSP (attribute order + quote style agnostic via backreference).
     # Exactly one meta CSP per page, pinned to the exact directive map —
     # substring checks cannot see widenings (extra hosts, `img-src *`).
-    csp_count = len(re.findall(r'''http-equiv=(["'])Content-Security-Policy\1''', t))
-    csp = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', t)
-           or re.search(r'''content=(["'])(?P<cc>.+?)\1\s+http-equiv=(["'])Content-Security-Policy\3''', t))
+    csp_count = len(re.findall(r'''http-equiv=(["'])Content-Security-Policy\1''', t, re.I))
+    csp = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', t, re.I)
+           or re.search(r'''content=(["'])(?P<cc>.+?)\1\s+http-equiv=(["'])Content-Security-Policy\3''', t, re.I))
     if not csp:
         fail(f"{rel}: missing meta CSP")
     elif csp_count != 1:
@@ -151,7 +164,7 @@ for f in HTML_FILES:
                 k for k in expected if parsed.get(k) != expected[k])
             fail(f"{rel}: meta CSP differs from the pinned policy in directive(s): {', '.join(diff)}")
     # duplicate ids
-    ids = re.findall(r'id="([^"]+)"', t)
+    ids = [m.group(2) for m in re.finditer(r'''\bid\s*=\s*(["'])([^"']+)\1''', t, re.I)]
     for k, v in Counter(ids).items():
         if v > 1:
             fail(f"{rel}: duplicate id #{k} x{v}")
@@ -163,25 +176,25 @@ for f in HTML_FILES:
                "td", "th", "form", "button", "a", "span", "p", "h1", "h2",
                "h3", "label", "details", "summary", "pre", "code", "select",
                "option", "strong", "em", "mark", "kbd"):
-        opens = len(re.findall(rf"<{tg}(?=[\s>/])", t))
-        selfclosed = len(re.findall(rf"<{tg}(?=[\s/>])[^>]*?/>", t))
-        closes = len(re.findall(rf"</{tg}(?=[\s>])", t))
+        opens = len(re.findall(rf"<{tg}(?=[\s>/])", t, re.I))
+        selfclosed = len(re.findall(rf"<{tg}(?=[\s/>])[^>]*?/>", t, re.I))
+        closes = len(re.findall(rf"</{tg}(?=[\s>])", t, re.I))
         if opens - selfclosed != closes:
             fail(f"{rel}: unbalanced <{tg}> ({opens - selfclosed} opens vs {closes} closes)")
     # images alt
-    for tag in re.finditer(r"<img[^>]*>", t):
-        if "alt=" not in tag.group(0):
+    for tag in re.finditer(r"<img[^>]*>", t, re.I):
+        if not re.search(r"\balt\s*=", tag.group(0), re.I):
             fail(f"{rel}: <img> missing alt: {tag.group(0)[:100]}")
     # blank rel
-    for tag in re.finditer(r'<a[^>]*target="_blank"[^>]*>', t):
-        if "noopener" not in tag.group(0):
+    for tag in re.finditer(r"""<a[^>]*target\s*=\s*(["'])_blank\1[^>]*>""", t, re.I):
+        if "noopener" not in tag.group(0).lower():
             fail(f"{rel}: target=_blank without rel=noopener")
     # JSON-LD
     _ld_q: list[str] = []
     _ld_a: list[str] = []
-    for m2 in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', t, re.S):
+    for m2 in re.finditer(r"""<script[^>]*type\s*=\s*(["'])application/ld\+json\1[^>]*>(.*?)</script\s*>""", t, re.S | re.I):
         try:
-            _d = json.loads(m2.group(1))
+            _d = json.loads(m2.group(2))
         except Exception as e:
             fail(f"{rel}: invalid JSON-LD: {e}")
             continue
@@ -195,25 +208,28 @@ for f in HTML_FILES:
     # Visible FAQ must match its JSON-LD word-for-word (modulo markup and
     # HTML entities): rich results that differ from the page are a lie.
     _norm = lambda s: " ".join(_html.unescape(re.sub(r"<[^>]+>", "", s)).split())
-    for _q in re.findall(r"<summary>(.*?)</summary>", t, re.S):
+    for _q in re.findall(r"<summary[^>]*>(.*?)</summary\s*>", t, re.S | re.I):
         if " ".join(_q.split()) not in _ld_q:
             fail(f"{rel}: visible FAQ question missing in JSON-LD: {_q.strip()[:60]}")
-    for _a in re.findall(r"</summary>\s*<p>(.*?)</p>", t, re.S):
+    for _a in re.findall(r"</summary\s*>\s*<p[^>]*>(.*?)</p\s*>", t, re.S | re.I):
         if _norm(_a) not in _ld_a:
             fail(f"{rel}: visible FAQ answer differs from JSON-LD: {_norm(_a)[:60]}")
     # SEO: exactly one h1 per page
-    h1s = re.findall(r"<h1[^>]*>", t)
+    h1s = re.findall(r"<h1[^>]*>", t, re.I)
     if len(h1s) != 1:
         fail(f"{rel}: expected exactly 1 <h1>, found {len(h1s)}")
     # Heading order: no h2 before the h1 (sidebar labels must be p/div, not headings)
-    h1pos = t.find("<h1")
-    h2pos = t.find("<h2")
+    _tl = t.lower()
+    h1pos = _tl.find("<h1")
+    h2pos = _tl.find("<h2")
     if h1pos >= 0 and h2pos >= 0 and h2pos < h1pos:
         fail(f"{rel}: <h2> appears before <h1> (sidebar labels should not be headings)")
     # A11y baseline: skip-link, live region, main landmark
-    for needle, label in [("skip-link", "skip-link"), ("aria-live", "aria-live region"), ('id="main-content"', "main#main-content")]:
+    for needle, label in [("skip-link", "skip-link"), ("aria-live", "aria-live region")]:
         if needle not in t:
             fail(f"{rel}: missing {label}")
+    if not re.search(r"""\bid\s*=\s*(["'])main-content\1""", t, re.I):
+        fail(f"{rel}: missing main#main-content")
     # The slug tuple in the inventory cross-check below must equal toolMeta
     # tabs in js/core/search.js — an 18th tool that updates search.js but
     # forgets related per-page requirements would otherwise bypass them
@@ -233,10 +249,10 @@ for f in HTML_FILES:
     # wins in enhanceSelect; otherwise the wrapping label's text is used).
     # NOTE: name= is deliberately NOT accepted — it is a form-submission
     # handle, not an accessible name.
-    for sm in re.finditer(r"<select([^>]*)>", t):
+    for sm in re.finditer(r"<select([^>]*)>", t, re.I):
         attrs = sm.group(1)
-        if (re.search(r'aria-(?:label|labelledby)="[^"]+"', attrs)
-                or re.search(r"aria-(?:label|labelledby)='[^']+'", attrs)):
+        if (re.search(r'aria-(?:label|labelledby)="[^"]+"', attrs, re.I)
+                or re.search(r"aria-(?:label|labelledby)='[^']+'", attrs, re.I)):
             continue
         start = t.rfind('<label', 0, sm.start())
         endlabel = t.find('</label>', sm.end())
@@ -247,29 +263,96 @@ for f in HTML_FILES:
             fail(f"{rel}: select without accessible name: <select{attrs}>")
     # Machine-text inputs must not get spellcheck noise (contactMessage is
     # natural language and intentionally keeps the checker on)
-    for tm in re.finditer(r"<textarea[^>]*>", t):
+    for tm in re.finditer(r"<textarea[^>]*>", t, re.I):
         tag = tm.group(0)
-        if 'id="contactMessage"' in tag:
+        if re.search(r"""\bid\s*=\s*(["'])contactMessage\1""", tag, re.I):
             continue
-        if 'spellcheck="false"' not in tag:
+        if not re.search(r"""\bspellcheck\s*=\s*(["'])false\1""", tag, re.I):
             fail(f"{rel}: machine-text textarea without spellcheck=false: {tag[:80]}")
     # Global UX: Share + Install buttons in the topbar
-    if 'data-action="share"' not in t:
+    if not re.search(r"""data-action\s*=\s*(["'])share\1""", t, re.I):
         fail(f"{rel}: missing Share button (data-action=share)")
-    if 'data-action="install"' not in t:
+    if not re.search(r"""data-action\s*=\s*(["'])install\1""", t, re.I):
         fail(f"{rel}: missing Install button (data-action=install)")
+    # CSP forbids inline handlers/styles; fail them here instead of shipping
+    # dead controls (single- or double-quoted).
+    if re.search(r"<[^>]+\son[a-z]+\s*=", t, re.I):
+        fail(f"{rel}: inline event handler attribute (CSP-blocked)")
+    if re.search(r"<[^>]+\sstyle\s*=", t, re.I):
+        fail(f"{rel}: inline style attribute (CSP-blocked)")
+    # No external navigation/subresource smuggling: meta refresh to a
+    # foreign origin, a form posting off-site, formaction overrides, or
+    # srcset candidates pointing off-origin all bypass the connect-src /
+    # form-action 'none' intent while looking like plain markup.
+    def _is_external_ref(u: str) -> bool:
+        u = u.strip()
+        return u.startswith("//") or bool(re.match(r"(?i)(?:https?|javascript|data|vbscript):", u))
+    for mm in re.finditer(r"<meta\b[^>]*>", t, re.I):
+        tag = mm.group(0)
+        if re.search(r"http-equiv\s*=\s*(['\"])refresh\1", tag, re.I):
+            cm = re.search(r"content\s*=\s*(['\"])(.*?)\1", tag, re.I | re.S)
+            content = cm.group(2) if cm else ""
+            um = re.search(r"(?i)url\s*=\s*(.+)$", content)
+            target_url = um.group(1).strip(" '\"") if um else ""
+            if target_url and (_is_external_ref(target_url) or target_url.startswith("/")):
+                fail(f"{rel}: meta refresh to non-local target: {target_url[:80]}")
+            elif target_url:
+                fail(f"{rel}: meta refresh present (redirects belong in server config): {content[:80]}")
+    for mm in re.finditer(r"<(?:form|button|input)\b[^>]*>", t, re.I):
+        tag = mm.group(0)
+        for attr in ("action", "formaction"):
+            am = re.search(attr + r"\s*=\s*(['\"])(.*?)\1", tag, re.I | re.S)
+            if am and am.group(2).strip() and _is_external_ref(am.group(2)):
+                fail(f"{rel}: external {attr} target: {am.group(2)[:80]}")
+    for mm in re.finditer(r"<(?:img|source)\b[^>]*\bsrcset\s*=\s*(['\"])(.*?)\1", t, re.I | re.S):
+        for cand in mm.group(2).split(","):
+            cand = cand.strip().split()[0] if cand.strip() else ""
+            if cand and _is_external_ref(cand):
+                fail(f"{rel}: external srcset candidate: {cand[:80]}")
+    # Inline executable script hygiene: CSP script-src 'self' blocks inline
+    # script, so any non-JSON-LD inline block is dead-or-dangerous markup;
+    # scan it for the same bans as js/** before failing it outright.
+    for mm in re.finditer(r"<script\b([^>]*)>(.*?)</script(?:\s[^>]*)?>", t, re.S | re.I):
+        attrs, body = mm.group(1), mm.group(2)
+        if re.search(r"\bsrc\s*=", attrs, re.I):
+            continue
+        if re.search(r"type\s*=\s*(['\"])application/ld\+json\1", attrs, re.I):
+            continue
+        for pat, label in [(r"console\.(?:log|debug)", "console.log/debug"),
+                           (r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function"),
+                           (r"document\.write\s*\(", "document.write"),
+                           (r"(?<![\w$])fetch\s*\(", "fetch("),
+                           (r"RTCPeerConnection", "RTCPeerConnection")]:
+            if re.search(pat, body):
+                fail(f"{rel}: inline script contains {label} (CSP-blocked, hygiene ban)")
+        if body.strip():
+            fail(f"{rel}: inline executable <script> present (CSP script-src 'self' blocks it; move it to js/)")
     # local refs resolve
-    for pat, kind in [(r'<script[^>]+src="([^"]+)"', "script"), (r'<link[^>]+href="([^"]+)"', "link"), (r'<img[^>]+src="([^"]+)"', "img")]:
-        for mm in re.finditer(pat, t):
-            src = mm.group(1).split("?")[0]
-            if src.startswith(("http", "data:", "#", "mailto:")):
+    for pat, kind in [(r"<script[^>]+src=([\"'])([^\"']+)\1", "script"), (r"<link[^>]+href=([\"'])([^\"']+)\1", "link"), (r"<img[^>]+src=([\"'])([^\"']+)\1", "img"),
+                      (r"<(?:iframe|source|video|audio|embed|track)[^>]+src=([\"'])([^\"']+)\1", "media"),
+                      (r"<object[^>]+data=([\"'])([^\"']+)\1", "object")]:
+        for mm in re.finditer(pat, t, re.I):
+            raw_src = mm.group(2).strip()
+            # Subresources must be same-origin files: an external script/
+            # stylesheet/img is a CSP violation and a third-party dependency.
+            if raw_src.startswith("//") or re.match(r"(?i)(?:https?|javascript|vbscript):", raw_src):
+                # Canonical/og <link> hrefs are absolute on our own origin
+                # by design; every other absolute subresource is foreign.
+                if kind == "link" and raw_src.startswith("https://naabtools.ir/"):
+                    continue
+                fail(f"{rel}: external {kind} ref {raw_src[:80]} (zero third-party subresources)")
+                continue
+            src = raw_src.split("?")[0]
+            if src.startswith(("data:", "#", "mailto:")):
                 continue
             target = (ROOT / src[1:]) if src.startswith("/") else (f.parent / src)
             target = Path(os.path.normpath(target))
-            if not target.exists():
-                fail(f"{rel}: broken {kind} ref {mm.group(1)}")
-    for mm in re.finditer(r'<a[^>]+href="([^"]+)"', t):
-        href = mm.group(1)
+            if ROOT not in target.parents and target != ROOT:
+                fail(f"{rel}: {kind} ref escapes repo root {mm.group(2)}")
+            elif not target.exists():
+                fail(f"{rel}: broken {kind} ref {mm.group(2)}")
+    for mm in re.finditer(r"<a[^>]+href=([\"'])([^\"']+)\1", t, re.I):
+        href = mm.group(2)
         if href.startswith(("http", "mailto:", "tel:", "#", "data:")) or href in ("", "./", "/"):
             continue
         clean = href.split("#")[0].split("?")[0]
@@ -277,7 +360,9 @@ for f in HTML_FILES:
             continue
         target = (ROOT / clean[1:]) if clean.startswith("/") else (f.parent / clean)
         target = Path(os.path.normpath(target))
-        if target.is_dir():
+        if ROOT not in target.parents and target != ROOT:
+            fail(f"{rel}: link escapes repo root {href}")
+        elif target.is_dir():
             if not (target / "index.html").exists():
                 fail(f"{rel}: broken dir link {href}")
         elif not target.exists():
@@ -287,8 +372,8 @@ for f in HTML_FILES:
 _titles: dict[str, str] = {}
 for f in HTML_FILES:
     rel = f.relative_to(ROOT).as_posix()
-    t = f.read_text(encoding="utf-8")
-    m = re.search(r"<title>(.*?)</title>", t, re.S)
+    t = _strip_html_comments(f.read_text(encoding="utf-8"))
+    m = re.search(r"<title[^>]*>(.*?)</title\s*>", t, re.S | re.I)
     title = m.group(1).strip() if m else "MISSING"
     if not title:
         fail(f"{rel}: empty <title>")
@@ -331,11 +416,28 @@ else:
         fail(f"CHANGELOG.md has no '## [{_ver}]' entry for VERSION {_ver}")
     else:
         ok(f"CHANGELOG entry for {_ver}")
-# Note: no package.json by project policy (zero-dependency static site) —
-# the product version lives only in VERSION (+ CHANGELOG.md).
+# README version drift: badge, release link and the Versioning section
+# must all pin to VERSION (a bumped VERSION with a stale badge/release
+# link advertises the wrong release).
+if re.fullmatch(r"\d+\.\d+\.\d+", _ver):
+    _readme_ver = (ROOT / "README.md").read_text(encoding="utf-8") if (ROOT / "README.md").exists() else ""
+    _ver_pins = [
+        (r"badge/version-(\d+\.\d+\.\d+)-", "README version badge"),
+        (r"\[Release v(\d+\.\d+\.\d+)\]\(https://github\.com/NaaBTech/naab-tools/releases/tag/v(\d+\.\d+\.\d+)\)", "README release link"),
+        (r"currently\s*\n?\s*\*\*`(\d+\.\d+\.\d+)`\*\*", "README versioning section"),
+        (r"git tag v(\d+\.\d+\.\d+)", "README git tag example"),
+    ]
+    for _pat, _label in _ver_pins:
+        _found = re.findall(_pat, _readme_ver)
+        _flat = [g for tup in _found for g in (tup if isinstance(tup, tuple) else (tup,))]
+        if not _flat:
+            fail(f"{_label} missing (must pin to VERSION {_ver})")
+        elif any(v != _ver for v in _flat):
+            fail(f"{_label} drift: found {sorted(set(_flat))}, VERSION is {_ver}")
+    ok(f"README version pins match VERSION {_ver} (badge, release link, versioning, tag)")
 
 # JS-rendered UI must use SVG icons too (encoder.js holds codec data tables)
-for jf in sorted((ROOT / "js").rglob("*.js")):
+for jf in sorted(list((ROOT / "js").rglob("*.js")) + list((ROOT / "js").rglob("*.mjs"))):
     if jf.name == "encoder.js":
         continue
     rel = jf.relative_to(ROOT).as_posix()
@@ -529,7 +631,7 @@ for _jf in sorted((ROOT / "js" / "tools").glob("*.js")):
         fail(f"{_jf.name}: clearHashParams still referenced (feature removed)")
 ok("tool exports (no URL-hash sharing)")
 # Web Workers referenced via import.meta.url must exist
-for _wk in ("hash-worker.js", "aes-worker.js"):
+for _wk in ("hash-worker.js", "aes-worker.js", "regex-worker.js"):
     if not (ROOT / "js" / "workers" / _wk).exists():
         fail(f"js/workers/{_wk} missing")
 # PWA Service Worker must exist (registered by pwa.js)
@@ -579,7 +681,7 @@ def _check_manifest_icon(ic, where):
             fail(f"manifest {where} icon {src}: declared sizes {ic.get('sizes')!r} != PNG IHDR {actual}")
 try:
     md = json.loads(man.read_text(encoding="utf-8"))
-    if md.get("start_url") != "/" or md.get("scope") != "/" or md.get("display") != "standalone":
+    if md.get("start_url") != "../" or md.get("scope") != "../" or md.get("display") != "standalone":
         fail(f"manifest start_url/scope/display drift: {md.get('start_url')!r}/{md.get('scope')!r}/{md.get('display')!r}")
     for ic in md.get("icons", []):
         _check_manifest_icon(ic, "icon")
@@ -589,9 +691,22 @@ try:
         for sic in sc.get("icons", []):
             _check_manifest_icon(sic, "shortcut")
         url = sc.get("url", "")
-        if url.startswith("/"):
-            fp = ROOT / url.lstrip("/") / "index.html" if url != "/" else ROOT / "index.html"
-            if not fp.exists():
+        # Relative shortcut URLs resolve against the manifest location
+        # (assets/), so "../encoder/" -> encoder/index.html. Previously
+        # only root-absolute URLs were checked, and the shipped relative
+        # shortcuts were never verified at all.
+        if not url or url.startswith("//") or re.match(r"(?i)[a-z][a-z0-9+.-]*:", url):
+            fail(f"manifest shortcut url must be a local relative/absolute path: {url!r}")
+        else:
+            clean = url.split("#")[0].split("?")[0]
+            base = ROOT if clean.startswith("/") else (ROOT / "assets")
+            fp = Path(os.path.normpath(base / clean.lstrip("/")))
+            if ROOT not in fp.parents and fp != ROOT:
+                fail(f"manifest shortcut escapes repo root: {url}")
+            elif clean.endswith("/") or fp.is_dir():
+                if not (fp / "index.html").exists():
+                    fail(f"manifest shortcut has no page: {url}")
+            elif not fp.exists():
                 fail(f"manifest shortcut has no page: {url}")
     ok("manifest + icons")
 except Exception as e:
@@ -607,7 +722,7 @@ try:
     # Same unified parse as the precache gate below + precache-budget.mjs /
     # release.mjs: strip // comments, then take every quoted entry (a
     # line-anchored parse would undercount a reflowed APP_SHELL).
-    _shell = [e for e in re.findall(r"'([^']+)'", re.sub(r"//[^\n]*", "", _shell_block.group(1))) if e.startswith("./")] if _shell_block else []
+    _shell = [e for e in (a or b for a, b in re.findall(r"'([^']+)'|\"([^\"]+)\"", re.sub(r"//[^\n]*", "", _shell_block.group(1)))) if e.startswith("./")] if _shell_block else []
     if not _shell:
         fail("sw.js APP_SHELL list is missing or empty")
     _shell_paths = set()
@@ -631,7 +746,7 @@ try:
     if "index.html" not in _shell_paths:
         fail("sw.js precache omits the home page")
     # Every shipped JS module + the stylesheet must be precached too.
-    for _jf in sorted((ROOT / "js").rglob("*.js")):
+    for _jf in sorted(list((ROOT / "js").rglob("*.js")) + list((ROOT / "js").rglob("*.mjs"))):
         _rel = _jf.relative_to(ROOT).as_posix()
         if _rel not in _shell_paths:
             fail(f"sw.js precache omits JS module: {_rel}")
@@ -678,8 +793,9 @@ rob = (ROOT / "robots.txt").read_text(encoding="utf-8")
 _rob_lines = [ln.strip() for ln in rob.splitlines() if ln.strip() and not ln.strip().startswith("#")]
 if "Sitemap: https://naabtools.ir/sitemap.xml" not in _rob_lines:
     fail("robots.txt missing sitemap pointer (line-anchored)")
-if "Disallow: /404.html" not in _rob_lines:
-    fail("robots.txt missing Disallow: /404.html")
+if "Disallow: /404.html" in _rob_lines:
+    # Disallowing 404.html prevents crawlers seeing its noindex meta.
+    fail("robots.txt must not Disallow /404.html (hides its noindex)")
 
 # Markdown local links must resolve (only HTML refs were checked before this).
 # External URLs, pure anchors, and <placeholder> targets in code examples are
@@ -706,12 +822,13 @@ if md_bad == 0:
 # JS hygiene (full-line // comments stripped: documenting the ban must not
 # fail the build; inline code still scanned)
 bad = 0
-for jf in sorted(list((ROOT / "js").rglob("*.js")) + ([ROOT / "sw.js"] if (ROOT / "sw.js").exists() else [])):
+for jf in sorted(list((ROOT / "js").rglob("*.js")) + list((ROOT / "js").rglob("*.mjs")) + ([ROOT / "sw.js"] if (ROOT / "sw.js").exists() else [])):
     t = jf.read_text(encoding="utf-8")
     rel = jf.relative_to(ROOT).as_posix()
     t_nc = re.sub(r"(?m)^\s*//.*$", "", t)
     for pat, label in [(r"console\.log", "console.log"), (r"console\.debug", "console.debug"), (r"(?<![\w'\"`])debugger(?![\w'\"`])", "debugger"),
-                       (r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function"),
+                       (r"\beval\s*\(", "eval("), (r"\[\s*['\"]eval['\"]\s*\]", "['eval']"),
+                       (r"new\s+Function\s*\(", "new Function"), (r"Function\s*\(\s*['\"]", "Function('"),
                        (r"document\.write\s*\(", "document.write")]:
         if re.search(pat, t_nc):
             fail(f"{rel}: contains {label}")
@@ -768,12 +885,13 @@ if cname != "naabtools.ir":
 
 # .htaccess
 ht = (ROOT / ".htaccess").read_text(encoding="utf-8") if (ROOT / ".htaccess").exists() else ""
+# Anchored to NON-COMMENT lines: a commented-out directive must not satisfy
+# the check while the live config lacks it.
+_ht_live = "\n".join(ln for ln in ht.splitlines() if not ln.strip().startswith("#"))
 for needle in ["Content-Security-Policy", "frame-ancestors 'none'", "ErrorDocument 404 /404.html", "X-Frame-Options", "REQUEST_METHOD"]:
-    if needle not in ht:
-        fail(f".htaccess missing: {needle}")
-    else:
-        pass
-ok(".htaccess headers") if all(n in ht for n in ["Content-Security-Policy", "frame-ancestors"]) else None
+    if needle not in _ht_live:
+        fail(f".htaccess missing (non-comment line): {needle}")
+ok(".htaccess headers") if all(n in _ht_live for n in ["Content-Security-Policy", "frame-ancestors"]) else None
 
 # CSP-vs-fetch drift guard: ipdns is the only page allowed a widened
 # connect-src, so every https:// host its module fetches must be allow-listed
@@ -786,7 +904,7 @@ try:
     # Hosts only (no path/query); require a letter so IP literals can never match.
     _fetch_hosts = {h for h in re.findall(r"https://([A-Za-z0-9.-]+)", _ij)
                     if "." in h and re.search(r"[A-Za-z]", h)}
-    _ipdns_html = (ROOT / "ipdns" / "index.html").read_text(encoding="utf-8")
+    _ipdns_html = _strip_html_comments((ROOT / "ipdns" / "index.html").read_text(encoding="utf-8"))
     _pm = (re.search(r'''http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])(?P<cc>.+?)\2''', _ipdns_html)
            or re.search(r'''content=(["'])(?P<cc>.+?)\1\s+http-equiv=(["'])Content-Security-Policy\3''', _ipdns_html))
     _page_csp = _pm.group("cc") if _pm else ""
@@ -795,7 +913,7 @@ try:
     for _h in sorted(_fetch_hosts):
         if _h not in _page_csp:
             fail(f"ipdns CSP drift: js/tools/ipdns.js fetches {_h} but ipdns/index.html connect-src lacks it")
-        if _h not in ht:
+        if _h not in _ht_live:
             fail(f".htaccess CSP drift: js/tools/ipdns.js fetches {_h} but .htaccess CSP lacks it")
     ok(f"ipdns CSP covers fetch hosts ({len(_fetch_hosts)})")
 except Exception as e:
@@ -806,7 +924,14 @@ except Exception as e:
 # one hosting target silently breaks lookups while CI stays green.
 try:
     _htext = (ROOT / "_headers").read_text(encoding="utf-8")
-    _hm = re.search(r"Content-Security-Policy:\s*([^\n]+)", _htext)
+    # Anchored to indented NON-COMMENT header lines, exactly one: a
+    # commented-out strict CSP must not mask a widened live one, and a
+    # second CSP header (browsers intersect, hosts may replace) is drift.
+    _hd_csps = [ln.strip().split(":", 1)[1].strip() for ln in _htext.splitlines()
+                if ln[:1].isspace() and ln.strip().lower().startswith("content-security-policy:")]
+    if len(_hd_csps) != 1:
+        fail(f"_headers must carry exactly one Content-Security-Policy header line, found {len(_hd_csps)}")
+    _hm = re.match(r"(.+)", _hd_csps[0]) if _hd_csps else None
     if not _hm:
         fail("_headers missing Content-Security-Policy")
     elif not _fetch_hosts:
@@ -825,8 +950,8 @@ try:
         for _seg in re.findall(r"connect-src([^;]+);", _text):
             _out.update(re.findall(r"https://[A-Za-z0-9.\-]+", _seg))
         return _out
-    _ht_hosts = _connect_hosts(ht)
-    _hd_hosts = _connect_hosts(_htext) if _hm else set()
+    _ht_hosts = _connect_hosts(_ht_live)
+    _hd_hosts = _connect_hosts(_hcsp) if _hm else set()
     for _hh in sorted(_ht_hosts - _hd_hosts):
         fail(f"_headers connect-src drift vs .htaccess: missing {_hh}")
     # Exact server-CSP parity in BOTH directions: _headers and .htaccess
@@ -835,8 +960,11 @@ try:
     # The one-directional host check above passes extra widened hosts.
     _expected_server = _expected_meta_csp(True)
     _expected_server["frame-ancestors"] = frozenset({"'none'"})
-    _ht_csp_m = re.search(r'Content-Security-Policy\s+"([^"]+)"', ht)
-    _ht_csp, _ht_dup = _parse_csp(_ht_csp_m.group(1)) if _ht_csp_m else ({}, True)
+    # .htaccess CSP anchored to non-comment Header lines, exactly one.
+    _ht_csps = re.findall(r'(?im)^[ \t]*Header\s+(?:always\s+)?set\s+Content-Security-Policy\s+"([^"]+)"', _ht_live)
+    if len(_ht_csps) != 1:
+        fail(f".htaccess must carry exactly one Content-Security-Policy Header line, found {len(_ht_csps)}")
+    _ht_csp, _ht_dup = _parse_csp(_ht_csps[0]) if _ht_csps else ({}, True)
     _hd_csp, _hd_dup = _parse_csp(_hcsp) if _hm else ({}, True)
     if _ht_dup or _hd_dup:
         fail("server CSP has a duplicate directive (.htaccess or _headers)")
@@ -846,7 +974,8 @@ try:
     if _hd_csp != _ht_csp:
         _diff = sorted(set(_hd_csp) ^ set(_ht_csp)) or sorted(k for k in _ht_csp if _hd_csp.get(k) != _ht_csp[k])
         fail(f"_headers CSP differs from .htaccess CSP in directive(s): {', '.join(_diff)}")
-    if not re.search(r"Strict-Transport-Security:\s*max-age=31536000", _htext):
+    if not any(ln[:1].isspace() and re.match(r"(?i)Strict-Transport-Security:\s*max-age=31536000\b", ln.strip())
+               for ln in _htext.splitlines()):
         fail("_headers missing HSTS (max-age=31536000)")
 except NameError:
     fail("_headers check ran before fetch-host discovery (order drift?)")
@@ -917,7 +1046,7 @@ except Exception as e:
 # Only ipdns.js may perform network calls: every other tool page ships
 # connect-src 'self', so a new fetch()/XHR/WebSocket there would break at
 # runtime while CI stays green.
-for _jf in sorted((ROOT / "js").rglob("*.js")):
+for _jf in sorted(list((ROOT / "js").rglob("*.js")) + list((ROOT / "js").rglob("*.mjs"))):
     if _jf.name in ("ipdns.js",):
         continue
     _jt = _jf.read_text(encoding="utf-8")
@@ -925,7 +1054,15 @@ for _jf in sorted((ROOT / "js").rglob("*.js")):
     for _pat, _label in [(r"(?<![\w$])fetch\s*\(", "fetch("),
                          (r"(?<![\w$])XMLHttpRequest", "XMLHttpRequest"),
                          (r"(?<![\w$])WebSocket\s*\(", "WebSocket("),
-                         (r"(?<![\w$])EventSource\s*\(", "EventSource(")]:
+                         (r"sendBeacon\s*\(", "sendBeacon("),
+                         (r"(?<![\w$])import\s*\(", "dynamic import("),
+                         (r"importScripts\s*\(", "importScripts("),
+                         (r"new\s+Image\s*\(", "new Image("),
+                         (r"(?<![\w$])EventSource\s*\(", "EventSource("),
+                         (r"(?<![\w$])RTCPeerConnection\s*\(", "RTCPeerConnection("),
+                         (r"(?<![\w$])WebTransport\s*\(", "WebTransport(")]:
+        if _label == "dynamic import(" and _jf.name in ("app.js", "revshell.js"):
+            continue  # app.js lazy-loads tool modules; revshell is Go template text
         if re.search(_pat, _jt_nc):
             fail(f"{_jf.relative_to(ROOT).as_posix()}: uses {_label} outside ipdns.js (needs CSP connect-src update)")
 ok("no off-origin calls outside ipdns.js")
@@ -969,7 +1106,7 @@ try:
     _s1 = _sw.index("];", _s0)
     # drop // comments first, so an apostrophe in prose ("visitor's") can
     # never produce a phantom shell entry
-    _shell_items = re.findall(r"'([^']+)'", re.sub(r"//[^\n]*", "", _sw[_s0:_s1]))
+    _shell_items = [a or b for a, b in re.findall(r"'([^']+)'|\"([^\"]+)\"", re.sub(r"//[^\n]*", "", _sw[_s0:_s1]))]
     if not _shell_items:
         fail("sw.js: APP_SHELL not found or empty (precache gate skipped)")
     else:
@@ -1014,22 +1151,23 @@ except Exception as e:
 try:
     for _f in HTML_FILES:
         _rel = _f.relative_to(ROOT).as_posix()
-        _t = _f.read_text(encoding="utf-8")
-        for _m in re.finditer(r"<button\b[^>]*>", _t):
-            _close = _t.find("</button>", _m.end())
+        _t = _strip_html_comments(_f.read_text(encoding="utf-8"))
+        for _m in re.finditer(r"<button\b[^>]*>", _t, re.I):
+            _close_m = re.search(r"</button\s*>", _t[_m.end():], re.I)
+            _close = _m.end() + _close_m.start() if _close_m else -1
             if _close < 0:
                 continue
             _inner = re.sub(r"<[^>]+>", "", _t[_m.end():_close])
-            if _inner.strip() or re.search(r"aria-(?:label|labelledby)=", _m.group(0)):
+            if _inner.strip() or re.search(r'aria-(?:label|labelledby)\s*=\s*(?:"[^"]*\S[^"]*"|\'[^\']*\S[^\']*\')', _m.group(0), re.I):
                 continue
             fail(f"{_rel}: icon-only <button> lacks aria-label: {_m.group(0)[:80]}")
-        for _m in re.finditer(r"<svg\b(?:(?!</svg>).)*</svg>", _t, re.S):
+        for _m in re.finditer(r"<svg\b(?:(?!</svg\s*>).)*</svg\s*>", _t, re.S | re.I):
             _sv = _m.group(0)
-            if re.search(r"aria-hidden=[\"']?true", _sv) or "<title" in _sv or ('role="img"' in _sv and "aria-label" in _sv):
+            if re.search(r"aria-hidden=[\"']?true", _sv, re.I) or re.search(r"<title\b", _sv, re.I) or (re.search(r"role=(['\"])img\1", _sv, re.I) and re.search(r"aria-label", _sv, re.I)):
                 continue
             fail(f"{_rel}: inline SVG is neither hidden nor titled: {_sv[:80]}")
-        _label_opens = [(_m.start(), _m.group(0)) for _m in re.finditer(r"<label\b[^>]*>", _t)]
-        _label_closes = [_m.start() for _m in re.finditer(r"</label\s*>", _t)]
+        _label_opens = [(_m.start(), _m.group(0)) for _m in re.finditer(r"<label\b[^>]*>", _t, re.I)]
+        _label_closes = [_m.start() for _m in re.finditer(r"</label\s*>", _t, re.I)]
         _events = sorted([(p, "o", tag) for p, tag in _label_opens] + [(p, "c", "") for p in _label_closes])
         _stack: list[int] = []
         _wraps: list[tuple[int, int]] = []
@@ -1038,12 +1176,12 @@ try:
                 _stack.append(_pos)
             elif _stack:
                 _wraps.append((_stack.pop(), _pos))
-        for _m in re.finditer(r"<(?:input|select|textarea)\b[^>]*>", _t):
+        for _m in re.finditer(r"<(?:input|select|textarea)\b[^>]*>", _t, re.I):
             _tg = _m.group(0)
-            if re.search(r'''aria-(?:label|labelledby)=("[^"]+"|'[^']+')|title=("[^"]+"|'[^']+')''', _tg):
+            if re.search(r'''aria-(?:label|labelledby)=("[^"]+"|'[^']+')|title=("[^"]+"|'[^']+')''', _tg, re.I):
                 continue
-            _m2 = re.search(r'\bid="([^"]+)"', _tg)
-            if _m2 and re.search(r'<label\b[^>]*\bfor="' + re.escape(_m2.group(1)) + r'"', _t):
+            _m2 = re.search(r"""\bid\s*=\s*(["'])([^"']+)\1""", _tg, re.I)
+            if _m2 and re.search(r"<label\b[^>]*\bfor\s*=\s*(['\"])" + re.escape(_m2.group(2)) + r"\1", _t, re.I):
                 continue
             if any(lo <= _m.start() < hi for lo, hi in _wraps):
                 continue
@@ -1060,10 +1198,10 @@ except Exception as e:
 try:
     for _f in HTML_FILES:
         _rel = _f.relative_to(ROOT).as_posix()
-        _t = _f.read_text(encoding="utf-8")
+        _t = _strip_html_comments(_f.read_text(encoding="utf-8"))
         _heads = [
             (int(_m.group(1)), re.sub(r"<[^>]+>", "", _m.group(2)).strip())
-            for _m in re.finditer(r"<h([1-6])\b[^>]*>(.*?)</h\1>", _t, re.S)
+            for _m in re.finditer(r"<h([1-6])\b[^>]*>(.*?)</h\1\s*>", _t, re.S | re.I)
         ]
         _prev = 0
         for _lvl, _txt in _heads:

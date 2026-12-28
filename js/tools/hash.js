@@ -107,6 +107,29 @@ export function md5RawBytes(input) {
   }
   return md5Rstr2hex(md5Binl2rstr(md5Core(binl, len * 8)));
 }
+// Byte-level HMAC-MD5 (RFC 2104): file hashing must MAC the raw bytes —
+// routing binary data through a UTF-8 string would corrupt or reject it.
+export function hmacMd5Bytes(keyInput, dataInput) {
+  const keyBytes = toByteArray(keyInput, 'hmacMd5Bytes');
+  const dataBytes = toByteArray(dataInput, 'hmacMd5Bytes');
+  const toBinl = (bytes) => {
+    const binl = bytes.length === 0 ? [] : new Array((bytes.length + 3) >> 2).fill(0);
+    for (let i = 0; i < bytes.length; i++) binl[i >> 2] |= bytes[i] << ((i & 3) * 8);
+    return binl;
+  };
+  let bkey = toBinl(keyBytes);
+  if (bkey.length > 16) bkey = md5Core(bkey, keyBytes.length * 8);
+  const ipad = [], opad = [];
+  for (let i = 0; i < 16; i++) {
+    const k = bkey[i] || 0;
+    ipad[i] = k ^ 0x36363636;
+    opad[i] = k ^ 0x5c5c5c5c;
+  }
+  const inner = md5Core(ipad.concat(toBinl(dataBytes)), 512 + dataBytes.length * 8);
+  const outer = md5Core(opad.concat(inner), 512 + 128);
+  return md5Rstr2hex(md5Binl2rstr(outer));
+}
+
 export function hmacMd5(key, data) {
   const keyUtf8 = strToUtf8BinStr(key);
   const dataUtf8 = strToUtf8BinStr(data);
@@ -442,10 +465,10 @@ export function initHashTool() {
       return;
     }
     const input = hashInputEl.value;
-    if (!input) {
-      toast('Enter text to hash, then click Generate Hashes');
-      return;
-    }
+    // Empty text hashes cleanly (the well-known empty-input digests, and
+    // HMAC-of-empty with a key): the snapshot/stale/copy flow already
+    // handles '' exactly like any other input, so no special case is
+    // needed beyond noting it in the status line below.
     // Any active text or file run owns the result rows: starting another run
     // now would interleave both outputs.
     if (activeHashRun) {
@@ -453,7 +476,17 @@ export function initHashTool() {
       return;
     }
     // Guard the tab against multi-MB pastes: pure-JS MD5/SHA-3 + 4 digests
-    // would freeze/OOM (AES and Encoder already cap at 1 MB).
+    // would freeze/OOM (AES and Encoder already cap at 1 MB). Length first:
+    // UTF-8 bytes are never fewer than UTF-16 code units, so oversize input
+    // is rejected before it is encoded.
+    if (input.length > 1024 * 1024) {
+      toast('Input too large (max 1 MB UTF-8) — split it or hash a file instead');
+      for (const id in hashIds) {
+        const el = $(id);
+        if (el) { el.textContent = '—'; el.classList.add('muted'); }
+      }
+      return;
+    }
     const inputBytes = new TextEncoder().encode(input);
     if (inputBytes.length > 1024 * 1024) {
       toast('Input too large (max 1 MB UTF-8) — split it or hash a file instead');
@@ -600,7 +633,7 @@ export function initHashTool() {
       // topbar Share sends just the clean page URL.
       if (!isActiveHashRun(run)) return;
       hashLastSnapshot = { input, key };
-      setHashStatus(makeMuted(isHmac ? 'HMAC digests generated.' : 'Digests generated.'));
+      setHashStatus(makeMuted((isHmac ? 'HMAC digests generated.' : 'Digests generated.') + (input === '' ? ' (empty input)' : '')));
       if (shortHmacKey) {
         const st = $('hashStatus');
         if (st) {
@@ -796,18 +829,25 @@ export function initHashTool() {
       toast('Already hashing — please wait');
       return;
     }
-    const run = beginHashRun('file');
-    const isStale = () => !isActiveHashRun(run);
     const hi = $('hashInput');
     const hk = $('hmacKey');
+    // An entered HMAC key applies to the file too. Validate before
+    // beginHashRun / clearing #hashInput so an oversize key never wipes input.
+    const fileKey = hk ? hk.value : '';
+    if (fileKey.length > 20000) {
+      toast('HMAC key too long (max 20000 chars)');
+      return;
+    }
+    const run = beginHashRun('file');
+    const isStale = () => !isActiveHashRun(run);
     if (hi) {
       hi.value = '';
       hi.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    if (hk) hk.value = '';
+    const isFileHmac = fileKey.length > 0;
     hashLastSnapshot = null;
     setHashStale(false);
-    setHashStatus(makeMuted('Hashing file: ' + file.name));
+    setHashStatus(makeMuted((isFileHmac ? 'Computing HMAC of file: ' : 'Hashing file: ') + file.name));
     for (const id in hashIds) {
       const el = $(id);
       if (el) { el.textContent = 'computing...'; el.classList.add('muted'); }
@@ -819,7 +859,12 @@ export function initHashTool() {
       // Digest SHA-1/256/512 in parallel on the same buffer (independent ops).
       const shaEntries = Object.entries(shaAlgos);
       const shaResults = await Promise.all(
-        shaEntries.map(([id, algo]) => crypto.subtle.digest(algo, buf).then((h) => [id, h]))
+        shaEntries.map(async ([id, algo]) => {
+          if (!isFileHmac) return [id, await crypto.subtle.digest(algo, buf)];
+          const keyObj = await crypto.subtle.importKey(
+            'raw', new TextEncoder().encode(fileKey), { name: 'HMAC', hash: algo }, false, ['sign']);
+          return [id, await crypto.subtle.sign('HMAC', keyObj, buf)];
+        })
       );
       if (isStale()) return;
       for (const [id, h] of shaResults) {
@@ -858,7 +903,8 @@ export function initHashTool() {
         // but cap it so a hung worker can never block for hours.
         const mb = buf.byteLength / (1024 * 1024);
         const scaledTimeout = Math.min(600000, 120000 + mb * 15000);
-        workerHandle = hashInWorker(buf, scaledTimeout);
+        workerHandle = hashInWorker(buf, scaledTimeout,
+          isFileHmac ? new TextEncoder().encode(fileKey).buffer : null);
         const cancel = () => { try { if (workerHandle) workerHandle.cancel(); } catch { /* ignore */ } };
         setHashRunCancel(run, cancel);
         showHashCancel(run, cancel);
@@ -888,8 +934,8 @@ export function initHashTool() {
         // freezing the tab for tens of seconds. MD5 builds a full in-memory
         // string copy, so it is skipped for very large files to avoid OOM.
         if (file.size > 25 * 1024 * 1024) {
-          setBg('h-sha3_256', 'Skipped for files > 10 MB to keep the page responsive.');
-          setBg('h-sha3_512', 'Skipped for files > 10 MB to keep the page responsive.');
+          setBg('h-sha3_256', 'Skipped for files > 25 MB to keep the page responsive.');
+          setBg('h-sha3_512', 'Skipped for files > 25 MB to keep the page responsive.');
           setBg('h-md5', 'Skipped for files > 25 MB to keep the page responsive.');
         } else {
           const bytes = new Uint8Array(await file.arrayBuffer());
@@ -897,21 +943,35 @@ export function initHashTool() {
           if (bytes.length > 10 * 1024 * 1024) {
             setBg('h-sha3_256', 'Skipped for files > 10 MB to keep the page responsive.');
             setBg('h-sha3_512', 'Skipped for files > 10 MB to keep the page responsive.');
+          } else if (isFileHmac) {
+            setDone('h-sha3_256', hmacSha3(256, fileKey, bytes));
+            setDone('h-sha3_512', hmacSha3(512, fileKey, bytes));
           } else {
             setDone('h-sha3_256', sha3_pure(256, bytes));
             setDone('h-sha3_512', sha3_pure(512, bytes));
           }
-          setDone('h-md5', md5RawBytes(bytes));
+          setDone('h-md5', isFileHmac
+            ? hmacMd5Bytes(new TextEncoder().encode(fileKey), bytes)
+            : md5RawBytes(bytes));
         }
       }
       if (isStale()) return;
       // File digests belong to the selected file; if text/key were edited or loaded
       // while the file hashed, syncHashStale() marks the output stale immediately.
-      hashLastSnapshot = { input: '', key: '' };
+      hashLastSnapshot = { input: '', key: fileKey };
       syncHashStale();
-      setHashStatus(makeMuted('File hashed: ' + file.name));
+      setHashStatus(makeMuted((isFileHmac ? 'File HMAC computed: ' : 'File hashed: ') + file.name));
+      // Same short-key warning as text mode: file HMACs with a brute-forceable
+      // key previously completed with no warning at all.
+      if (isFileHmac && fileKey.length < 8) {
+        const st = $('hashStatus');
+        if (st) {
+          st.appendChild(makeBadge('warn', 'Short HMAC key'));
+          st.appendChild(document.createTextNode(' Under 8 chars — use a longer secret.'));
+        }
+      }
       focusResult($('hashResults'));
-      toast('File hashed: ' + file.name);
+      toast((isFileHmac ? 'File HMAC computed: ' : 'File hashed: ') + file.name);
     } catch (e) {
       if (isStale()) return;
       hashLastSnapshot = null;

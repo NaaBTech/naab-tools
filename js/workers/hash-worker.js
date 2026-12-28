@@ -18,7 +18,7 @@
  * and posts back small hex strings.
  */
 
-import { md5RawBytes, sha3_pure, hmacMd5, hmacSha3 } from '../tools/hash.js';
+import { md5RawBytes, sha3_pure, hmacMd5Bytes, hmacSha3 } from '../tools/hash.js';
 
 self.onmessage = (e) => {
   const { id, buffer, hmacKey } = (e && e.data) || {};
@@ -35,11 +35,12 @@ self.onmessage = (e) => {
       // the raw bytes directly. The key never leaves this page context.
       if (!(hmacKey instanceof ArrayBuffer)) throw new Error('expected a transferred ArrayBuffer key');
       const keyBytes = new Uint8Array(hmacKey);
-      const dec = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+      // MAC the raw bytes: decoding binary file data as UTF-8 would throw
+      // (fatal) or corrupt the digest.
       self.postMessage({
         id,
         ok: true,
-        md5: hmacMd5(dec.decode(keyBytes), dec.decode(bytes)),
+        md5: hmacMd5Bytes(keyBytes, bytes),
         sha3_256: hmacSha3(256, keyBytes, bytes),
         sha3_512: hmacSha3(512, keyBytes, bytes),
       });

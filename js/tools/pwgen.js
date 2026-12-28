@@ -18,7 +18,7 @@
  * Generates ONLY on explicit button click (no auto-generate on load/typing).
  */
 
-import { $, toast, copyText, focusResult } from '../core/utils.js';
+import { $, toast, copyText } from '../core/utils.js';
 
 export function initPwgenTool() {
   const pwGenBtn = $('pwGenerate');
@@ -242,7 +242,14 @@ export function initPwgenTool() {
 
     syncPwCopy();
     // The generated password never leaves the page except via Copy.
-    if (!skipFocus) focusResult(pwOut);
+    // Focus the Copy button, NOT the password output: #pwOutput is
+    // aria-live="off" precisely so the password is not announced, but moving
+    // focus onto it made screen readers read the password aloud anyway,
+    // defeating that. The entropy bits (aria-live="polite") still announce
+    // strength; Copy is the next action a keyboard user wants.
+    if (!skipFocus && pwCopyBtn && !pwCopyBtn.disabled) {
+      try { pwCopyBtn.focus({ preventScroll: true }); } catch { pwCopyBtn.focus(); }
+    }
     } catch (e) {
       const msg = (e && e.message) ? e.message : 'Generation failed — secure random is unavailable in this browser.';
       if (pwOut) { pwOut.textContent = msg; pwOut.classList.add('empty'); }

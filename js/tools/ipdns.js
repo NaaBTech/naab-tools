@@ -109,6 +109,17 @@ export function isPrivateIpTarget(v) {
     }
     // ORCHID / ORCHIDv2 (2001:10::/28, 2001:20::/28) are non-routable IDs.
     if (h[0] === 0x2001 && ((h[1] >= 0x0010 && h[1] <= 0x001f) || (h[1] >= 0x0020 && h[1] <= 0x002f))) return true;
+    // SRv6 SIDs (5f00::/16, RFC 9602) are segment-routing identifiers, not
+    // public hosts — never send them to a lookup service.
+    if (h[0] === 0x5f00) return true;
+    // ISATAP (RFC 5214): interface identifier 0000:5efe:xxxx:xxxx embeds an
+    // IPv4 address in the last 32 bits under ANY prefix (link-local forms
+    // are already blocked above; a global prefix still leaks the embedded
+    // address), so a private embedded IPv4 is a private target.
+    if ((h[4] & 0xfdff) === 0x0000 && h[5] === 0x5efe) {
+      const n = ((h[6] << 16) | h[7]) >>> 0;
+      if (isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`)) return true;
+    }
     return false;
   }
   if (!isIPv4(s)) {
@@ -197,7 +208,9 @@ export function normalizeDohAnswer(type, data) {
   const dnsStatus = (data && typeof data.Status === 'number') ? data.Status : -1;
   const answerArr = (data && Array.isArray(data.Answer)) ? data.Answer : [];
   // TXT records legitimately contain commas — join with '; ' to stay unambiguous.
-  const texts = answerArr.map((a) => {
+  // Cap records BEFORE mapping/joining: a provider returning 10^6 records
+  // must not be fully materialized into strings first.
+  const texts = answerArr.slice(0, 100).map((a) => {
     let raw = '';
     if (typeof a === 'string') raw = a;
     else if (a && a.data !== undefined && a.data !== null) {
@@ -272,19 +285,69 @@ export function extractIpGeoFields(data, fallbackIp = '') {
   const orgVal = conn.org || conn.isp || d.org || d.asnOrganization || strIsp || '—';
   const rawAsn = conn.asn ?? d.asn ?? d.as;
   const asnVal = rawAsn != null && rawAsn !== '' ? String(rawAsn) : '—';
+  const cap = (v) => {
+    const str = v == null ? '—' : String(v);
+    return str.length > 500 ? str.slice(0, 500) + '… [truncated]' : str;
+  };
   return [
-    ['IP', ipVal],
-    ['Country', countryVal],
-    ['Region', regionVal],
-    ['City', cityVal],
-    ['ZIP', zipVal],
-    ['Latitude', latVal],
-    ['Longitude', lonVal],
-    ['Timezone', tz],
-    ['ISP', ispVal],
-    ['Organization', orgVal],
-    ['AS', asnVal]
+    ['IP', cap(ipVal)],
+    ['Country', cap(countryVal)],
+    ['Region', cap(regionVal)],
+    ['City', cap(cityVal)],
+    ['ZIP', cap(zipVal)],
+    ['Latitude', cap(latVal)],
+    ['Longitude', cap(lonVal)],
+    ['Timezone', cap(tz)],
+    ['ISP', cap(ispVal)],
+    ['Organization', cap(orgVal)],
+    ['AS', cap(asnVal)]
   ];
+}
+
+// Provider responses are third-party bytes: read them with a hard byte
+// budget (streaming, aborting the reader past the cap) instead of
+// res.json()/res.text() materializing an unbounded body first.
+const IPDNS_MAX_RESPONSE_BYTES = 256 * 1024;
+export async function readCappedText(res, maxBytes = IPDNS_MAX_RESPONSE_BYTES, { truncate = false } = {}) {
+  if (!res || !res.body || typeof res.body.getReader !== 'function') {
+    // No streaming body (older engines, some opaque responses): read via
+    // text() and enforce the cap on the result. The previous fallback
+    // recursed into readCappedText itself, which recursed forever.
+    if (!res || typeof res.text !== 'function') throw new Error('Provider response unreadable');
+    const text = await res.text();
+    if (text.length > maxBytes) {
+      if (truncate) return text.slice(0, maxBytes);
+      throw new Error('Provider response too large');
+    }
+    return text;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const u8 = value instanceof Uint8Array ? value : new Uint8Array(value);
+    total += u8.byteLength;
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch { /* ignore */ }
+      if (truncate) {
+        const keep = maxBytes - (total - u8.byteLength);
+        if (keep > 0) chunks.push(u8.subarray(0, keep));
+        total = maxBytes;
+        break;
+      }
+      throw new Error('Provider response too large');
+    }
+    chunks.push(u8);
+  }
+  const buf = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+  return new TextDecoder('utf-8').decode(buf);
+}
+async function readCappedJson(res) {
+  return JSON.parse(await readCappedText(res));
 }
 
 export function initIpdnsTool() {
@@ -395,7 +458,7 @@ export function initIpdnsTool() {
         try {
           const res = await fetch(url, options);
           if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
-          return await res.json();
+          return await readCappedJson(res);
         } catch (err) {
           if (externalSignal && externalSignal.aborted) throw err;
           lastErr = err;
@@ -413,7 +476,7 @@ export function initIpdnsTool() {
         try {
           const res = await fetch(url, { ...options, signal: ctrl.signal });
           if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
-          return await res.json();
+          return await readCappedJson(res);
         } finally {
           clearTimeout(timer);
           if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
@@ -521,7 +584,7 @@ async function lookupIp(ip, allowFocus = true) {
         try {
           const res = await fetch(url, { ...options, signal: ctrl.signal });
           if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
-          const data = await res.json();
+          const data = await readCappedJson(res);
           if (!data || typeof data.Status !== 'number') {
             throw new Error(`Invalid DoH response from ${new URL(url).hostname}`);
           }
@@ -580,9 +643,8 @@ async function lookupIp(ip, allowFocus = true) {
         try {
           const res = await fetch(url, { signal: ctrl.signal });
           if (!res.ok) return null;
-          text = await res.text();
-          // Cap fallback payload so a huge zone dump can't blow up the DOM.
-          if (text && text.length > 50000) text = text.slice(0, 50000);
+          // Truncate huge zone dumps at 50 KB instead of discarding the whole answer.
+          text = await readCappedText(res, 50000, { truncate: true });
         } finally {
           clearTimeout(timer);
           if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
@@ -590,8 +652,7 @@ async function lookupIp(ip, allowFocus = true) {
       } else {
         const res = await fetch(url);
         if (!res.ok) return null;
-        text = await res.text();
-        if (text && text.length > 50000) text = text.slice(0, 50000);
+        text = await readCappedText(res, 50000, { truncate: true });
       }
     } catch {
       return null;
@@ -603,8 +664,14 @@ async function lookupIp(ip, allowFocus = true) {
     let totalRecords = 0;
     const rows = wanted.map((t) => {
       const arr = byType[t] || [];
-      totalRecords += arr.length;
-      return [t, arr.length ? arr.join('; ') : '—', arr.length];
+      // Display count is capped with the displayed records: a provider
+      // returning 10^5 lines must not claim a count the table does not
+      // show (and the joined cell is already capped at 100 records).
+      const shown = Math.min(arr.length, 100);
+      totalRecords += shown;
+      let joined = arr.slice(0, 100).join('; ');
+      if (arr.length > 100) joined += `; … [${arr.length - 100} more truncated]`;
+      return [t, arr.length ? (joined.length > 8000 ? joined.slice(0, 8000) + '… [truncated]' : joined) : '—', shown];
     });
     if (totalRecords === 0) return null;
     return { rows, totalRecords };
@@ -822,7 +889,7 @@ async function lookupIp(ip, allowFocus = true) {
       try {
         const res = await fetch(url, { headers: { Accept: 'application/json' } });
         if (!res.ok) return null;
-        return await res.json();
+        return await readCappedJson(res);
       } catch {
         return null;
       }
@@ -838,7 +905,7 @@ async function lookupIp(ip, allowFocus = true) {
       try {
         const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
         if (!res.ok) return null;
-        return await res.json();
+        return await readCappedJson(res);
       } finally {
         clearTimeout(timer);
         if (externalSignal) {

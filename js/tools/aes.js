@@ -35,7 +35,14 @@ export const AES_MAX_PLAIN_BYTES = 1024 * 1024;
 // so a valid 1 MB encrypted payload always decrypts cleanly.
 export const AES_MAX_CIPHER_BYTES = AES_MAX_PLAIN_BYTES + 8 + AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN;
 
-export async function deriveAesKey(passphrase, salt, iterations = AES_DEFAULT_ITERATIONS) {
+// Passphrases are NFC-normalized before key derivation, so the same visible
+// passphrase typed with composed vs decomposed accents (e.g. U+00E9 vs
+// e + U+0301, which different keyboards/OSes produce) derives the same key.
+// Ciphertexts created before this normalization with a non-NFC passphrase
+// used the raw bytes; the decrypt path retries once with
+// { normalize: false } on GCM failure (like the legacy-layout retry) so
+// those payloads still open, while new encrypts always use the NFC form.
+export async function deriveAesKey(passphrase, salt, iterations = AES_DEFAULT_ITERATIONS, { normalize = true } = {}) {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto is unavailable — use HTTPS or localhost (secure context) for AES encryption.');
   }
@@ -53,7 +60,7 @@ export async function deriveAesKey(passphrase, salt, iterations = AES_DEFAULT_IT
     throw new Error('PBKDF2 iterations must be 50,000–1,000,000.');
   }
   const enc = new TextEncoder();
-  const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(normalize ? passphrase.normalize('NFC') : passphrase), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
     baseKey,
@@ -293,8 +300,22 @@ export function initAesTool() {
   }
 
   function b64ToBuf(b64) {
-    const raw = String(b64 || '').trim();
-    if (!raw.replace(/\s+/g, '')) throw new Error('Ciphertext cannot be empty');
+    const raw = String(b64 || '');
+    // Reject oversize ciphertext by length BEFORE normalize/atob allocate a
+    // decoded copy of a multi-MB paste. Non-whitespace characters are counted
+    // in place (no stripped copy); whitespace wrapping stays legal.
+    const maxB64Chars = 4 * Math.ceil((AES_MAX_CIPHER_BYTES + 2) / 3);
+    if (raw.length > maxB64Chars + Math.max(1024, maxB64Chars >> 3)) {
+      throw new Error('Ciphertext too large — decoded payload would exceed the 1 MB plaintext limit.');
+    }
+    let nonWs = 0;
+    for (let i = 0; i < raw.length; i++) {
+      if (raw.charCodeAt(i) > 0x20) nonWs++;
+    }
+    if (!nonWs) throw new Error('Ciphertext cannot be empty');
+    if (nonWs > maxB64Chars) {
+      throw new Error('Ciphertext too large — decoded payload would exceed the 1 MB plaintext limit.');
+    }
     const clean = normalizeB64Payload(raw, true);
     if (!clean) throw new Error('Invalid Base64 format');
     try {
@@ -397,12 +418,19 @@ export function initAesTool() {
       return;
     }
     // Guard the tab against multi-MB pastes + 600k PBKDF2 freezing the UI.
-    // Measure UTF-8 bytes (not UTF-16 chars): emoji input is ~4x larger in bytes.
-    // Encrypt measures the raw text; decrypt measures DECODED bytes below
-    // (Base64 inflates ~33%, so a raw-text cap would reject payloads this
-    // tool itself produced near the boundary).
-    const inputBytesLen = new TextEncoder().encode(input).length;
-    if (mode === 'encrypt' && inputBytesLen > AES_MAX_PLAIN_BYTES) {
+    // Length first, encode second: UTF-8 bytes are never fewer than UTF-16
+    // code units, so encrypt input longer than the byte cap is rejected
+    // without UTF-8-encoding it; decrypt input is length-checked inside
+    // b64ToBuf before atob (Base64 inflates ~33%, so a raw-text cap at the
+    // plaintext limit would reject payloads this tool itself produced).
+    if (mode === 'encrypt' && input.length > AES_MAX_PLAIN_BYTES) {
+      failOut();
+      status.appendChild(makeBadge('err', 'Input too large'));
+      status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again.'));
+      return;
+    }
+    if (mode === 'encrypt' && new TextEncoder().encode(input).length > AES_MAX_PLAIN_BYTES) {
+      // Measure UTF-8 bytes (not UTF-16 chars): emoji input is ~4x larger.
       failOut();
       status.appendChild(makeBadge('err', 'Input too large'));
       status.appendChild(document.createTextNode(' Input exceeds 1 MB (UTF-8) — split it and try again.'));
@@ -474,7 +502,8 @@ export function initAesTool() {
         let rawBytes;
         try {
           rawBytes = b64ToBuf(input);
-        } catch {
+        } catch (e) {
+          if (e && /too large/i.test(e.message || '')) throw e;
           throw new Error('Invalid Base64 ciphertext — check the pasted payload.');
         }
         if (rawBytes.length > AES_MAX_CIPHER_BYTES) {
@@ -502,10 +531,10 @@ export function initAesTool() {
         // One decrypt attempt (worker first, main-thread fallback). Resolves
         // null only when the run was superseded mid-attempt; GCM failures
         // reject so the caller can apply the legacy-retry policy below.
-        const tryDecrypt = async (p) => {
+        const tryDecrypt = async (p, normalizePass = true) => {
           const ctCopy = new Uint8Array(p.ct);
           let ptLocal = await runAesWorkerTask(
-            { mode: 'decrypt', pass, salt: p.salt, iv: p.iv, iterations: p.iterations, ctBuffer: ctCopy.buffer },
+            { mode: 'decrypt', pass, passNormalize: normalizePass, salt: p.salt, iv: p.iv, iterations: p.iterations, ctBuffer: ctCopy.buffer },
             [ctCopy.buffer],
             (phase) => {
               if (phase === 'decrypting') {
@@ -517,7 +546,7 @@ export function initAesTool() {
           );
           if (runId !== aesRunSeq) return null;
           if (!ptLocal) {
-            const key = await deriveAesKey(pass, p.salt, p.iterations);
+            const key = await deriveAesKey(pass, p.salt, p.iterations, { normalize: normalizePass });
             if (runId !== aesRunSeq) return null;
             clearChildren(status);
             status.appendChild(makeSpinner('Decrypting…'));
@@ -526,47 +555,66 @@ export function initAesTool() {
           }
           return ptLocal;
         };
-        clearChildren(status);
-        if (parsed) appendKdfNote(status, parsed);
-        status.appendChild(makeSpinner(' Deriving key…'));
-        let active = parsed;
-        let pt = null;
-        try {
-          if (!active) throw parseError;
-          pt = await tryDecrypt(active);
-        } catch (firstErr) {
-          if (runId !== aesRunSeq) return;
-          // Legacy-magic collision fallback: a genuine legacy payload whose
-          // salt starts with "NAL1" + in-range iteration bytes is misread as
-          // v1 above (or rejected as a bogus v1 header). Retry once with the
-          // legacy layout before declaring failure. True legacy payloads
-          // never retry (already in legacy layout); a wrong passphrase on a
-          // v1 payload pays one extra derivation — the only cost.
-          // Legacy floor is 44 B (no header) — a crafted legacy salt starting
-          // with "NAL1" can make parseAesPayload reject a valid 44-51 B legacy
-          // payload as a too-short v1 header; the retry must still be allowed.
-          const mayRetryLegacy = (parsed && parsed.version === 'v1') ||
-            (parseError && rawBytes.length >= AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
-          if (!mayRetryLegacy) {
-            // Parse errors keep their specific message; GCM failures get the
-            // uniform friendly text (no oracle detail).
-            throw parseError ? firstErr : new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
-          }
-          let legacy = null;
-          try { legacy = parseLegacyPayload(rawBytes); } catch { legacy = null; }
-          if (!legacy) throw firstErr;
-          active = legacy;
-          clearChildren(status);
-          appendKdfNote(status, legacy);
-          status.appendChild(makeSpinner(' Deriving key (legacy format retry)…'));
-          try {
-            pt = await tryDecrypt(legacy);
-          } catch {
-            throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
+        // Decrypt attempts, in order. Two independent legacy ambiguities can
+        // each require a retry after GCM failure:
+        //  1. Layout: a genuine legacy payload whose salt starts with "NAL1"
+        //     + in-range iteration bytes is misread as v1 (or rejected as a
+        //     bogus v1 header) — retry with the legacy layout. Legacy floor
+        //     is 44 B (no header), so a 44-51 B legacy payload rejected as
+        //     too-short v1 must still be allowed the retry.
+        //  2. Passphrase form: payloads encrypted before NFC normalization
+        //     with a decomposed passphrase used the raw bytes — retry with
+        //     the unnormalized passphrase (only when it differs from NFC).
+        // A wrong passphrase pays the extra derivations — the only cost.
+        const passNeedsNormRetry = pass.normalize('NFC') !== pass;
+        const attempts = [];
+        if (parsed) {
+          attempts.push({ p: parsed, normalize: true, label: ' Deriving key…' });
+          if (passNeedsNormRetry) {
+            attempts.push({ p: parsed, normalize: false, label: ' Deriving key (legacy passphrase form retry)…' });
           }
         }
+        const mayRetryLegacy = (parsed && parsed.version === 'v1') ||
+          (parseError && rawBytes.length >= AES_SALT_LEN + AES_IV_LEN + AES_TAG_LEN);
+        if (mayRetryLegacy) {
+          let legacy = null;
+          try { legacy = parseLegacyPayload(rawBytes); } catch { legacy = null; }
+          if (legacy) {
+            attempts.push({ p: legacy, normalize: true, label: ' Deriving key (legacy format retry)…' });
+            if (passNeedsNormRetry) {
+              attempts.push({ p: legacy, normalize: false, label: ' Deriving key (legacy format + passphrase form retry)…' });
+            }
+          }
+        }
+        if (!attempts.length) throw parseError;
+        let active = null;
+        let pt = null;
+        let usedLegacyPassForm = false;
+        for (const attempt of attempts) {
+          clearChildren(status);
+          appendKdfNote(status, attempt.p);
+          status.appendChild(makeSpinner(attempt.label));
+          try {
+            pt = await tryDecrypt(attempt.p, attempt.normalize);
+          } catch {
+            if (runId !== aesRunSeq) return;
+            pt = null;
+            continue;
+          }
+          if (runId !== aesRunSeq) return;
+          if (pt) {
+            active = attempt.p;
+            usedLegacyPassForm = !attempt.normalize;
+            break;
+          }
+        }
+        if (!pt) {
+          // Parse errors with no viable attempt keep their specific message
+          // (handled above); GCM failures get the uniform friendly text
+          // (no oracle detail about which attempt came closest).
+          throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
+        }
         if (runId !== aesRunSeq) return;
-        if (!pt) throw new Error('Decryption failed: wrong passphrase or corrupted ciphertext.');
         // AES-GCM here encrypts UTF-8 text only — binary payloads are out of scope for this tool.
         try {
           out.textContent = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(pt);
@@ -578,6 +626,11 @@ export function initAesTool() {
         status.appendChild(makeBadge('ok', 'Decrypted'));
         status.appendChild(document.createTextNode(` Decrypted and verified · format ${active.version} · PBKDF2 ${active.iterations.toLocaleString('en-US')}×.`));
         appendKdfNote(status, active);
+        if (usedLegacyPassForm) {
+          status.appendChild(document.createTextNode(' '));
+          status.appendChild(makeBadge('warn', 'Legacy passphrase form'));
+          status.appendChild(document.createTextNode(' This payload was encrypted before passphrase NFC normalization — re-encrypt it so the same passphrase opens it on every keyboard/OS.'));
+        }
         renderAesMeta(active.salt, active.iv, active.version === 'v1' ? `NAL1 · PBKDF2-SHA-256 ${active.iterations.toLocaleString('en-US')}×` : `Legacy · PBKDF2-SHA-256 ${AES_DEFAULT_ITERATIONS.toLocaleString('en-US')}×`);
         aesLastSnapshot = { mode, pass, input };
         setAesStale(false);

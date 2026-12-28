@@ -301,9 +301,41 @@ function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, blockComment = t
 // widths on canvas, but layout used .length (UTF-16 units), so CJK lines
 // wrapped late and overflowed the card. Wide code points count as 2.
 const WIDE_RE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE4F\uFF00-\uFFEF\u{1F000}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+// Zero-width joiners / variation selectors / combining marks add no column
+// of their own — they ride on the preceding base character.
+const ZERO_WIDTH_RE = /[\u200D\uFE0E\uFE0F]|\p{M}/u;
+let graphemeSegmenter = null;
+let graphemeSegmenterTried = false;
+// Split into grapheme clusters when Intl.Segmenter is available (family
+// emoji, flags, skin tones and combining sequences are ONE cluster);
+// fall back to code points on older engines.
+function splitGraphemes(s) {
+  const str = String(s);
+  if (!graphemeSegmenterTried) {
+    graphemeSegmenterTried = true;
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+        graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      }
+    } catch { graphemeSegmenter = null; }
+  }
+  if (graphemeSegmenter) {
+    try { return Array.from(graphemeSegmenter.segment(str), (part) => part.segment); }
+    catch { /* fall through to code points */ }
+  }
+  return Array.from(str);
+}
+function graphemeCols(cluster) {
+  let cols = 0;
+  for (const ch of cluster) {
+    if (ZERO_WIDTH_RE.test(ch)) continue;
+    cols = Math.max(cols, WIDE_RE.test(ch) ? 2 : 1);
+  }
+  return cols || 1;
+}
 export function strCols(s) {
   let cols = 0;
-  for (const ch of String(s)) cols += WIDE_RE.test(ch) ? 2 : 1;
+  for (const cluster of splitGraphemes(s)) cols += graphemeCols(cluster);
   return cols;
 }
 
@@ -333,15 +365,16 @@ export function layoutShot(tokenRows, maxCharsPerLine) {
         let restCols = tCols;
         while (rest.length > 0 && restCols > 0) {
           const room = cap - accLen || cap;
-          // Grow the chunk in code points until the column budget fills.
-          const pts = Array.from(rest);
+          // Grow the chunk in grapheme clusters (never splitting a family
+          // emoji or combining sequence) until the column budget fills.
+          const pts = splitGraphemes(rest);
           let take = 0;
           let used = 0;
-          while (take < pts.length && used + (WIDE_RE.test(pts[take]) ? 2 : 1) <= room) {
-            used += WIDE_RE.test(pts[take]) ? 2 : 1;
+          while (take < pts.length && used + graphemeCols(pts[take]) <= room) {
+            used += graphemeCols(pts[take]);
             take++;
           }
-          if (take === 0) take = 1; // room < widest char: force progress
+          if (take === 0) { take = 1; used = graphemeCols(pts[0]); } // room < widest cluster: force progress
           const chunk = pts.slice(0, take).join('');
           acc.push({ text: chunk, cls: t.cls });
           accLen += used;

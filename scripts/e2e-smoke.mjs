@@ -179,6 +179,20 @@ if (!chromeBin) {
   console.log('FAIL no Chrome/Chromium binary found (set E2E_CHROME=... to override)');
   process.exit(1);
 }
+// Foreign CDP port guard: if something already answers on CDP_PORT, it is
+// somebody else's Chrome — attaching to it would run the suite against a
+// foreign browser/profile and report nonsense. Refuse before spawning.
+{
+  let foreign = false;
+  try {
+    const probe = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`, { signal: AbortSignal.timeout(600) });
+    foreign = probe.ok;
+  } catch { /* connection refused: port is free, as expected */ }
+  if (foreign) {
+    console.log(`FAIL CDP port ${CDP_PORT} is already serving a foreign Chrome — stop it or set CDP_PORT to a free port`);
+    process.exit(1);
+  }
+}
 const profile = mkdtempSync(join(tmpdir(), 'naab-e2e-'));
 const child = spawn(chromeBin, [
   '--headless=new',
@@ -228,15 +242,38 @@ try {
 
   const pageErrors = [];
   const consoleErrors = [];
+  // Set by setOffline() below; Log network errors are expected while the
+  // browser is deliberately offline (the ipdns probe fails on purpose).
+  let offlineEmulated = false;
+  // Narrow favicon suppression: ONLY the classic favicon.ico 404 resource
+  // error is noise. The old /favicon/i substring also swallowed real
+  // errors that merely mentioned a favicon.
+  const isFaviconNoise = (text, url) =>
+    /(?:^|\/)favicon\.ico(?:[?#]|$)/i.test(String(url || ''))
+    || /failed to load resource[^]*favicon\.ico/i.test(String(text || ''));
   session.on('Runtime.exceptionThrown', (p) => {
     const d = p.exceptionDetails || {};
     pageErrors.push(String((d.exception && d.exception.description) || d.text || 'exception'));
   });
+  // console.error/assert arrive via Runtime.consoleAPICalled, NOT Log —
+  // without this a page could log errors all day and stay green.
+  session.on('Runtime.consoleAPICalled', (p) => {
+    if (p.type === 'error' || p.type === 'assert') {
+      const text = (p.args || []).map((a) => String(a.value ?? a.description ?? '')).join(' ');
+      if (!isFaviconNoise(text)) consoleErrors.push(text || 'console error');
+    }
+  });
   session.on('Log.entryAdded', (p) => {
     const e = p.entry || {};
-    if (e.source === 'javascript' && e.level === 'error' && !/favicon/i.test(e.text || '')) {
-      consoleErrors.push(e.text || 'console error');
-    }
+    // Capture network + security Log errors too, not just javascript:
+    // CSP violations arrive as source=security and failed subresource
+    // loads as source=network — both previously stayed green.
+    const captured = e.level === 'error'
+      && ['javascript', 'network', 'security'].includes(e.source);
+    if (!captured) return;
+    if (isFaviconNoise(e.text, e.url)) return;
+    if (offlineEmulated && e.source === 'network') return; // deliberate offline probe
+    consoleErrors.push(`[${e.source}] ${e.text || 'log error'}${e.url ? ` (${e.url})` : ''}`);
   });
 
   // Network emulation that also covers the service worker's own connection.
@@ -254,6 +291,7 @@ try {
   }
   async function setOffline(on) {
     offlineState = on;
+    offlineEmulated = on;
     await emulateNet();
     for (const sid of [...swSessions]) {
       try { await emulateNet(sid); } catch { /* worker already stopped */ }
@@ -291,8 +329,9 @@ try {
   }
 
   async function load(path, name) {
-    pageErrors.length = 0;
-    consoleErrors.length = 0;
+    // Do NOT clear error buffers here: errors from the previous page would
+    // be silently discarded instead of failing drainErrors.
+    if (pageErrors.length || consoleErrors.length) drainErrors(`${name} (leftover from previous page)`);
     try {
       const head = await fetch(BASE + path, { method: 'HEAD' });
       ok(`${name} serves HTTP 200`, head.status === 200, `status=${head.status}`);
@@ -428,10 +467,15 @@ try {
     axeSrc = a.src;
     console.log(`a11y: axe-core ready (${a.from}, ${Math.round(a.src.length / 1024)} KB)`);
   } catch (e) {
+    if (process.env.E2E_REQUIRE_AXE === '1') throw new Error(`axe-core required (E2E_REQUIRE_AXE=1) but unavailable: ${(e && e.message) || e}`);
     console.log(`SKIP a11y audit — axe-core unavailable (${(e && e.message) || e}); set AXE_PATH=<axe.min.js> to run offline`);
   }
 
   async function a11y(name) {
+    // Snapshot error buffers: the audit must neither clear pre-existing
+    // errors (they belong to drainErrors) nor leave its own behind.
+    const pageErrAtStart = pageErrors.length;
+    const consoleErrAtStart = consoleErrors.length;
     // Live-region contract, checked in the real browser on every audited page
     // (validate.py checks presence in the files; this keeps the ATTRIBUTES
     // honest: tool completion must reach screen readers through #srStatus,
@@ -442,7 +486,10 @@ try {
       return !!t && !!s && t.getAttribute('role') === 'status' && t.getAttribute('aria-live') === 'polite' && s.getAttribute('role') === 'status' && s.getAttribute('aria-live') === 'polite';
     })()`).catch((e) => String((e && e.message) || e));
     ok(`${name} live-region plumbing`, live === true, String(live));
-    if (!axeSrc) return;
+    if (!axeSrc) {
+      // No audit ran; buffers untouched (pre-existing errors still drain).
+      return;
+    }
     const label = `${name} a11y (WCAG A/AA)`;
     try {
       // Settle before auditing: routine UI still has CSS transitions in
@@ -523,9 +570,13 @@ try {
     } catch (e) {
       ok(label, false, String((e && e.message) || e));
     }
-    // Keep the per-page error baselines clean of anything the audit itself logged.
-    pageErrors.length = 0;
-    consoleErrors.length = 0;
+    // Report (and remove) only errors the audit itself introduced;
+    // pre-existing errors stay buffered for drainErrors.
+    const auditPageErrors = pageErrors.splice(pageErrAtStart);
+    const auditConsoleErrors = consoleErrors.splice(consoleErrAtStart);
+    ok(`${name} a11y audit logged no page/console errors`,
+      auditPageErrors.length === 0 && auditConsoleErrors.length === 0,
+      [...auditPageErrors, ...auditConsoleErrors].slice(0, 3).join(' | '));
   }
 
   // --- home + scroll-through + focus indicators ---
@@ -2244,8 +2295,9 @@ try {
     const expectedShell = Number(await ev(`fetch('/sw.js').then((r) => r.text()).then((txt) => {
       const block = /const APP_SHELL = \\[([\\s\\S]*?)\\];/.exec(txt);
       if (!block) return 0;
-      const paths = new Set([...block[1].matchAll(/^\\s*'([^']+)',?\\s*$/gm)].map((m) => {
-        let p = m[1].replace(/^\\.\\//, '');
+      const body = block[1].replace(/\\/\\/.*$/gm, '');
+      const paths = new Set([...body.matchAll(/(['"])([^'"\\r\\n]+)\\1/g)].map((m) => {
+        let p = m[2].replace(/^\\.\\//, '');
         if (!p || p.endsWith('/')) p += 'index.html';
         return p;
       }));

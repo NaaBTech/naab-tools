@@ -14,7 +14,21 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+// Reject unknown flags: a typo like --writ previously fell through to
+// check mode, so the operator believed pages were synced when nothing
+// was written. --check and --write together are contradictory.
+for (const a of argv) {
+  if (a !== '--check' && a !== '--write') {
+    console.error(`sync-shell: unknown flag "${a}" (known: --check --write)`);
+    process.exit(2);
+  }
+}
+if (argv.includes('--check') && argv.includes('--write')) {
+  console.error('sync-shell: --check and --write are mutually exclusive');
+  process.exit(2);
+}
+const args = new Set(argv);
 const mode = args.has('--write') ? 'write' : 'check';
 
 const TOOL_TABS = new Set([
@@ -24,6 +38,32 @@ const TOOL_TABS = new Set([
 ]);
 
 const SKIP_DIRS = new Set(['.git', '.github', '.freebuff', 'assets', 'css', 'dist', 'docs', 'js', 'LEGAL', 'scripts', '.well-known']);
+
+// Exactly one header/aside/footer per page: extract/replace operate on the
+// FIRST block, so a duplicated shell block would drift forever while
+// --check stayed green.
+function assertSingleShell(file, html) {
+  // Shell blocks specifically (dork/index.html legitimately carries a
+  // second content <aside class="dork-sidebar">): one topbar header, one
+  // sidebar aside, one footer.
+  const shell = [
+    ['header.topbar', /<header\b[^>]*\bclass="(?:[^"]*\s)?topbar(?:\s[^"]*)?"[^>]*>/gi, /<\/header(?=[\s>])/gi],
+    ['aside.sidebar#sidebar', /<aside\b[^>]*\bclass="(?:[^"]*\s)?sidebar(?:\s[^"]*)?"[^>]*>/gi, null],
+    ['footer', /<footer(?=[\s>/])/gi, /<\/footer(?=[\s>])/gi],
+  ];
+  for (const [label, openRe, closeRe] of shell) {
+    const opens = (html.match(openRe) || []).length;
+    if (opens !== 1) {
+      throw new Error(`${file}: expected exactly one ${label} shell block, found ${opens}`);
+    }
+    if (closeRe) {
+      const closes = (html.match(closeRe) || []).length;
+      if (closes !== 1) {
+        throw new Error(`${file}: expected exactly one closing tag for ${label}, found ${closes}`);
+      }
+    }
+  }
+}
 
 function extractBlock(html, openRe, closeTag) {
   const m = openRe.exec(html);
@@ -93,6 +133,7 @@ function collectTargets() {
 }
 
 const indexRaw = readFileSync(join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+assertSingleShell('index.html', indexRaw);
 const canonHeader = extractBlock(indexRaw, /<header class="topbar">/, '</header>');
 const canonSidebar = extractBlock(indexRaw, /<aside class="sidebar" id="sidebar">/, '</aside>');
 const canonFooter = extractBlock(indexRaw, /<footer>/, '</footer>');
@@ -106,6 +147,7 @@ for (const { file, prefix, activeTab } of targets) {
   const raw = readFileSync(fullPath, 'utf8');
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const norm = raw.replace(/\r\n/g, '\n');
+  assertSingleShell(file, norm);
 
   const expectedHeader = rewriteRelativeUrls(canonHeader, prefix);
   const expectedSidebar = adaptSidebar(canonSidebar, prefix, activeTab);

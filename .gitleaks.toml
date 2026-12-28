@@ -8,14 +8,11 @@ description = "The known false positives of this repository."
 paths = [
   # The git directory holds the objects of the repository, not content.
   '''(^|/)\.git(/|$)''',
-  # The local override files hold values by design and are never
-  # committed, so they are not part of what is scanned.
-  '''(^|/)\.env(\.[^/]*)?\.local$''',
-  '''(^|/)\.env\.local$''',
-  # The same two tools were published as a single page before they were
-  # split into modules, and the page carried the same implementation.
-  '''(^|/)naab-toolbox\.html$''',
-  '''(^|/)archive/naab-tools\.html$''',
+  # No .env*.local exemption: those files are gitignored, so if one ever
+  # appears in history it was force-added and MUST be scanned, not skipped.
+  # No legacy single-page HTML exemption either: a whole-file path
+  # exemption hides every real leak in that file; narrow by exact value
+  # in regexes below instead.
 ]
 regexes = [
   # The published jwt.io HS256 example token, whole and exact (its secret
