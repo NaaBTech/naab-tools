@@ -9,7 +9,7 @@
  *   node scripts/sync-shell.mjs --check   # exit 1 on drift
  *   node scripts/sync-shell.mjs --write   # sync drifted files (preserving EOL)
  */
-import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, renameSync, rmSync, chmodSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -113,11 +113,29 @@ function adaptSidebar(baseSidebar, prefix, activeTab) {
   return out;
 }
 
+// A symlinked page (or page directory) must never be read as canonical
+// shell or written through: --write would rewrite the link target,
+// wherever it lives. Refuse loudly instead of following it.
+function assertNotSymlink(fullPath, label) {
+  let st;
+  try {
+    st = lstatSync(fullPath);
+  } catch {
+    return; // missing target: the read below reports it precisely
+  }
+  if (st.isSymbolicLink()) {
+    throw new Error(`${label} is a symlink — refusing to sync through it`);
+  }
+}
+
 function collectTargets() {
   const targets = [{ file: '404.html', prefix: '/', activeTab: null }];
   for (const name of readdirSync(ROOT).sort()) {
     if (SKIP_DIRS.has(name) || name.startsWith('.')) continue;
     const p = join(ROOT, name);
+    if (lstatSync(p).isSymbolicLink()) {
+      throw new Error(`${name}/ is a symlink — refusing to sync through it`);
+    }
     if (!statSync(p).isDirectory()) continue;
     const htmlPath = join(p, 'index.html');
     try {
@@ -132,6 +150,7 @@ function collectTargets() {
   return targets;
 }
 
+assertNotSymlink(join(ROOT, 'index.html'), 'index.html');
 const indexRaw = readFileSync(join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 assertSingleShell('index.html', indexRaw);
 const canonHeader = extractBlock(indexRaw, /<header class="topbar">/, '</header>');
@@ -144,6 +163,7 @@ let updated = 0;
 
 for (const { file, prefix, activeTab } of targets) {
   const fullPath = join(ROOT, file);
+  assertNotSymlink(fullPath, file);
   const raw = readFileSync(fullPath, 'utf8');
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const norm = raw.replace(/\r\n/g, '\n');
@@ -160,7 +180,21 @@ for (const { file, prefix, activeTab } of targets) {
   if (next !== norm) {
     drifted.push(file);
     if (mode === 'write') {
-      writeFileSync(fullPath, eol === '\r\n' ? next.replace(/\n/g, '\r\n') : next, 'utf8');
+      // Temp file + rename in the same directory: a crash mid-write
+      // never leaves a truncated page, and rename replaces the page
+      // itself rather than writing through any link swapped in since
+      // the lstat check above. Mode is carried over explicitly.
+      const tmpPath = join(dirname(fullPath),
+        `.sync-shell-${process.pid}-${Math.random().toString(36).slice(2)}.tmp`);
+      try {
+        writeFileSync(tmpPath, eol === '\r\n' ? next.replace(/\n/g, '\r\n') : next, 'utf8');
+        try { chmodSync(tmpPath, statSync(fullPath).mode); } catch { /* mode is best-effort */ }
+        assertNotSymlink(fullPath, file);
+        renameSync(tmpPath, fullPath);
+      } catch (e) {
+        try { rmSync(tmpPath, { force: true }); } catch { /* ignore */ }
+        throw e;
+      }
       updated++;
     }
   }

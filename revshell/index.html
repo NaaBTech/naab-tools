@@ -302,7 +302,8 @@
         </div>
         <div class="u-mt14">
           <span class="muted out-label">Generated command</span>
-          <div class="output empty u-mt6" id="rsOutput" aria-live="polite">Configure the target above, then click Generate Command.</div>
+          <div id="rsStale" class="stale-note is-hidden" role="status">The language, target or port changed since this command was generated — generate again before using or copying it.</div>
+          <div class="output empty u-mt6" id="rsOutput">Configure the target above, then click Generate Command.</div>
         </div>
         <div class="btn-row u-mt10">
           <button type="button" class="btn" id="rsCopy">Copy Command</button>

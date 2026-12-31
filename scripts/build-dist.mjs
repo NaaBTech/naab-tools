@@ -89,12 +89,12 @@ function assertNoUnshippableFiles() {
       // links, so without this check they are invisible to every gate.
       if (e.isSymbolicLink()) bad.push(`${r} (symlink)`);
       else if (e.isDirectory()) {
-        // A hidden directory holding shippable files would be silently
-        // dropped by BOTH the copy filter and --check (isShippable rejects
-        // dot-names) while the site 404s it. Fail closed instead; hidden
-        // dirs with only junk/editor state stay exempt.
-        if (e.name.startsWith('.') && hasShippable(join(ROOT, r))) {
-          bad.push(`${r}/ (hidden directory with shippable contents)`);
+        // A directory the copy filter rejects by NAME (hidden/dot, *.bak,
+        // *~, .DS_Store) holding shippable files would be silently dropped
+        // by BOTH the copy filter and --check while the site 404s it. Fail
+        // closed instead; such dirs with only junk/editor state stay exempt.
+        if (!isShippable(e.name, true) && hasShippable(join(ROOT, r))) {
+          bad.push(`${r}/ (excluded-name directory with shippable contents)`);
         } else visit(r);
       }
       else if (e.isFile() && !isShippable(e.name, false)) {
@@ -115,6 +115,35 @@ function hasShippable(dir) {
     if (e.isFile() && isShippable(e.name, false)) return true;
   }
   return false;
+}
+// Preflight BEFORE assertNoUnshippableFiles() and BEFORE dist/ is deleted:
+// every runtime dir/file (and any parent dir of a nested runtime file) must
+// exist as a regular non-symlink entry so missing sources fail with a clear
+// message instead of raw ENOENT, and dist/ is always left untouched.
+for (const dir of RUNTIME_DIRS) {
+  const src = join(ROOT, dir);
+  let st = null;
+  try { st = lstatSync(src); } catch { /* reported below */ }
+  if (!st || st.isSymbolicLink() || !st.isDirectory()) {
+    throw new Error(`build-dist: missing runtime directory: ${dir} (dist/ left untouched)`);
+  }
+}
+for (const file of RUNTIME_FILES) {
+  const parts = file.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    const parent = join(ROOT, ...parts.slice(0, i));
+    let pst = null;
+    try { pst = lstatSync(parent); } catch { /* reported below */ }
+    if (!pst || pst.isSymbolicLink() || !pst.isDirectory()) {
+      throw new Error(`build-dist: invalid runtime parent directory for ${file} (dist/ left untouched)`);
+    }
+  }
+  const src = join(ROOT, file);
+  let st = null;
+  try { st = lstatSync(src); } catch { /* reported below */ }
+  if (!st || st.isSymbolicLink() || !st.isFile()) {
+    throw new Error(`build-dist: missing runtime file: ${file} (dist/ left untouched)`);
+  }
 }
 assertNoUnshippableFiles();
 

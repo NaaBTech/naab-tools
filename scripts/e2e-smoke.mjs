@@ -19,7 +19,7 @@
  *   Local override:  E2E_CHROME="C:\...\chrome.exe".
  *
  * Serve the repo root first, then run:
- *   python3 -m http.server 8123
+ *   python3 -m http.server --bind 127.0.0.1 8123
  *   E2E_BASE=http://127.0.0.1:8123 node scripts/e2e-smoke.mjs
  * Exit 1 on any failure.
  *

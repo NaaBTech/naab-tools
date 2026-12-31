@@ -8,7 +8,52 @@ and the product version in [`VERSION`](./VERSION) follows
 
 ## [Unreleased]
 
-Nothing yet.
+Post-1.1.1 deep-review rounds (2026-12-24/25 and 2026-12-28);
+`SW_VERSION` bumped to `naab-v15` (shell assets changed — the cache name
+must change with them or installation overwrites the live cache).
+
+### Changed
+
+- Org consistency: brand-kit README logo (in `docs/brand/`, outside the
+  shipped shell — this item alone needed no service-worker bump), evergreen
+  README subtitle, "Part of NaaB Tech" footer, and `.gitignore` /
+  `.gitattributes` hygiene. Product version stays `1.1.1` until `1.1.2` is cut.
+
+### Fixed
+
+- **Regex**: guarded inline fallback (no-Worker/`file://`) no longer accepts
+  catastrophic patterns built from literal whitespace, `\cX`/octal escapes,
+  or plain character classes containing `[` (v-flag nested-set parsing is
+  flag-aware); Copy exports full untruncated matches; a single-space pattern
+  is valid. Worker errors no longer count toward worker-unavailable.
+- **Crontab**: wrapped ranges (`12-1`, `50-10`) include their final value;
+  `?` is restricted to day fields; impossible dates are called out.
+- **JSON**: `-0` is a fidelity hazard (verbatim Copy); duplicate keys no
+  longer misreported as integer-key reordering.
+- **Diff**: a truncated comparison no longer badges "Identical".
+- **IP/DNS**: Teredo server IPv4 embedding blocked like the client side;
+  ISATAP U-bit variant blocked; HackerTarget zone dumps truncate at the cap
+  instead of being discarded.
+- **JWT**: `oct` JWK `kid` must match the header (string-typed on both
+  sides); duplicate keys in pasted JWK JSON are rejected; FAQ corrected —
+  string NumericDates are rejected, not coerced.
+- **Encoder/Contact/Dork**: HTML unescape is single-pass (decoded `&` is
+  never re-scanned); email length capped at 254 and TLDs are letters only;
+  bare-scheme `site:` values produce no query.
+- **Hash/AES**: file mode validates the HMAC key before clearing input and
+  says "File HMAC"; empty-plaintext AES payloads decrypt.
+- **Stale results**: revshell/cidr/pwgen/uuid mark output stale on edit,
+  like the other tools; file-drop races cannot resurrect an older file.
+- **Service worker / PWA**: navigation cache writes use the same
+  content-type/body guard as precache; theme/pin/share/init edge cases.
+- **Release tooling**: `.htaccess` denials are case-insensitive and cover
+  `.git`/`.github`, server-side code, source maps, `scripts/` and other
+  dot paths; header values are pinned in validate + verify-deploy;
+  unquoted-attribute and CSS subresources are scanned; robots.txt is
+  exact-checked; the SW gate uses the max version ever shipped;
+  build-dist fails closed on junk-named dirs and preflights before
+  deleting `dist/`; a failed release no longer rebuilds `dist/` from a
+  rejected tree; local E2E servers bind loopback only.
 
 ## [1.1.1] - 2026-12-23
 

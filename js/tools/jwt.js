@@ -84,6 +84,21 @@ function validateJwkCommon(jwk, normalizedAlg) {
   }
 }
 
+// kid binding is exact and typed: RFC 7515/7517 kid is a string, so a
+// non-string kid on either side (123, null, ["a"]) is malformed, never
+// String()-coerced into a match ("123" header vs 123 JWK previously bound).
+function assertKidBinding(jwkKid, headerKid) {
+  if (headerKid !== undefined && typeof headerKid !== 'string') {
+    throw new Error('Invalid kid header: "kid" must be a string (RFC 7515 §4.1.4).');
+  }
+  if (jwkKid !== undefined && typeof jwkKid !== 'string') {
+    throw new Error('Invalid JWK kid: "kid" must be a string (RFC 7517 §4.5).');
+  }
+  if (jwkKid !== undefined && headerKid !== undefined && jwkKid !== headerKid) {
+    throw new Error(`JWK kid "${jwkKid.slice(0, 64)}" does not match token header kid "${headerKid.slice(0, 64)}" — refusing to verify with a key identified for a different token.`);
+  }
+}
+
 function isAsymmetricJwkEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   const kty = String(entry.kty || '').toUpperCase();
@@ -97,9 +112,7 @@ function isAsymmetricJwkEntry(entry) {
 // and non-canonical pad bits are rejected instead of silently tolerated).
 function decodeOctJwk(jwk, normalizedAlg, headerKid) {
   validateJwkCommon(jwk, normalizedAlg);
-  if (jwk.kid != null && headerKid != null && String(jwk.kid) !== String(headerKid)) {
-    throw new Error(`JWK kid "${String(jwk.kid).slice(0, 64)}" does not match token header kid "${String(headerKid).slice(0, 64)}" — refusing to verify with a key identified for a different token.`);
-  }
+  assertKidBinding(jwk.kid, headerKid);
   if (typeof jwk.k !== 'string' || !jwk.k) {
     throw new Error('Invalid oct JWK: missing base64url "k" key value.');
   }
@@ -141,6 +154,19 @@ function resolveHmacJwkSecret(trimmed, normalizedAlg, headerKid) {
     return null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  // Duplicate keys in pasted JWK/JWK-Set text: JSON.parse is last-wins, so
+  // {"d":"AAAA","d":null} (or a duplicated kty/k) hides the first value
+  // from every member check below. Reject when the text is JWK-shaped or
+  // the duplicated name is a JWK member; ordinary JSON-looking literal
+  // secrets with unrelated duplicate keys stay literal secrets.
+  const dupKey = findDuplicateKey(trimmed);
+  if (dupKey !== null) {
+    const JWK_MEMBERS = new Set(['kty', 'use', 'key_ops', 'alg', 'kid', 'x5u', 'x5c', 'x5t', 'x5t#S256',
+      'crv', 'x', 'y', 'd', 'n', 'e', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'keys']);
+    if (Array.isArray(parsed.keys) || parsed.kty !== undefined || isAsymmetricJwkEntry(parsed) || JWK_MEMBERS.has(dupKey)) {
+      throw new Error(`Duplicate key "${dupKey}" in pasted JWK/JWK Set — refusing to verify with a key whose JSON reading is ambiguous.`);
+    }
+  }
   const confusion = (what) => new Error(
     `Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key is ${what}. Symmetric verification with a public key is a known security vulnerability.`);
   if (Array.isArray(parsed.keys)) {
@@ -296,6 +322,13 @@ async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg, heade
   const label = spec.type === 'ECDSA' ? `ECDSA (${spec.namedCurve})` : 'RSA';
 
   if (trimmed.startsWith('{')) {
+    // Duplicate keys are last-wins under JSON.parse: {"d":"AAAA","d":null}
+    // would evade the private-member rejection below. Any JSON pasted here
+    // is meant as a JWK/JWK Set, so reject duplicates outright.
+    const dupKey = findDuplicateKey(trimmed);
+    if (dupKey !== null) {
+      throw new Error(`Duplicate key "${dupKey}" in pasted JWK/JWK Set — refusing to verify with a key whose JSON reading is ambiguous.`);
+    }
     let parsed;
     try {
       parsed = JSON.parse(trimmed);
@@ -323,9 +356,7 @@ async function importAsymmetricVerifyKey(secretOrKey, spec, normalizedAlg, heade
     // A JWK that names a different kid than the token header is the wrong
     // key for this token, however well-formed: refuse instead of reporting
     // a bare signature mismatch (or, worse, a match under the wrong key).
-    if (parsed.kid != null && headerKid != null && String(parsed.kid) !== String(headerKid)) {
-      throw new Error(`JWK kid "${String(parsed.kid).slice(0, 64)}" does not match token header kid "${String(headerKid).slice(0, 64)}" — refusing to verify with a key identified for a different token.`);
-    }
+    assertKidBinding(parsed.kid, headerKid);
     const kty = String(parsed.kty || '').toUpperCase();
     let publicJwk;
     if (spec.type === 'RSA') {
@@ -431,6 +462,11 @@ export async function verifyJwtSignature(token, secretOrKey, alg) {
   }
   const critErr = critHeaderError(headerObj);
   if (critErr) throw new Error(critErr);
+  // kid, when present, must be a string on every verification path (a
+  // numeric/null kid must not silently bind to a JWK kid by coercion).
+  if (headerObj.kid !== undefined && typeof headerObj.kid !== 'string') {
+    throw new Error('Invalid kid header: "kid" must be a string (RFC 7515 §4.1.4).');
+  }
   const dupHeaderKey = findDuplicateKey(headerText);
   if (dupHeaderKey !== null) {
     throw new Error(`Duplicate header key "${dupHeaderKey}" — refusing to verify a token whose JSON reading is ambiguous.`);
@@ -489,7 +525,7 @@ function isAsn1DerPublicKey(bytes) {
       // variants (ssh-rsa-cert-v01@openssh.com, sk-ssh-ed25519@openssh.com,
       // sk-ecdsa-sha2-nistp256-cert-v01@openssh.com, ...): the plain
       // ssh-rsa/ssh-ed25519 check let those verify as HMAC secrets silently.
-      if (/-----\s*BEGIN\s+(?:[A-Z0-9\s]+KEY|CERTIFICATE|X509\s+CERTIFICATE)/i.test(trimmed) ||
+      if (/-----\s*BEGIN\s+(?:[A-Z0-9]+(?:\s+[A-Z0-9]+)*\s+KEY|CERTIFICATE|X509\s+CERTIFICATE)/i.test(trimmed) ||
           /^(?:ssh-[a-z0-9-]+(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[a-z0-9]+(?:-cert-v01@openssh\.com)?|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)(?:-cert-v01)?@openssh\.com)\s+\S+/.test(trimmed)) {
         throw new Error(`Algorithm Confusion Protection: Token specifies symmetric HMAC (${normalizedAlg}), but the provided key appears to be a PEM key or certificate. Symmetric verification with a public key is a known security vulnerability.`);
       }

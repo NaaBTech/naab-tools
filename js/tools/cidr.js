@@ -71,6 +71,38 @@ export function initCidrTool() {
   const cidrCalcBtn = $('cidrCalc');
   if (!cidrCalcBtn) return;
 
+  // Snapshot of the inputs the displayed report was calculated from; any
+  // later edit marks it stale (note + Copy disabled) until recalculated,
+  // so the old block's report is never copied as the new block's.
+  let cidrLastSnapshot = null;
+  let cidrStale = false;
+  let cidrStaleEl = $('cidrStale');
+  if (!cidrStaleEl && $('cidrResults')) {
+    cidrStaleEl = document.createElement('div');
+    cidrStaleEl.id = 'cidrStale';
+    cidrStaleEl.className = 'stale-note is-hidden';
+    cidrStaleEl.setAttribute('role', 'status');
+    cidrStaleEl.textContent = 'The CIDR block or split prefix changed since this report was calculated — calculate again before using or copying it.';
+    $('cidrResults').insertAdjacentElement('beforebegin', cidrStaleEl);
+  }
+  function setCidrStale(stale) {
+    cidrStale = !!stale;
+    if (cidrStaleEl) cidrStaleEl.classList.toggle('is-hidden', !cidrStale);
+    for (const id of ['cidrResults', 'cidrSubnets']) {
+      const el = $(id);
+      if (el) el.classList.toggle('is-stale', cidrStale);
+    }
+    const b = $('cidrCopy');
+    if (b) b.disabled = cidrStale;
+  }
+  function syncCidrStale() {
+    if (!cidrLastSnapshot) { setCidrStale(false); return; }
+    const cur = { input: ($('cidrInput')?.value || '').trim(), split: ($('cidrSplit')?.value || '').trim() };
+    const res = $('cidrResults');
+    const changed = cur.input !== cidrLastSnapshot.input || cur.split !== cidrLastSnapshot.split;
+    setCidrStale(changed && !!res && !!res.querySelector('table'));
+  }
+
   function renderCidrTable(rows) {
     const el = $('cidrResults');
     if (!el) return;
@@ -255,6 +287,8 @@ export function initCidrTool() {
     ];
 
     renderCidrTable(rows);
+    cidrLastSnapshot = { input: raw, split: ($('cidrSplit') && $('cidrSplit').value.trim()) || '' };
+    setCidrStale(false);
     if ($('cidrCopy')) $('cidrCopy').style.display = 'inline-flex';
     status.appendChild(makeBadge('ok', 'Calculated'));
     status.appendChild(document.createTextNode(` ${num2ip(net)}/${p} · ${usableHosts.toLocaleString('en-US')} usable hosts`));
@@ -314,6 +348,8 @@ export function initCidrTool() {
   // stale tables + visible Copy buttons would export the old block's data
   // next to the new input's error badge.
   function resetCidrView() {
+    cidrLastSnapshot = null;
+    setCidrStale(false);
     showCidrHint();
     clearChildren($('cidrSubnets'));
     const b = $('cidrCopy');
@@ -324,6 +360,8 @@ export function initCidrTool() {
     $('cidrClear').addEventListener('click', () => {
       const inEl = $('cidrInput');
       if (!inEl) return;
+      cidrLastSnapshot = null;
+      setCidrStale(false);
       inEl.value = '192.168.1.0/24';
       if ($('cidrSplit')) $('cidrSplit').value = '';
       showCidrHint();
@@ -337,8 +375,8 @@ export function initCidrTool() {
   if ($('cidrCopy')) {
     $('cidrCopy').addEventListener('click', async () => {
       const resEl = $('cidrResults');
-      // Only copy real results — the hint/placeholder text is not a report
-      if (!resEl || !resEl.querySelector('table')) {
+      // Only copy real, current results — never the hint text or a stale report
+      if (cidrStale || !resEl || !resEl.querySelector('table')) {
         toast('Nothing to copy — click Calculate first');
         return;
       }
@@ -369,6 +407,11 @@ export function initCidrTool() {
         calculate();
       }
     });
+  }
+
+  for (const id of ['cidrInput', 'cidrSplit']) {
+    const el = $(id);
+    if (el) el.addEventListener('input', syncCidrStale);
   }
 
   // NOTE: no auto-calculate on load — results appear only after the user

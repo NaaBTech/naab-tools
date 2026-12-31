@@ -27,7 +27,9 @@ import { $, escapeHtml, toast, copyText, focusResult, clearChildren, makeBadge, 
 //   overflow  — a float/exponent token past float64 range (1e999) that parses
 //               to Infinity and would re-serialize as `null` on copy;
 //   underflow — a non-zero float too small for float64 (1e-999) that parses
-//               to exactly 0 and would re-serialize as `0` on copy.
+//               to exactly 0 and would re-serialize as `0` on copy;
+//   negativeZero — a -0 token (-0, -0.0, -0e5) that parses to -0 but
+//               re-serializes as `0`, silently dropping the sign.
 // String contents (hashes, UUIDs, phone numbers) are skipped.
 // Fast path for float/exponent tokens: most can be cleared by magnitude and
 // shape alone, without Number()/String()/regex work per token (a float-heavy
@@ -73,6 +75,7 @@ function scanNumberSafety(src) {
   let unsafeInt = false;
   let overflow = false;
   let underflow = false;
+  let negativeZero = false;
   while (i < n) {
     const c = s[i];
     if (inStr) {
@@ -111,6 +114,22 @@ function scanNumberSafety(src) {
         let e = 0;
         while (j < n && s[j] >= '0' && s[j] <= '9') { if (e < 1000000) e = e * 10 + (s.charCodeAt(j) - 48); j++; }
         expVal = expSign * e;
+      }
+      // Negative zero in any spelling (-0, -0.0, -0e5): JSON.parse keeps
+      // -0 but JSON.stringify emits 0, so re-serialization loses the sign
+      // exactly like the unsafe-number hazards. A zero mantissa is the
+      // whole test — exponent magnitude cannot change it (-0e999 is -0).
+      if (s[i] === '-') {
+        let zeroMantissa = true;
+        for (let k = intStart; k < intEnd && zeroMantissa; k++) {
+          if (s[k] !== '0') zeroMantissa = false;
+        }
+        if (zeroMantissa && fracStart >= 0) {
+          for (let k = fracStart; k < fracEnd && zeroMantissa; k++) {
+            if (s[k] !== '0') zeroMantissa = false;
+          }
+        }
+        if (zeroMantissa) negativeZero = true;
       }
       if (!isFloat) {
         // Significant-digit count + (only at exactly 16 digits) a lexicographic
@@ -175,12 +194,16 @@ function scanNumberSafety(src) {
     }
     i++;
   }
-  return { unsafeInt, overflow, underflow };
+  return { unsafeInt, overflow, underflow, negativeZero };
 }
 
 export function hasUnsafeIntegers(src) {
   const r = scanNumberSafety(src);
-  return r.unsafeInt || r.overflow || r.underflow;
+  return r.unsafeInt || r.overflow || r.underflow || r.negativeZero;
+}
+
+export function hasJsonNegativeZero(src) {
+  return scanNumberSafety(src).negativeZero;
 }
 
 export function hasJsonOverflow(src) {
@@ -1085,7 +1108,7 @@ export function initJsonTool() {
     // faithful. The renderers below are depth-capped, so deep input displays.
     const srcDepth = maxJsonDepth(src);
     const safety = scanNumberSafety(src);
-    const unsafeNums = safety.unsafeInt || safety.overflow || safety.underflow;
+    const unsafeNums = safety.unsafeInt || safety.overflow || safety.underflow || safety.negativeZero;
     let formatted = null;
     if (srcDepth <= JSON_STRINGIFY_SAFE_DEPTH) {
       try { formatted = JSON.stringify(parsed, null, 2); } catch { formatted = null; }
@@ -1116,24 +1139,32 @@ export function initJsonTool() {
     // float64 parses silently rounds integers with 16+ digits — flag the
     // document instead of displaying/copying corrupted digits.
     if (unsafeNums) {
-      jsonStatus.appendChild(makeBadge('warn', safety.overflow || safety.underflow ? 'Number out of range' : 'Large integers'));
+      jsonStatus.appendChild(makeBadge('warn', safety.overflow || safety.underflow
+        ? 'Number out of range'
+        : (safety.negativeZero && !safety.unsafeInt ? 'Negative zero' : 'Large integers')));
       jsonStatus.appendChild(document.createTextNode(safety.overflow
         ? ' A number exceeds the float64 range (it parses to Infinity) — Copy exports your original text verbatim.'
         : safety.underflow
           ? ' A number is too small for float64 (it parses to 0) — Copy exports your original text verbatim.'
-          : ' Integers beyond the exact range may be rounded in the display — Copy exports your original text.'));
+          : safety.negativeZero && !safety.unsafeInt
+            ? ' A -0 value would re-serialize as 0, dropping its sign — Copy exports your original text verbatim.'
+            : ' Integers beyond the exact range may be rounded in the display — Copy exports your original text.'));
     }
     if (srcDepth > JSON_STRINGIFY_SAFE_DEPTH) {
       jsonStatus.appendChild(makeBadge('warn', 'Deeply nested'));
       jsonStatus.appendChild(document.createTextNode(` Nesting depth ${srcDepth} exceeds the pretty-print limit — views are depth-capped and Copy exports the original text.`));
     }
-    if (keyOrderChanged) {
+    // JSON.parse applies last-wins to duplicate keys without a word — a
+    // formatter pasting configs should say so. Computed before the
+    // key-order warning: a duplicate-only document also trips
+    // jsonKeyOrderChanged (length mismatch), but claiming integer-like
+    // key reordering for it would be false — the duplicate warning below
+    // is the accurate one (Copy still exports the original verbatim).
+    const dupKey = findDuplicateKey(src);
+    if (keyOrderChanged && dupKey === null) {
       jsonStatus.appendChild(makeBadge('warn', 'Key order'));
       jsonStatus.appendChild(document.createTextNode(' Integer-like keys are reordered by JavaScript objects in the display — Copy exports your original text verbatim.'));
     }
-    // JSON.parse applies last-wins to duplicate keys without a word — a
-    // formatter pasting configs should say so.
-    const dupKey = findDuplicateKey(src);
     if (dupKey !== null) {
       jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
       jsonStatus.appendChild(document.createTextNode(` Key "${dupKey}" appears more than once — the last value wins.`));
@@ -1265,7 +1296,7 @@ export function initJsonTool() {
       // Big-but-finite integers: the minified display may round them, but
       // Copy keeps the faithful original text.
       const keyOrderChangedMin = jsonKeyOrderChanged(src, parsed);
-      lastValidJsonText = (safety.unsafeInt || safety.overflow || safety.underflow || keyOrderChangedMin) ? src : minified;
+      lastValidJsonText = (safety.unsafeInt || safety.overflow || safety.underflow || safety.negativeZero || keyOrderChangedMin) ? src : minified;
       jsonLastSnapshot = { input: raw };
       setJsonStale(false);
       resetJsonFilter();
@@ -1286,11 +1317,18 @@ export function initJsonTool() {
         jsonStatus.appendChild(makeBadge('warn', 'Large integers'));
         jsonStatus.appendChild(document.createTextNode(' Integers beyond the exact range may be rounded in the output — Copy exports your original text.'));
       }
-      if (keyOrderChangedMin) {
+      if (safety.negativeZero && !safety.unsafeInt) {
+        jsonStatus.appendChild(makeBadge('warn', 'Negative zero'));
+        jsonStatus.appendChild(document.createTextNode(' A -0 value would re-serialize as 0, dropping its sign — Copy exports your original text verbatim.'));
+      }
+      const dupKeyMin = findDuplicateKey(src);
+      // Duplicate-only documents trip the key-order check without any
+      // reordering — see the Format path; only the duplicate warning is
+      // accurate there.
+      if (keyOrderChangedMin && dupKeyMin === null) {
         jsonStatus.appendChild(makeBadge('warn', 'Key order'));
         jsonStatus.appendChild(document.createTextNode(' Integer-like keys are reordered in the minified display — Copy exports your original text verbatim.'));
       }
-      const dupKeyMin = findDuplicateKey(src);
       if (dupKeyMin !== null) {
         jsonStatus.appendChild(makeBadge('warn', 'Duplicate key'));
         jsonStatus.appendChild(document.createTextNode(` Key "${dupKeyMin}" appears more than once — the last value wins.`));
@@ -1386,7 +1424,7 @@ export function initJsonTool() {
       // seq was captured at drop start (see onDropStart below): typing during
       // the async read bumps jsonFileReadSeq via the input listener, so the
       // late file content no longer overwrites what the user typed meanwhile.
-      applyLoadedJsonText(text, typeof seq === 'number' ? seq : ++jsonFileReadSeq);
+      return applyLoadedJsonText(text, typeof seq === 'number' ? seq : ++jsonFileReadSeq);
     }, { onDropStart: () => ++jsonFileReadSeq });
   }
   if (jsonDropZone && jsonFileInput) {
@@ -1420,12 +1458,13 @@ export function initJsonTool() {
   }
 
   function applyLoadedJsonText(text, seq) {
-    if (seq !== jsonFileReadSeq) return;
+    if (seq !== jsonFileReadSeq) return false;
     jsonInput.value = String(text);
     // The input listener above bumps the sequence; the read has already
     // completed and this value is the newest input, so that is intentional.
     jsonInput.dispatchEvent(new Event('input', { bubbles: true }));
     parseAndDisplay(jsonInput.value);
+    return true;
   }
 
   function loadJsonFile(file) {

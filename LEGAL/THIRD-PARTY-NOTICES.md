@@ -43,13 +43,38 @@ These standards are public domain specifications or freely implementable interna
 
 ## 3. Development and Quality Assurance Tools (Non-Runtime)
 
-The following open-source tool is utilized strictly within local development environments and automated Continuous Integration (CI) test harnesses:
+The following tools and services are utilized strictly within local development environments and automated Continuous Integration (CI) test harnesses. None of them is bundled, shipped, or executed in user browsers:
 
 ### 3.1 axe-core (Accessibility Testing Engine)
 
 - **Role**: Automated accessibility engine used exclusively within offline testing scripts (`scripts/e2e-smoke.mjs`) to verify WCAG 2.2 AA compliance.
 - **License**: Mozilla Public License 2.0 (MPL-2.0).
 - **Distribution Scope**: **Not bundled or shipped to production.** `axe-core` is never included in the production app shell, service worker precache (`sw.js`), or deployed website files. Its use is confined strictly to headless testing environments.
+
+### 3.2 GitHub Actions and Third-Party Actions (CI Only)
+
+- **Role**: Hosted CI runners execute the validation, compliance, security, and release workflows in `.github/workflows/`. Third-party actions used there include `actions/checkout`, `actions/setup-node`, `actions/setup-python`, `actions/labeler`, `actions/first-interaction`, `github/codeql-action` (MIT-licensed), and `ossf/scorecard-action` (Apache-2.0), each pinned by commit SHA in the workflow files.
+- **Distribution Scope**: CI infrastructure only; no action code is vendored into this repository or shipped to production.
+
+### 3.3 NaaBTech Organization Reusable Workflows (CI Only)
+
+- **Role**: Several workflows delegate to first-party reusable workflows from the `NaaBTech/.github` organization repository (auto-merge, markdownlint, release-drafter, gitleaks, Trivy, and actionlint), pinned by commit SHA. The scanners/linters those reusables invoke run only inside CI.
+- **Distribution Scope**: CI infrastructure only; nothing is vendored into this repository or shipped to production.
+
+### 3.4 Node.js (Development/Test Runtime)
+
+- **Role**: Runs the zero-dependency build, validation, fixture, and E2E scripts under `scripts/` (Node >= 22; CI pins an exact 22.x). License: MIT (Node.js contributors).
+- **Distribution Scope**: Development/CI only; the production site is static files and needs no Node runtime.
+
+### 3.5 Python 3 (Development/Test Tooling)
+
+- **Role**: Runs `scripts/validate.py` and `scripts/compliance-check.py`, and serves the site on loopback (`http.server`, bound to `127.0.0.1`) for E2E testing. Standard library only. License: PSF License.
+- **Distribution Scope**: Development/CI only; nothing Python ships to production.
+
+### 3.6 Chrome / Chromium (E2E Test Browser)
+
+- **Role**: A system Chrome/Chromium binary is driven over the DevTools Protocol by `scripts/e2e-smoke.mjs` for real-browser and accessibility audits. Google Chrome is proprietary freeware; Chromium is BSD-licensed.
+- **Distribution Scope**: Test environment only; no browser code is bundled or shipped.
 
 ---
 
@@ -63,6 +88,9 @@ The following open-source tool is utilized strictly within local development env
 | **Standards Algorithms (UUID, JWT)** | Clean-room implementation of open RFCs | AGPL-3.0-only | Standard open algorithms |
 | **Community Contributions** | Verified open-source contributors | AGPL-3.0-only (DCO) | Licensed under AGPL-3.0-only; authors retain copyright |
 | **Offline Test Tooling (`axe-core`)** | Deque Systems (MPL-2.0) | Test Cache Only | Excluded; never bundled into production |
+| **CI Platform & Actions (GitHub Actions, `actions/*`, CodeQL, Scorecard)** | GitHub / OpenSSF (MIT / Apache-2.0) | CI Only | SHA-pinned in workflows; never vendored or shipped |
+| **Org Reusable Workflows (`NaaBTech/.github`)** | NaaB Tech (first-party) | CI Only | SHA-pinned; scanners/linters run in CI only |
+| **Node.js / Python 3 / Chrome-Chromium** | OpenJS / PSF / Google-Chromium | Dev & Test Only | Runtimes and test browser; production is static files |
 
 > [!NOTE]
 > Copyright ownership and licensing authority in original project materials are held by the registered company operating under the commercial trade name and public brand **NaaB Tech**, with Mohammad Hadadpour recognized as original human author and developer, founder, and CEO. Public-facing distribution and licensing administration are conducted under the NaaB Tech identity. There are no third-party claims or unassigned author rights.

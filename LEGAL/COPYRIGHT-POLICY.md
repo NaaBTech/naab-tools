@@ -65,7 +65,7 @@ Any attempt by a downstream redistributor to strip lawful Section 7(b)–(e) not
 
 ## 4. Standard Source Header Format
 
-Pursuant to AGPLv3 Section 7, all relevant source files within the NaaB Tools repository carry a statement of the additional terms and a notice indicating where to find them:
+Pursuant to AGPLv3 Section 7, the runtime JavaScript modules (`js/**` and `sw.js`, verified near the top of each file by `scripts/compliance-check.py`) carry a statement of the additional terms and a notice indicating where to find them. Other files — markup, styles, build/test scripts, and documentation — are governed by the repository `LICENSE` and this `LEGAL/` suite rather than per-file headers:
 
 ```javascript
 /*

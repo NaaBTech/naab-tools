@@ -105,7 +105,7 @@
       "name": "Are the passwords truly random?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes — the operating system CSPRNG via crypto.getRandomValues, with unbiased rejection sampling, guaranteed coverage of every selected set, and a Fisher-Yates shuffle."
+        "text": "Yes — the operating system CSPRNG via crypto.getRandomValues, with unbiased rejection sampling, and guaranteed coverage of every selected set."
       }
     },
     {
@@ -287,6 +287,7 @@
 
         <div class="field u-mt14">
           <span>Generated password</span>
+          <div id="pwStale" class="stale-note is-hidden" role="status">The length or character sets changed since this password was generated — generate again before using or copying it; the entropy shown is for the previous settings.</div>
           <div class="pw-output empty" id="pwOutput" aria-live="off">Click Generate to create a password.</div>
         </div>
 
@@ -315,7 +316,7 @@
         </details>
         <details class="faq">
           <summary>Are the passwords truly random?</summary>
-          <p>Yes — the operating system CSPRNG via crypto.getRandomValues, with unbiased rejection sampling, guaranteed coverage of every selected set, and a Fisher-Yates shuffle.</p>
+          <p>Yes — the operating system CSPRNG via crypto.getRandomValues, with unbiased rejection sampling, and guaranteed coverage of every selected set.</p>
         </details>
         <details class="faq">
           <summary>What does the entropy meter mean?</summary>

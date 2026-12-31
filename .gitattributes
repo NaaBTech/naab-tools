@@ -9,3 +9,7 @@
 *.avif binary
 *.pdf binary
 *.zip binary
+*.gz binary
+*.tar binary
+*.woff binary
+*.woff2 binary

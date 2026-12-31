@@ -488,9 +488,29 @@ export function stripBom(s) {
  * Attaches drag-and-drop file reading to a textarea or container element.
  * Reads file text content via FileReader and dispatches input/change events.
  */
+// Per-target drop generation, shared across attachFileDrop calls on the
+// same element: every file drop bumps it, and a read that finishes after a
+// newer drop started is discarded. Without this, a slow earlier file
+// (large, cold disk) overwrote the newer drop the user actually wanted —
+// callers without their own sequence token (regex, diff, codeshot) had no
+// protection at all.
+const fileDropGenerations = typeof WeakMap === 'function' ? new WeakMap() : null;
+
 export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024, onDropStart } = {}) {
   const el = typeof target === 'string' ? $(target) : target;
   if (!el) return;
+  let localGeneration = 0;
+  const bumpGeneration = () => {
+    if (fileDropGenerations) {
+      const next = (fileDropGenerations.get(el) || 0) + 1;
+      fileDropGenerations.set(el, next);
+      return next;
+    }
+    return ++localGeneration;
+  };
+  const currentGeneration = () => (fileDropGenerations
+    ? (fileDropGenerations.get(el) || 0)
+    : localGeneration);
   const dragHasFiles = (e) => {
     const types = e.dataTransfer && e.dataTransfer.types;
     return !!types && Array.from(types).includes('Files');
@@ -513,6 +533,9 @@ export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024, on
     e.preventDefault();
     if (files.length > 1) toast('Multiple files dropped — loading the first one only');
     const file = files[0];
+    // Bump before the size check: even a rejected drop supersedes an
+    // earlier pending read (the user's newest intent wins).
+    const generation = bumpGeneration();
     // Optional drop-start signal, fired synchronously before the async read
     // (and before the size check, so even a rejected drop supersedes an
     // earlier pending read). Its return value is handed to onLoaded as a
@@ -526,17 +549,23 @@ export function attachFileDrop(target, onLoaded, { maxSize = 5 * 1024 * 1024, on
     }
     const reader = new FileReader();
     reader.onload = (ev) => {
+      // A newer drop started while this file was reading — discard the
+      // stale result (and its toast) instead of overwriting the newer one.
+      if (generation !== currentGeneration()) return;
       const text = String(ev.target.result || '');
+      let loaded = true;
       if (typeof onLoaded === 'function') {
-        onLoaded(text, file, dropToken);
+        loaded = onLoaded(text, file, dropToken) !== false;
       } else if ('value' in el) {
         el.value = text;
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      toast('Loaded ' + file.name);
+      if (loaded) toast('Loaded ' + file.name);
     };
-    reader.onerror = () => toast('Failed to read file');
+    reader.onerror = () => {
+      if (generation === currentGeneration()) toast('Failed to read file');
+    };
     reader.readAsText(file);
   });
 }

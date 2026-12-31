@@ -68,14 +68,23 @@ export function octalToSymbolic(octalStr) {
  */
 export function symbolicToOctal(symStr) {
   let s = String(symStr || '').trim();
+  // ls appends '+' (ACL) or '@' (extended attributes) after the 10-char
+  // mode (-rwxr-xr-x+, drwxr-xr-x@). Accept and ignore the marker: the
+  // octal mode cannot represent it (the UI notes this when present).
+  if (s.length === 11 && (s[10] === '+' || s[10] === '@')) {
+    s = s.slice(0, 10);
+  }
+  if (s.length === 10 && (s[9] === '+' || s[9] === '@')) {
+    throw new Error('Invalid symbolic format: a trailing +/@ marker follows the 10-character ls mode (e.g. -rwxr-xr-x+), including the file-type prefix');
+  }
   if (s.length === 10) {
     if (!/^[-dlcbpsD]$/.test(s[0])) {
-      throw new Error('Invalid file type prefix in symbolic format (expected -, d, l, c, b, p, or s)');
+      throw new Error('Invalid file type prefix in symbolic format (expected -, d, l, c, b, p, s, or D)');
     }
     s = s.slice(1);
   }
   if (s.length !== 9) {
-    throw new Error('Invalid symbolic format: expected 9 characters (rwxr-xr-x) or 10 characters (-rwxr-xr-x)');
+    throw new Error('Invalid symbolic format: expected 9 characters (rwxr-xr-x), 10 with a file-type prefix (-rwxr-xr-x), or 11 with a trailing +/@ ACL/xattr marker (-rwxr-xr-x+)');
   }
 
   const checkR = (ch) => {
@@ -406,6 +415,9 @@ export function initChmodTool() {
         const oct = symbolicToOctal(raw);
         if (octalInput) octalInput.value = oct;
         updateAllFromOctal(oct, 'symbolic');
+        if (raw.length === 11 && (raw[10] === '+' || raw[10] === '@') && descOutput) {
+          descOutput.textContent += ` · Note: trailing '${raw[10]}' (${raw[10] === '+' ? 'ACL' : 'extended attributes'}) is not represented in the octal mode.`;
+        }
       } catch (err) {
         showFieldError(symbolicInput, err.message || 'Invalid symbolic permission string.');
       }

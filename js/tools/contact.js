@@ -39,7 +39,7 @@ export function isValidContactEmail(email) {
   // TLD must hold letters (incl. Unicode IDN) or punycode — a numeric TLD
   // (user@example.123) is an IP-shaped string, not a domain.
   const tld = domain.split('.').pop();
-  if (!/^(?:[a-z\u00a1-\uffff]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/iu.test(tld)) return false;
+  if (!/^(?:\p{L}{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/iu.test(tld)) return false;
   return true;
 }
 
@@ -128,16 +128,16 @@ export function initContactTool() {
         if (target && typeof target.focus === 'function') target.focus();
         return;
       }
-      if (!isValidContactEmail(email)) {
-        toast('Please enter a valid email address');
-        if (els.emailEl) els.emailEl.focus();
-        return;
-      }
-      // Same length caps as Submit — Copy must not bypass them.
+      // Same length caps as Submit — check before regex validation too.
       if (name.length > 100 || email.length > 254 || subj.length > 200 || msg.length > 10000) {
         clearChildren(status);
         status.appendChild(makeBadge('err', 'Field too long'));
         status.appendChild(document.createTextNode(' Name ≤ 100 chars, Email ≤ 254 chars, Subject ≤ 200 chars, Message ≤ 10,000 chars.'));
+        return;
+      }
+      if (!isValidContactEmail(email)) {
+        toast('Please enter a valid email address');
+        if (els.emailEl) els.emailEl.focus();
         return;
       }
       const text = `To: tools@naabtech.ir\nSubject: ${subj}\nFrom: ${name} <${email}>\n\n${msg}`;

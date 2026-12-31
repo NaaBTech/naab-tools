@@ -103,6 +103,7 @@
         if (label) label.textContent = light ? 'Light' : 'Dark';
         toggle.setAttribute('aria-pressed', String(light));
         toggle.title = light ? 'Switch to dark theme' : 'Switch to light theme';
+        toggle.setAttribute('aria-label', 'Toggle dark and light theme (' + (light ? 'Light' : 'Dark') + ')');
         return true;
       } catch (e) { return false; }
     };
@@ -115,6 +116,14 @@
         }
       });
       themeObserver.observe(document.documentElement, { childList: true, subtree: true });
+      // If #themeLabel never appears, no mutation may fire after parsing
+      // ends; retry once at DOMContentLoaded (readyState no longer
+      // 'loading', so the toggle alone is enough to sync) and stand down.
+      document.addEventListener('DOMContentLoaded', function () {
+        syncThemeToggle();
+        if (themeTimer !== null) { clearTimeout(themeTimer); themeTimer = null; }
+        try { themeObserver.disconnect(); } catch (e) {}
+      }, { once: true });
       // Never observe for the page's lifetime if the shell is absent.
       themeTimer = setTimeout(function () {
         themeTimer = null;

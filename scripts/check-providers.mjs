@@ -71,16 +71,31 @@ async function fetchDoh(url) {
       // Transient gateway/rate-limit/proxy errors (429/502/503/504/407/403)
       // are environment/network conditions, not provider schema drift.
       // Other 4xx/5xx statuses (400/404/410/500) signal moved/broken endpoints.
+      // 403 tradeoff, accepted deliberately: a WAF/ISP block page is the
+      // common 403 here, so it reads as transport/inconclusive (exit 2).
+      // A provider that PERMANENTLY 403s (endpoint moved behind auth)
+      // therefore also stays inconclusive instead of shape-failing —
+      // but the full-matrix rule means it can never read as "verified",
+      // and a persistent exit 2 is the operator's cue to investigate.
       const err = new Error(`HTTP ${res.status}`);
-      if (![403, 407, 429, 502, 503, 504].includes(res.status)) err.shape = true;
+      if (![403, 407, 408, 429, 502, 503, 504].includes(res.status)) err.shape = true;
       throw err;
     }
     try {
       return await res.json();
-    } catch {
-      const err = new Error('response was not JSON');
-      err.shape = true;
-      throw err;
+    } catch (e) {
+      // Abort/timeout (or a reset) DURING the body read is transport,
+      // exactly like a connect failure — only a completed body that
+      // fails JSON parsing is provider shape drift.
+      if (ctrl.signal.aborted || (e && (e.name === 'AbortError' || e.name === 'TimeoutError'))) {
+        throw e instanceof Error ? e : new Error('request aborted during body read');
+      }
+      if (e instanceof SyntaxError) {
+        const err = new Error('response was not JSON');
+        err.shape = true;
+        throw err;
+      }
+      throw e; // network error mid-body: inconclusive, not shape
     }
   } finally {
     clearTimeout(timer);
@@ -88,6 +103,48 @@ async function fetchDoh(url) {
 }
 
 const q = (host, type) => `name=${encodeURIComponent(host)}&type=${type}`;
+
+const TYPE_CODES = { A: 1, AAAA: 28, MX: 15, TXT: 16 };
+const CNAME_CODE = 5;
+const normDnsName = (n) => String(n || '').trim().toLowerCase().replace(/\.$/, '');
+const typeMatches = (got, type) =>
+  got === TYPE_CODES[type] || String(got).toUpperCase() === type;
+
+/** Envelope shape the UI parser cannot judge: Status must be PRESENT
+ *  (normalizeDohAnswer defaults a missing one to -1 and records could
+ *  still "pass"), the Question must echo the name/type actually asked,
+ *  and every Answer record must be the requested type (a CNAME hop in
+ *  the chain is legitimate). Returns an error string or null. */
+function dohShapeError(host, type, data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return 'response is not a JSON object';
+  }
+  if (!('Status' in data) || typeof data.Status !== 'number' || !Number.isFinite(data.Status)) {
+    return `Status field missing or not a number (${JSON.stringify(data.Status)})`;
+  }
+  const question = Array.isArray(data.Question) ? data.Question : [];
+  if (!question.length) return 'Question field missing or empty';
+  const q0 = question[0] || {};
+  if (normDnsName(q0.name) !== normDnsName(host)) {
+    return `Question name "${q0.name}" does not match queried "${host}"`;
+  }
+  if (!typeMatches(q0.type, type)) {
+    return `Question type ${JSON.stringify(q0.type)} does not match queried ${type}`;
+  }
+  if ('Answer' in data && data.Answer !== undefined && !Array.isArray(data.Answer)) {
+    return 'Answer field is not an array';
+  }
+  for (const a of data.Answer || []) {
+    if (!a || typeof a !== 'object' || !('type' in a)) {
+      return 'Answer record without a type field';
+    }
+    if (!typeMatches(a.type, type) && a.type !== CNAME_CODE
+        && String(a.type).toUpperCase() !== 'CNAME') {
+      return `Answer record type ${JSON.stringify(a.type)} is not ${type} (or a CNAME hop)`;
+    }
+  }
+  return null;
+}
 
 console.log(`== DoH provider check (${name}) ==\n`);
 
@@ -103,6 +160,11 @@ for (const [label, url] of PROVIDERS) {
     } catch (e) {
       const msg = `${label} ${type}: ${String((e && e.message) || e)}`;
       if (e && e.shape) shape(msg); else unreachable(msg);
+      continue;
+    }
+    const shapeErr = dohShapeError(name, type, data);
+    if (shapeErr) {
+      shape(`${label} ${type}: ${shapeErr}`);
       continue;
     }
     const row = normalizeDohAnswer(type, data);
@@ -139,6 +201,11 @@ for (const [label, url] of PROVIDERS) {
   } catch (e) {
     const msg = `${label} NXDOMAIN probe: ${String((e && e.message) || e)}`;
     if (e && e.shape) shape(msg); else unreachable(msg);
+    continue;
+  }
+  const shapeErr = dohShapeError(NX, 'A', data);
+  if (shapeErr) {
+    shape(`${label} NXDOMAIN probe: ${shapeErr}`);
     continue;
   }
   const row = normalizeDohAnswer('A', data);

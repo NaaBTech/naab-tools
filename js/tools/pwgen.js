@@ -37,10 +37,35 @@ export function initPwgenTool() {
   const pwEntropyLabel = $('pwEntropyLabel');
   const pwEntropyBits = $('pwEntropyBits');
 
+  // Settings the displayed password/entropy were generated with; changing
+  // length or sets afterwards marks both stale (note + Copy disabled)
+  // until regenerated, so the entropy never describes other settings.
+  let pwLastSnapshot = null;
+  let pwStale = false;
+  function pwSettingsSnapshot() {
+    return [pwLen ? pwLen.value : '', pwUpper?.checked, pwLower?.checked, pwNums?.checked, pwSyms?.checked, pwSim?.checked].join('|');
+  }
+  function setPwStale(stale) {
+    pwStale = !!stale;
+    const note = $('pwStale');
+    if (note) note.classList.toggle('is-hidden', !pwStale);
+    if (pwOut) pwOut.classList.toggle('is-stale', pwStale);
+    if (pwEntropyBits) pwEntropyBits.classList.toggle('is-stale', pwStale);
+    syncPwCopy();
+  }
+  function syncPwStale() {
+    if (!pwLastSnapshot) { setPwStale(false); return; }
+    const hasPassword = !!pwOut && !pwOut.classList.contains('empty') && !!pwOut.textContent.trim();
+    setPwStale(hasPassword && pwSettingsSnapshot() !== pwLastSnapshot);
+  }
+
   function syncPwCopy() {
     const hasPassword = !!pwOut && !pwOut.classList.contains('empty') && !!pwOut.textContent.trim();
-    if (!hasPassword && pwOut) pwOut.classList.remove('masked');
-    if (pwCopyBtn) pwCopyBtn.disabled = !hasPassword;
+    if (!hasPassword && pwOut) {
+      pwOut.classList.remove('masked');
+      pwOut.removeAttribute('aria-hidden');
+    }
+    if (pwCopyBtn) pwCopyBtn.disabled = !hasPassword || pwStale;
     const maskBtn = $('pwMask');
     if (maskBtn) {
       maskBtn.disabled = !hasPassword;
@@ -61,6 +86,7 @@ export function initPwgenTool() {
   if (pwLen && pwLenVal) {
     pwLen.addEventListener('input', () => {
       pwLenVal.textContent = pwLen.value;
+      syncPwStale();
     });
   }
 
@@ -152,7 +178,8 @@ export function initPwgenTool() {
     if (!pool || sets.length === 0) {
       pwOut.textContent = 'Select at least one character set above, then click Generate Password.';
       pwOut.classList.add('empty');
-      syncPwCopy();
+      pwLastSnapshot = null;
+      setPwStale(false);
       resetEntropy();
       return;
     }
@@ -160,7 +187,8 @@ export function initPwgenTool() {
     if (len < sets.length) {
       pwOut.textContent = `Length ${len} is shorter than the ${sets.length} selected character sets — increase length to at least ${sets.length} so every set can appear.`;
       pwOut.classList.add('empty');
-      syncPwCopy();
+      pwLastSnapshot = null;
+      setPwStale(false);
       resetEntropy();
       toast(`Increase length to at least ${sets.length}`);
       return;
@@ -202,6 +230,12 @@ export function initPwgenTool() {
 
     pwOut.textContent = result.join('');
     pwOut.classList.remove('empty');
+    pwLastSnapshot = pwSettingsSnapshot();
+    pwStale = false;
+    const pwStaleNote = $('pwStale');
+    if (pwStaleNote) pwStaleNote.classList.add('is-hidden');
+    pwOut.classList.remove('is-stale');
+    if (pwEntropyBits) pwEntropyBits.classList.remove('is-stale');
 
     // Exact entropy of the uniform-over-valid distribution: log2 of the
     // number of length-L pool strings covering every set (inclusion-exclusion
@@ -253,7 +287,8 @@ export function initPwgenTool() {
     } catch (e) {
       const msg = (e && e.message) ? e.message : 'Generation failed — secure random is unavailable in this browser.';
       if (pwOut) { pwOut.textContent = msg; pwOut.classList.add('empty'); }
-      syncPwCopy();
+      pwLastSnapshot = null;
+      setPwStale(false);
       resetEntropy();
       toast(msg);
     }
@@ -261,16 +296,19 @@ export function initPwgenTool() {
 
   pwGenBtn.addEventListener('click', () => generatePassword());
 
-  // NOTE: intentionally no listeners on length/checkbox changes and no
-  // initial generatePassword() call — output appears only after clicking
-  // Generate.
+  // NOTE: length/checkbox changes never auto-generate — they only mark a
+  // generated password stale. No initial generatePassword() call either:
+  // output appears only after clicking Generate.
+  for (const el of [pwUpper, pwLower, pwNums, pwSyms, pwSim]) {
+    if (el) el.addEventListener('change', syncPwStale);
+  }
 
   if ($('pwCopy')) {
     $('pwCopy').addEventListener('click', async () => {
       if (!pwOut) return;
       const v = pwOut.textContent;
-      if (!v || pwOut.classList.contains('empty')) {
-        toast('Nothing to copy — click Generate Password first');
+      if (pwStale || !v || pwOut.classList.contains('empty')) {
+        toast(pwStale ? 'Settings changed — generate again before copying' : 'Nothing to copy — click Generate Password first');
         return;
       }
       const ok = await copyText(v);
@@ -291,6 +329,12 @@ export function initPwgenTool() {
       maskBtn.textContent = 'Hide';
       maskBtn.addEventListener('click', () => {
         const masked = pwOut.classList.toggle('masked');
+        // A visually masked password must also leave the accessibility
+        // tree; move focus out first if it is inside the output, since
+        // aria-hidden on a focused element strands keyboard/AT users.
+        if (masked && pwOut.contains(document.activeElement)) maskBtn.focus();
+        if (masked) pwOut.setAttribute('aria-hidden', 'true');
+        else pwOut.removeAttribute('aria-hidden');
         maskBtn.textContent = masked ? 'Show' : 'Hide';
         maskBtn.setAttribute('aria-pressed', String(masked));
       });

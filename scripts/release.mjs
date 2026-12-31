@@ -145,7 +145,7 @@ function isCacheRelevant(path, cachedPaths) {
 }
 
 function lastShippedVersionCommit() {
-  const commits = gitOutput(['log', '--format=%H', '-n', '2000', '--', 'sw.js']).split('\n').filter(Boolean);
+  const commits = gitOutput(['log', '--format=%H', '--', 'sw.js']).split('\n').filter(Boolean);
   if (!commits.length) throw new Error('sw.js has no git history — cannot determine the release baseline');
   let baseline = null;
   let prevVal = null;
@@ -166,9 +166,18 @@ function lastShippedVersionCommit() {
       baseline = c;
       continue;
     }
+    if (foundBump) {
+      // Baseline is already the newest bump commit; keep scanning the
+      // FULL history for maxVersion only. Breaking here missed an older
+      // higher version behind a rollback chain (v14 -> v9 -> v10 let a
+      // v11 bump pass although v14 clients still hold that cache).
+      prevVal = v;
+      continue;
+    }
     if (v !== prevVal) {
       foundBump = true; // `baseline` now points at the newest bump commit
-      break;
+      prevVal = v;
+      continue;
     }
     baseline = c;
     prevVal = v;
@@ -376,8 +385,10 @@ await step('precache budget fixtures', () => runNode('scripts/test-precache-budg
 await step('release gate fixtures', () => runNode('scripts/test-release-gate.mjs'));
 await step('dist builder fixtures', () => runNode('scripts/test-build-dist.mjs'));
 
+let distBuilt = false;
 await step('dist bundle build + verify', () => {
   runNode('scripts/build-dist.mjs');
+  distBuilt = true;
   runNode('scripts/build-dist.mjs', ['--check']);
 });
 
@@ -388,7 +399,7 @@ if (!has('--skip-e2e')) {
       console.error('   hint: python 3 is needed to serve the site (tried python3, python, py)');
       throw new Error('python 3 interpreter not found');
     }
-    const server = spawn(py, ['-m', 'http.server', String(E2E_PORT)], { cwd: ROOT, stdio: 'ignore' });
+    const server = spawn(py, ['-m', 'http.server', '--bind', '127.0.0.1', String(E2E_PORT)], { cwd: ROOT, stdio: 'ignore' });
     let spawnError = null;
     server.on('error', (e) => { spawnError = e; });
     try {
@@ -440,10 +451,14 @@ const blocked = steps.filter((s) => !s.ok && !s.skipped).length;
 console.log(`\n${passed} passed, ${blocked} failed${failed ? ' — release blocked' : ' — release ready'}`);
 if (failed) {
   restoreSnapshot();
-  // Rebuild dist/ after restoring sitemap.xml/sw.js so a failed post-build
+  // Rebuild dist/ after restoring sitemap.xml/sw.js so a failed POST-build
   // gate (e.g. E2E) never leaves dist/ reflecting the reverted release bump.
-  try {
-    spawnSync(process.execPath, [join(ROOT, 'scripts', 'build-dist.mjs')], { cwd: ROOT, stdio: 'inherit' });
-  } catch { /* best-effort */ }
+  // Only when the dist step actually ran: on an early gate failure the tree
+  // just failed validation, and building (or deleting an operator's dist/)
+  // from it would ship the very bytes the gate rejected.
+  if (distBuilt) {
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'build-dist.mjs')], { cwd: ROOT, stdio: 'inherit' });
+    if (r.status !== 0) console.error('WARNING: dist/ rebuild after snapshot restore failed — dist/ may not match the restored tree; rerun scripts/build-dist.mjs');
+  }
   process.exit(1);
 }

@@ -22,8 +22,8 @@ ErrorDocument 403 /404.html
   # The target is derived from THE_REQUEST (not an absolute /$1) so it
   # preserves whatever prefix the request actually used. (Root deploy is
   # still the only supported layout — see the header note.)
-  RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s(.*/)?index\.html[\s?] [NC]
-  RewriteRule ^(.*/)?index\.html$ %1 [R=301,L,QSA]
+  RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s(/|/[^/\s][^?\s]*/)?index\.html[\s?] [NC]
+  RewriteRule ^(.*/)?index\.html$ %1 [R=301,L,QSA,NC]
   # Enforce trailing slash for directories. The relative target resolves
   # against RewriteBase / — correct for the supported root deploy; on a
   # hypothetical subfolder install it would escape to the domain root.
@@ -174,14 +174,15 @@ ServerSignature Off
 # Disable Directory Browsing
 Options -Indexes
 
-# Block dotfile probing (.git, .htaccess) while keeping .well-known public (RFC 9116)
+# Block dotfile probing (.git, .htaccess, .npmrc, .aws/, .ssh/, .config/…)
+# while keeping .well-known public (RFC 9116)
 <IfModule mod_authz_core.c>
   <FilesMatch "^\.ht">
     Require all denied
   </FilesMatch>
 </IfModule>
 <IfModule mod_alias.c>
-RedirectMatch 404 /\.git
+RedirectMatch 404 (?i)/\.git(/|$)
 # Block common secret/backup files that should never deploy, without
 # affecting legitimate tool routes. The extension patterns must match the
 # SUFFIX of a real filename (foo.bak, config.php.bak, x.log): anchoring the
@@ -191,7 +192,18 @@ RedirectMatch 404 (?i)/\.env(rc)?(\.|$)
 RedirectMatch 404 (?i)/\.DS_Store$
 RedirectMatch 404 (?i)\.(bak|swp|swo|log|old|orig)$
 RedirectMatch 404 ~$
-RedirectMatch 404 /\.github
+RedirectMatch 404 (?i)/\.github(/|$)
+# No server-side code or build tooling ships in dist/; if the repo root (or a
+# stray file) ever lands in the docroot, never serve/execute it. Source maps
+# would hand out unminified sources + comments; scripts/ is build tooling.
+RedirectMatch 404 (?i)\.(php\d*|phtml|phar|cgi|pl|py|rb|asp|aspx|jsp|map)(/|$)
+RedirectMatch 404 (?i)^/scripts(/|$)
+# Any other dot-segment path (.npmrc, .aws/credentials, .ssh/id_*, .config/…,
+# a nested encoder/.hidden) is never a legitimate route on this site, so
+# refuse the whole class instead of enumerating secret filenames. The
+# negative lookahead keeps /.well-known/ (RFC 9116 security.txt) public;
+# /.well-known.evil still blocks, since the segment must end there.
+RedirectMatch 404 (?i)/(?!\.well-known(?:/|$))\.[^/]+(/|$)
 </IfModule>
 
 # Request-method guard (8G-inspired, deliberately trimmed).

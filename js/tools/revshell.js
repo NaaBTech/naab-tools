@@ -27,8 +27,28 @@ export function initRevshellTool() {
     const v = out.textContent || '';
     return !!v && !out.classList.contains('empty') && !/^Error:/.test(v.trim()) && !/^# NOTE: classic (perl|lua)/i.test(v.trim());
   }
+  // Snapshot of the inputs the displayed command was generated from; any
+  // later edit marks it stale (note + Copy disabled) until regenerated,
+  // so a command for the old target is never copied as the new one.
+  let rsLastSnapshot = null;
+  let rsStale = false;
   function syncRsCopy() {
-    if (rsCopyBtn) rsCopyBtn.disabled = !isCopyableCommand();
+    if (rsCopyBtn) rsCopyBtn.disabled = rsStale || !isCopyableCommand();
+  }
+  function setRsStale(stale) {
+    rsStale = !!stale;
+    const note = $('rsStale');
+    if (note) note.classList.toggle('is-hidden', !rsStale);
+    const out = $('rsOutput');
+    if (out) out.classList.toggle('is-stale', rsStale);
+    syncRsCopy();
+  }
+  function syncRsStale() {
+    if (!rsLastSnapshot) { setRsStale(false); return; }
+    const cur = { lang: $('rsLang')?.value || '', ip: ($('rsIp')?.value || '').trim(), port: ($('rsPort')?.value || '').trim() };
+    const out = $('rsOutput');
+    const changed = cur.lang !== rsLastSnapshot.lang || cur.ip !== rsLastSnapshot.ip || cur.port !== rsLastSnapshot.port;
+    setRsStale(changed && !!out && !out.classList.contains('empty'));
   }
 
   const isIpv6Target = (ip) => isIPv6(ip);
@@ -100,6 +120,8 @@ export function initRevshellTool() {
     const ipRaw = ipEl.value.trim();
     const portRaw = portEl.value.trim();
     const fail = (msg, focusEl) => {
+      rsLastSnapshot = null;
+      setRsStale(false);
       out.textContent = msg;
       // Keep the message visible but marked non-copyable (see rsCopy guard below)
       out.classList.add('empty');
@@ -135,6 +157,8 @@ export function initRevshellTool() {
     }
     out.textContent = tpl(ip, port);
     out.classList.remove('empty');
+    rsLastSnapshot = { lang, ip: ipRaw, port: portRaw };
+    setRsStale(false);
     // Perl/Lua have no IPv6 payload (advisory NOTE only) — keep it visible
     // but marked empty so Copy guards refuse it like an error.
     if ((lang === 'perl' || lang === 'lua') && isIpv6Target(ip)) out.classList.add('empty');
@@ -149,7 +173,7 @@ export function initRevshellTool() {
       // Never copy placeholders or error text — both carry the 'empty' marker,
       // and the prefix check guards text injected before this fix or by hand.
       // Perl/Lua on IPv6 have no real payload (advisory NOTE only) — not copyable either.
-      if (!v || out.classList.contains('empty') || /^Error:/.test(v.trim()) || /^# NOTE: classic (perl|lua)/i.test(v.trim())) {
+      if (rsStale || !v || out.classList.contains('empty') || /^Error:/.test(v.trim()) || /^# NOTE: classic (perl|lua)/i.test(v.trim())) {
         // Check the IPv6 advisory first: it also carries the 'empty' marker,
         // so testing empty first made this specific message unreachable and
         // told users there was nothing to copy at all.
@@ -162,6 +186,14 @@ export function initRevshellTool() {
       toast(ok ? 'Copied!' : 'Copy failed');
     });
   }
+
+  ['rsLang', 'rsIp', 'rsPort'].forEach((id) => {
+    const el = $(id);
+    if (el) {
+      el.addEventListener('input', syncRsStale);
+      el.addEventListener('change', syncRsStale);
+    }
+  });
 
   ['rsIp', 'rsPort'].forEach((id) => {
     const el = $(id);

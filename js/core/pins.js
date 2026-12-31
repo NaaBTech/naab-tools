@@ -64,7 +64,7 @@ export function initPins() {
     btn.classList.toggle('is-on', on);
     btn.setAttribute('aria-pressed', String(on));
     btn.innerHTML = on ? PIN_FILLED : PIN_OUTLINE;
-    btn.title = on ? `Unpin ${name}` : `Pin ${name}`;
+    btn.title = `Pin ${name}`; // constant label; aria-pressed carries state
     btn.setAttribute('aria-label', `Pin ${name}`);
   }
 
