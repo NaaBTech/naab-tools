@@ -25,7 +25,8 @@ Create `<slug>/index.html` by copying the closest existing tool page, then:
   (move `has-active` onto that category on the new page only), then run
   `node scripts/sync-shell.mjs --write` to propagate topbar/sidebar/footer to every
   page (then `node scripts/sync-shell.mjs --check` must exit 0). Editing a
-  single tool page's sidebar drifts from the other 21 and
+  single tool page's sidebar drifts from the other 22 of the 23 shell pages
+  (home + 17 tools + 4 legal + 404) and
   fails the sync-shell CI gate. Also update the homepage inventory in
   `index.html`: the "17 Tools" badge/stat counts, the category card chips,
   the `ItemList` JSON-LD, and the footer Tools links.
@@ -76,6 +77,14 @@ forbidden by CI (`validate.py` fails on any reference).
   `bump-sitemap.cjs --check` (CI) fail or the bump throw.
 - `sw.js` → add `./<slug>/` (+ `./js/tools/<slug>.js`) to `APP_SHELL`
   **and** bump `SW_VERSION` (else offline clients strand on the old shell).
+- `scripts/precache-budget.json` → refresh the recorded baseline/sizes
+  for the grown shell (run `node scripts/precache-budget.mjs`; a warning
+  or hard overage blocks `release.mjs` until the baseline is refreshed
+  with the reason recorded, or the shell shrinks).
+- `VERSION` + `CHANGELOG.md` → SemVer bump (new tool = `MINOR`) with a
+  dated `## [x.y.z]` section; `validate.py` fails a bumped `VERSION`
+  with no matching CHANGELOG entry, and the README version pins
+  (badge, release link, versioning section, tag example) must move too.
 - `_headers` → add the exact-path `/<slug>/` `Cache-Control: no-cache` rule
   (directory URLs are not matched by `/*.html` on Pages/Netlify;
   `validate.py` asserts parity with the routed directory list).
@@ -98,7 +107,7 @@ node scripts/behavioral-tests.mjs   # add vectors for new pure logic
 node scripts/init-smoke.mjs         # new init boots under DOM stub
 node scripts/release.mjs            # sitemap bump + all gates in one command
 python scripts/validate.py          # (release.mjs runs this too)
-python -m http.server 8123          # in background
+python -m http.server --bind 127.0.0.1 8123  # in background
 node scripts/e2e-smoke.mjs          # real Chrome: load + interact + no errors
 ```
 

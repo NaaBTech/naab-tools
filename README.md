@@ -1,4 +1,10 @@
-# NaaB Tools — Free Developer & Security Tools
+<!-- markdownlint-disable-next-line MD041 -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo-light.svg" alt="NaaB Tools" width="520">
+  </picture>
+</p>
 
 [![CI Status](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/ci.yml)
 [![Security](https://github.com/NaaBTech/naab-tools/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/security.yml)
@@ -10,7 +16,7 @@
 [![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
 > **Fast. Private. Browser-native.**
-> A high-performance collection of 17 security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
+> A high-performance collection of security research, cryptography, network engineering, and developer utilities running 100% client-side with zero tracking, zero third-party code dependencies, and zero build steps.
 
 <div align="center">
 
@@ -260,7 +266,7 @@ Run with any static HTTP server:
 
 ```bash
 # Python 3
-python -m http.server 8080
+python -m http.server --bind 127.0.0.1 8080
 
 # Node.js npx serve
 npx serve .
@@ -291,7 +297,7 @@ node scripts/init-smoke.mjs
 
 # E2E smoke: real system Chrome over CDP, zero dependencies (Node >= 22) —
 # every page loads, every tool runs once, zero page/console errors
-python -m http.server 8123 &        # serve repo root first (background)
+python -m http.server --bind 127.0.0.1 8123 &  # serve repo root first (background)
 node scripts/e2e-smoke.mjs          # E2E_CHROME=... to override browser discovery
 # ...which also runs an axe-core WCAG 2.0/2.1/2.2 A+AA pass on every page.
 # axe is fetched once (pinned + SHA-384 checked + cached in the temp dir);
@@ -348,7 +354,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v14`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v15`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -386,7 +392,7 @@ untrusted cert) exit 1 — they are deployment defects.
 
 The Service Worker precaches all 17 tools, the home/legal pages and every
 shipped JS/CSS module (`66` APP_SHELL entries covering `65` unique files,
-`1,607,150` uncompressed bytes at the `2026-12-23` round-2 baseline,
+`1,641,931` uncompressed bytes at the `2026-12-28` deep-review baseline,
 including `js/workers/regex-worker.js`).
 `scripts/precache-budget.json` records the baseline, per-file sizes, a
 `1,670,000`-byte warning threshold and a `1,885,000`-byte hard limit.
@@ -468,3 +474,5 @@ For full community and legal documentation, visit the [LEGAL/](./LEGAL/README.md
 Website: [https://naabtools.ir](https://naabtools.ir) · Company: [https://naabtech.ir](https://naabtech.ir) · Organization Channels: [github.com/NaaBTech](https://github.com/NaaBTech)
 
 Security reports: see [SECURITY.md](./SECURITY.md) and [/.well-known/security.txt](./.well-known/security.txt).
+
+Part of [NaaB Tech](https://github.com/NaaBTech).

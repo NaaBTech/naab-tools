@@ -115,7 +115,7 @@ jobs:
       - name: E2E smoke (system Chrome over CDP, zero dependencies)
         run: |
           google-chrome --version
-          python3 -m http.server 8123 & SRV=$!
+          python3 -m http.server --bind 127.0.0.1 8123 & SRV=$!
           trap 'kill $SRV 2>/dev/null || true' EXIT
           # Readiness poll: starting e2e immediately raced the server bind.
           for _ in $(seq 1 40); do curl -fsS http://127.0.0.1:8123/index.html >/dev/null 2>&1 && break; sleep 0.25; done

@@ -52,10 +52,14 @@ function getStoredTheme() {
   }
   const oldKey = storageGet(OLD_THEME_KEY);
   if (oldKey === 'light' || oldKey === 'dark') {
-    storageSet(NEW_THEME_KEY, oldKey);
-    // One-way migration: drop the legacy key so two sources of truth
-    // never persist side by side.
-    storageRemove(OLD_THEME_KEY);
+    // One-way migration: drop the legacy key only once the new key is
+    // actually persisted — if storageSet fails (quota/blocked), removing
+    // the legacy key would lose the stored theme entirely. (When the new
+    // key already holds a valid value above, the legacy key is redundant
+    // and its removal needs no write to succeed first.)
+    if (storageSet(NEW_THEME_KEY, oldKey)) {
+      storageRemove(OLD_THEME_KEY);
+    }
     return oldKey;
   }
   return null;
@@ -90,6 +94,9 @@ export function applyTheme(theme, origin, isManual = true) {
     if (toggle) {
       toggle.title = targetTheme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
       toggle.setAttribute('aria-pressed', String(targetTheme === 'light'));
+      // Label-in-name: the visible label (Dark/Light) is part of the
+      // accessible name so voice control can target what it sees.
+      toggle.setAttribute('aria-label', `Toggle dark and light theme (${targetTheme === 'light' ? 'Light' : 'Dark'})`);
     }
     syncThemeColor(targetTheme);
     if (isManual) {

@@ -48,10 +48,22 @@ export function entryToFile(entry) {
 }
 
 export function measure(root, entries) {
+  const rootAbs = path.resolve(root);
+  let rootReal = rootAbs;
+  try { rootReal = fs.realpathSync(rootAbs); } catch { /* stat below reports */ }
   const rows = [];
   for (const entry of entries) {
     const file = entryToFile(entry);
-    const fp = path.join(root, file);
+    // Confine measured entries to the repo root: a '../' (or absolute,
+    // or backslash) APP_SHELL entry must not measure — or bless —
+    // files outside the tree that will actually ship.
+    if (file.includes('\\')) {
+      throw new Error(`precache entry escapes the repo root: ${entry} (${file})`);
+    }
+    const fp = path.resolve(rootAbs, file);
+    if (fp !== rootAbs && !fp.startsWith(rootAbs + path.sep)) {
+      throw new Error(`precache entry escapes the repo root: ${entry} (${file})`);
+    }
     let stat;
     try {
       stat = fs.statSync(fp);
@@ -59,6 +71,10 @@ export function measure(root, entries) {
       throw new Error(`precache entry does not resolve to a file: ${entry} (${file})`);
     }
     if (!stat.isFile()) throw new Error(`precache entry is not a file: ${entry} (${file})`);
+    const real = fs.realpathSync(fp);
+    if (real !== rootReal && !real.startsWith(rootReal + path.sep)) {
+      throw new Error(`precache entry escapes the repo root (symlink): ${entry} (${file})`);
+    }
     rows.push({ entry, file, bytes: stat.size });
   }
   const unique = new Map();

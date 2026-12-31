@@ -105,7 +105,7 @@
       "name": "Are generated UUIDs unique?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Both versions draw from cryptographic randomness — 74 random bits in v7 — making collisions computationally infeasible."
+        "text": "Both versions draw from cryptographic randomness — 62 random bits plus a monotonic counter in v7 — making collisions computationally infeasible."
       }
     },
     {
@@ -265,7 +265,7 @@
     <section class="panel with-faq" id="panel-uuid" role="region" aria-label="UUID Generator">
       <div class="card">
         <h1>UUID Generator</h1>
-        <p class="desc">RFC 9562 compliant identifiers in bulk (1–100). <strong>v4</strong> is fully random; <strong>v7</strong> is time-ordered (48-bit Unix millisecond timestamp + 74 random bits). Click <strong>Generate UUIDs</strong> — nothing is created until you do.</p>
+        <p class="desc">RFC 9562 compliant identifiers in bulk (1–100). <strong>v4</strong> is fully random; <strong>v7</strong> is time-ordered (48-bit Unix millisecond timestamp + 62 random bits + monotonic counter). Click <strong>Generate UUIDs</strong> — nothing is created until you do.</p>
 
         <div class="grid-2">
           <label class="field"><span>Version</span>
@@ -294,7 +294,8 @@
 
         <div class="field u-mt14">
           <span>Generated UUIDs</span>
-          <div class="uuid-output empty" id="uuidOutput" aria-live="polite">Click Generate to create UUIDs.</div>
+          <div id="uuidStale" class="stale-note is-hidden" role="status">The version or quantity changed since these UUIDs were generated — generate again before using or copying them.</div>
+          <div class="uuid-output empty" id="uuidOutput">Click Generate to create UUIDs.</div>
         </div>
         <div class="btn-row">
           <button type="button" class="btn" id="uuidCopy">Copy UUIDs</button>
@@ -316,7 +317,7 @@
         </details>
         <details class="faq">
           <summary>Are generated UUIDs unique?</summary>
-          <p>Both versions draw from cryptographic randomness — 74 random bits in v7 — making collisions computationally infeasible.</p>
+          <p>Both versions draw from cryptographic randomness — 62 random bits plus a monotonic counter in v7 — making collisions computationally infeasible.</p>
         </details>
         <details class="faq">
           <summary>Does UUIDv7 leak information?</summary>

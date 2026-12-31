@@ -46,6 +46,18 @@ function bigToSec(big) {
   return s;
 }
 
+// Same unit detection, scaled to milliseconds instead of seconds: a
+// 13-digit ms input (1700000000123) must keep its .123 — scaling to whole
+// seconds first silently dropped the sub-second part from the date.
+function bigToMs(big) {
+  const abs = big < 0n ? -big : big;
+  if (abs <= TS_DETECT_LIMIT) return big * 1000n;
+  let ms = big;
+  if (abs > 9999999999999n) ms = floorDivBig(ms, 1000n);
+  if (abs > 9999999999999999n) ms = floorDivBig(ms, 1000n);
+  return ms;
+}
+
 // Pure, shared by the converter and Copy so both accept exactly the same
 // values. Digit counting is inherently ambiguous: an 11-12 digit "seconds"
 // value for year 2286+ reads as milliseconds (yields a 1970 date). The UI
@@ -72,9 +84,13 @@ export function parseUnixTimestamp(input) {
     }
     const seconds = Number(secBig);
     if (!Number.isFinite(seconds)) return { ok: false, error: 'Invalid timestamp' };
-    const date = new Date(seconds * 1000);
+    // Milliseconds survive scaling (ms/µs/ns inputs keep their .123);
+    // `seconds` stays the floored whole-second value for compatibility.
+    const milliseconds = Number(bigToMs(big));
+    if (!Number.isFinite(milliseconds)) return { ok: false, error: 'Invalid timestamp' };
+    const date = new Date(milliseconds);
     if (Number.isNaN(date.getTime())) return { ok: false, error: 'Invalid timestamp' };
-    return { ok: true, raw, seconds, date };
+    return { ok: true, raw, seconds, milliseconds, date };
   } catch {
     return { ok: false, error: 'Invalid timestamp' };
   }
@@ -148,8 +164,8 @@ export function initTsTool() {
     const el = $(id);
     if (el) el.textContent = text;
   }
-  function convertTs(sec) {
-    const d = new Date(sec * 1000);
+  function convertTs(ms) {
+    const d = new Date(ms);
     if (isNaN(d.getTime())) {
       setTsText('tsUtc', 'Invalid timestamp');
       setTsText('tsLocal', 'Invalid timestamp');
@@ -157,14 +173,20 @@ export function initTsTool() {
       setTsText('tsRelative', '—');
       return;
     }
-    setTsText('tsUtc', d.toUTCString());
+    // toUTCString/toLocaleString stop at whole seconds — append the
+    // millisecond part explicitly so a .123 input displays as .123.
+    const msPart = d.getMilliseconds();
+    const msSuffix = msPart ? '.' + String(msPart).padStart(3, '0') : '';
+    setTsText('tsUtc', msSuffix
+      ? d.toUTCString().replace(/ GMT$/, msSuffix + ' GMT')
+      : d.toUTCString());
     // 24-hour local format + explicit IANA zone so "local" is never ambiguous.
     // Use h23 (00-23) rather than hour12:false which can render midnight as 24 in some locales.
     let zone = '';
     try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { zone = ''; }
     let localStr;
     try { localStr = d.toLocaleString(undefined, { hourCycle: 'h23' }); } catch { localStr = d.toLocaleString(undefined, { hour12: false }); }
-    setTsText('tsLocal', localStr + (zone ? ` (${zone})` : ''));
+    setTsText('tsLocal', localStr + msSuffix + (zone ? ` (${zone})` : ''));
     setTsText('tsIso', d.toISOString());
     setTsText('tsRelative', formatRelativeTime(d));
   }
@@ -180,7 +202,7 @@ export function initTsTool() {
     if (!tsUnixInput) return;
     const parsed = parseUnixTimestamp(tsUnixInput.value);
     if (parsed.ok) {
-      convertTs(parsed.seconds);
+      convertTs(parsed.milliseconds);
       return;
     }
     showTsError(parsed.empty ? '—' : parsed.error);
@@ -251,12 +273,22 @@ export function initTsTool() {
     const daysInMonth = ymd(viewYear, viewMonth + 1, 0).getDate();
     const prevDays = ymd(viewYear, viewMonth, 0).getDate();
     const today = new Date();
+    // Accessible name carries today/selected state (the .today/.selected
+    // classes are visual only), and today gets aria-current="date".
+    const dayButton = (y, m, d, cls, tabIndex) => {
+      const isToday = today.getFullYear() === y && today.getMonth() === m && today.getDate() === d;
+      const isSelected = dtpHasValue && selYear === y && selMonth === m && selDay === d;
+      const state = [isToday ? 'today' : '', isSelected ? 'selected' : ''].filter(Boolean).join(', ');
+      const label = `Select ${y}-${pad(m + 1)}-${pad(d)}${state ? ` (${state})` : ''}`;
+      const current = isToday ? ' aria-current="date"' : '';
+      return `<button class="${cls}" type="button" tabindex="${tabIndex}" data-y="${y}" data-m="${m}" data-d="${d}" aria-label="${label}"${current}>${d}</button>`;
+    };
     let html = '';
     for (let i = 0; i < startDow; i++) {
       const day = prevDays - startDow + i + 1;
       const pm = viewMonth === 0 ? 11 : viewMonth - 1;
       const py = viewMonth === 0 ? viewYear - 1 : viewYear;
-      html += `<button class="dtp-day other" type="button" tabindex="-1" data-y="${py}" data-m="${pm}" data-d="${day}" aria-label="Select ${py}-${pad(pm + 1)}-${pad(day)}">${day}</button>`;
+      html += dayButton(py, pm, day, 'dtp-day other', '-1');
     }
     // Roving tabindex: exactly one current-month day button is in the Tab
     // order (selected day, else today, else the 1st); arrow keys move focus
@@ -268,14 +300,14 @@ export function initTsTool() {
       let cls = 'dtp-day';
       if (today.getFullYear() === viewYear && today.getMonth() === viewMonth && today.getDate() === d) cls += ' today';
       if (dtpHasValue && selYear === viewYear && selMonth === viewMonth && selDay === d) cls += ' selected';
-      html += `<button class="${cls}" type="button" tabindex="${d === rovingDay ? '0' : '-1'}" data-y="${viewYear}" data-m="${viewMonth}" data-d="${d}" aria-label="Select ${viewYear}-${pad(viewMonth + 1)}-${pad(d)}">${d}</button>`;
+      html += dayButton(viewYear, viewMonth, d, cls, d === rovingDay ? '0' : '-1');
     }
     const total = startDow + daysInMonth;
     const rem = (7 - (total % 7)) % 7;
     for (let j = 1; j <= rem; j++) {
       const nm = viewMonth === 11 ? 0 : viewMonth + 1;
       const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
-      html += `<button class="dtp-day other" type="button" tabindex="-1" data-y="${ny}" data-m="${nm}" data-d="${j}" aria-label="Select ${ny}-${pad(nm + 1)}-${pad(j)}">${j}</button>`;
+      html += dayButton(ny, nm, j, 'dtp-day other', '-1');
     }
     dtpGrid.innerHTML = html;
   }
@@ -333,7 +365,12 @@ export function initTsTool() {
         }
         note.classList.toggle('is-hidden', !shifted && !foldNote);
         if (shifted) {
-          note.textContent = `Note: ${pad(selHour)}:${pad(selMin)} does not exist on this date in your time zone (daylight-saving gap) — the timestamp above is for ${pad(d.getHours())}:${pad(d.getMinutes())} local time.`;
+          // Full resulting date, not just the time: a whole skipped date
+          // (e.g. Pacific/Apia 2011-12-30) lands on a different DAY, and
+          // a time-only note hid that entirely.
+          const selDate = `${selYear}-${pad(selMonth + 1)}-${pad(selDay)}`;
+          const resDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          note.textContent = `Note: ${selDate} ${pad(selHour)}:${pad(selMin)} does not exist in your time zone (daylight-saving gap) — the timestamp above is for ${resDate} ${pad(d.getHours())}:${pad(d.getMinutes())} local time.`;
         } else if (foldNote) {
           note.textContent = foldNote;
         }

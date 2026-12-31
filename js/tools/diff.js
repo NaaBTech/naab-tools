@@ -459,7 +459,13 @@ export function initDiffTool() {
     }
     syncDiffActions();
     if (aText || bText) {
-      diffStatus.appendChild(makeBadge('ok', added || removed ? 'Compared' : 'Identical'));
+      // Truncated with no diffs in the compared prefix is NOT "Identical" —
+      // the un-compared tail may differ. Say exactly what was compared.
+      const prefixOnly = truncated && !added && !removed;
+      diffStatus.appendChild(makeBadge(
+        prefixOnly ? 'warn' : 'ok',
+        added || removed ? 'Compared' : (prefixOnly ? 'Identical in compared prefix' : 'Identical'),
+      ));
       const notes = [];
       if (opts.ignoreCase) notes.push('ignoring case');
       if (opts.ignoreWhitespace) notes.push('ignoring whitespace');

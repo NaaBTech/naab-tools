@@ -129,7 +129,7 @@
       "name": "Are numeric dates as strings accepted?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes — values like \"1516239022\" are coerced to numbers exactly like numeric claims."
+        "text": "No — NumericDate claims (exp, iat, nbf) must be JSON numbers (RFC 7519). A string value like \"1516239022\" is not coerced; it is flagged Invalid and time-validity cannot be established from it."
       }
     }
   ]
@@ -357,7 +357,7 @@
         </details>
         <details class="faq">
           <summary>Are numeric dates as strings accepted?</summary>
-          <p>Yes — values like <code>"1516239022"</code> are coerced to numbers exactly like numeric claims.</p>
+          <p>No — NumericDate claims (<code>exp</code>, <code>iat</code>, <code>nbf</code>) must be JSON numbers (RFC 7519). A string value like <code>"1516239022"</code> is not coerced; it is flagged <strong>Invalid</strong> and time-validity cannot be established from it.</p>
         </details>
       </div>
     </section>

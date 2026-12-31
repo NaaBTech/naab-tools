@@ -121,6 +121,11 @@ try {
     fs.writeFileSync(path.join(root, 'js', '.hidden', 'x.js'), '// x\n');
     assert.notEqual(build(root).status, 0);
   });
+  scenario('junk-named directory inside a runtime dir with shippable contents fails', (root) => {
+    fs.mkdirSync(path.join(root, 'assets', 'x.bak'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'assets', 'x.bak', 'y.txt'), 'y\n');
+    assert.notEqual(build(root).status, 0);
+  });
   scenario('empty extra directory in dist/ fails --check', (root) => {
     assert.equal(build(root).status, 0);
     fs.mkdirSync(path.join(root, 'dist', 'empty-dir'));

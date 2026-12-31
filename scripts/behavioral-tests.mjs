@@ -23,15 +23,15 @@ import { deriveAesKey, buildV1Payload, parseAesPayload, parseLegacyPayload, AES_
 import { tsToUtc, tsToMs, SUPPORTED_JWT_ALGORITHMS, verifyJwtSignature, critHeaderError, collectJwtWarnings, hmacKeyByteLength, jwtKeyWarnings } from '../js/tools/jwt.js';
 import { parseUnixTimestamp } from '../js/tools/ts.js';
 import { truncateSafe, b64encode, b64decode, b64urlEncode, b64urlDecode, b64urlToBytes, attachFileDrop } from '../js/core/utils.js';
-import { hasUnsafeIntegers, hasJsonOverflow, maxJsonDepth, findDuplicateKey, findJsonSyntaxError, jsonKeyOrderChanged } from '../js/tools/json.js';
-import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, maxOptionalChainRun, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
+import { hasUnsafeIntegers, hasJsonOverflow, hasJsonNegativeZero, maxJsonDepth, findDuplicateKey, findJsonSyntaxError, jsonKeyOrderChanged } from '../js/tools/json.js';
+import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, formatRegexCopy, maxOptionalChainRun, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, formatDiffCopy, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
 import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields, readCappedText } from '../js/tools/ipdns.js';
 import { isValidContactEmail } from '../js/tools/contact.js';
 import { tokenizeLine, tokenizeLines, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 import { formatOneUuid } from '../js/tools/uuid.js';
-import { parseCron, explainCron, getNextCronRuns } from '../js/tools/crontab.js';
+import { parseCron, explainCron, getNextCronRuns, cronNeverOccurs } from '../js/tools/crontab.js';
 import { octalToSymbolic, symbolicToOctal, matrixToOctal, octalToMatrix, describePermissions, buildChmodCommand } from '../js/tools/chmod.js';
 import { isValidIsoDate } from './iso-date.mjs';
 
@@ -1216,7 +1216,7 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
   eq('regex v-flag subtraction nested class guarded', findMatches('([[a-z]&&[^e]]|[[a-z]&&[^e]][[a-z]&&[^e]])+$', 'v', 'a'.repeat(30) + '!').ok, false);
   eq('contact email >254 rejected', isValidContactEmail('a'.repeat(64) + '@' + ('b'.repeat(60) + '.').repeat(4) + 'com'), false);
   eq('dork bare scheme site rejected', buildDorkQuery({ site: 'https://' }), '');
-  eq('ipdns ISATAP U-bit private blocked', isPrivateIpTarget('2001:db8::0200:5efe:127.0.0.1'), true);
+  eq('ipdns ISATAP U-bit private blocked', isPrivateIpTarget('2606:4700::0200:5efe:127.0.0.1'), true);
   eq('readCappedText truncate mode', await readCappedText(new Response('0123456789abcdef'), 10, { truncate: true }), '0123456789');
   {
     let unreadable = false;
@@ -1231,6 +1231,63 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
     try { await verifyJwtSignature(`${kidHdr}.${hsPayload}.${sig}`, octWrongKid, 'HS256'); } catch (e) { mismatch = /kid/i.test(e.message); }
     ok('jwt oct JWK kid mismatch rejected', mismatch);
   }
+  // Deep-audit round-4 regressions (2026-12-28)
+  eq('ipdns Teredo private server blocked', isPrivateIpTarget('2001:0:c0a8:101:0:0:f7f7:f7f7'), true);
+  eq('ipdns Teredo public allowed', isPrivateIpTarget('2001:0:808:808:0:0:f7f7:f7f7'), false);
+  eq('dork site slash rejected', buildDorkQuery({ site: 'https:///' }), '');
+  eq('dork site root rejected', buildDorkQuery({ site: '/' }), '');
+  eq('dork site query rejected', buildDorkQuery({ site: 'https://?a=b' }), '');
+  eq('dork site wildcard kept', buildDorkQuery({ site: '*.target.com' }), 'site:*.target.com');
+  eq('contact symbol TLD rejected', isValidContactEmail('a@example.©©'), false);
+  eq('domain symbol TLD rejected', isDomain('example.©©'), false);
+  eq('domain double trailing dot rejected', isDomain('example.com..'), false);
+  eq('domain single trailing dot ok', isDomain('example.com.'), true);
+  eq('hostname double trailing dot rejected', isHostname('example.com..'), false);
+  eq('hostname single trailing dot ok', isHostname('example.com.'), true);
+  for (const pat of [' +'.repeat(12) + '$', '\\cA+'.repeat(12) + '$', '\\01+'.repeat(12) + '$',
+                     '[&&[]+'.repeat(12) + '$', '[[]+'.repeat(12) + '$', '[--[]+'.repeat(12) + '$']) {
+    eq('regex fallback bypass flagged ' + pat.slice(0, 8), hasNestedQuantifier(pat), true);
+    eq('regex fallback bypass refused ' + pat.slice(0, 8), findMatches(pat, '', 'a'.repeat(40) + '!').ok, false);
+  }
+  eq('regex plain nested class allowed', hasNestedQuantifier('[[a]]+[[a]]+$', ''), false);
+  eq('regex v nested class flagged', hasNestedQuantifier('[[a]]+[[a]]+$', 'v'), true);
+  eq('regex space pattern matches', findMatches(' ', '', 'a b').matches.length, 1);
+  ok('regex copy untruncated', formatRegexCopy([{ index: 0, full: 'x'.repeat(300), groups: [], named: null, indices: null }]).includes('x'.repeat(300)));
+  eq('cron wrapped months include both ends', parseCron('0 0 * 12-1 *').parsed.months.join(','), '1,12');
+  ok('cron wrapped minutes include end', parseCron('50-10 * * * *').parsed.minutes.includes(10));
+  eq('cron question marks rejected outside day fields', parseCron('? ? ? ? ?').valid, false);
+  eq('cron question mark in DOM ok', parseCron('0 0 ? * MON').valid, true);
+  eq('cron step normalized in explanation', explainCron('*/01 * * * *'), 'Every minute.');
+  ok('cron DOM step wording', /odd-numbered days/.test(explainCron('0 0 */2 * *')));
+  eq('cron Feb 31 never occurs', cronNeverOccurs('0 0 31 2 *'), true);
+  eq('cron Feb 29 occurs', cronNeverOccurs('0 0 29 2 *'), false);
+  eq('cron OR-rule rescues Feb 31', cronNeverOccurs('0 0 31 2 1'), false);
+  eq('json negative zero unsafe', hasUnsafeIntegers('-0'), true);
+  eq('json negative zero exp unsafe', hasUnsafeIntegers('-0e5'), true);
+  eq('json positive zero safe', hasUnsafeIntegers('0'), false);
+  eq('json negative zero detector', hasJsonNegativeZero('[-0.0]'), true);
+  eq('ts milliseconds preserved', parseUnixTimestamp('1700000000123').date.toISOString(), '2023-11-14T22:13:20.123Z');
+  eq('chmod ACL suffix accepted', symbolicToOctal('-rwxr-xr-x+'), '755');
+  eq('chmod xattr suffix accepted', symbolicToOctal('drwxr-xr-x@'), '755');
+  {
+    const kidHdr = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: '123' }));
+    const sig = b64u(nodeCrypto.createHmac('sha256', octSecret).update(`${kidHdr}.${hsPayload}`).digest());
+    const tok = `${kidHdr}.${hsPayload}.${sig}`;
+    let numKid = false;
+    try { await verifyJwtSignature(tok, JSON.stringify({ kty: 'oct', kid: 123, k: b64u(Buffer.from(octSecret)) }), 'HS256'); } catch (e) { numKid = /kid/i.test(e.message); }
+    ok('jwt numeric JWK kid rejected', numKid);
+    let dupK = false;
+    try { await verifyJwtSignature(tok, `{"kty":"oct","k":"${b64u(Buffer.from(octSecret))}","k":"AAAA"}`, 'HS256'); } catch (e) { dupK = /[Dd]uplicate/.test(e.message); }
+    ok('jwt duplicate oct k rejected', dupK);
+    eq('jwt matching string kid verifies', await verifyJwtSignature(tok, JSON.stringify({ kty: 'oct', kid: '123', k: b64u(Buffer.from(octSecret)) }), 'HS256'), true);
+  }
+  // Round-4 deep-audit regressions
+  eq('idn TLD combining marks India', isDomain('उदाहरण.भारत'), true);
+  eq('idn TLD combining marks Sri Lanka', isDomain('ලංකා.ලංකා'), true);
+  eq('regex case-fold Kelvin flagged', hasNestedQuantifier('(k[\\u212a]+)+$', 'iu'), true);
+  eq('regex case-fold long-s flagged', hasNestedQuantifier('(s[\\u017f]+)+$', 'iu'), true);
+  eq('regex multiline ^ slow shape flagged', hasSlowShape('^a+.*b', 'sm'), true);
+  eq('regex escaped hyphen not range', hasNestedQuantifier('[a\\-z]+b+$', ''), false);
 }
 
 // --- performance guards: the heavy paths must stay linear ------------------

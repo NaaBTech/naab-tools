@@ -142,6 +142,16 @@ scenario('bumping past the max shipped version covers changes', 0, (root) => {
   fs.appendFileSync(path.join(root, 'css/style.css'), 'h1{}\n');
   fs.writeFileSync(path.join(root, 'sw.js'), sw('v6'));
 });
+scenario('rollback chain v14 -> v9 -> v10: shell change + v11 still fails (max is v14)', 1, (root) => {
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v14'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'bump v14']);
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v9'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'rollback v9']);
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v10'));
+  git(root, ['add', '.']); git(root, ['commit', '-q', '-m', 'bump v10']);
+  fs.appendFileSync(path.join(root, 'css/style.css'), 'h1{}\n');
+  fs.writeFileSync(path.join(root, 'sw.js'), sw('v11'));
+});
 ok('--gate-only refuses --bump-sw without mutating sw.js', () => {
   const root = makeRepo();
   try {

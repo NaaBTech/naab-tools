@@ -435,6 +435,12 @@ export function initNavigation() {
       if (!sidebar) return;
       const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
       const hidden = isMobile && !sidebar.classList.contains('open');
+      // Resizing to mobile with focus inside the (desktop-visible) sidebar
+      // would strand focus in an inert/aria-hidden subtree — hand it to
+      // the hamburger before inerting.
+      if (hidden && hamburger && sidebar.contains(document.activeElement)) {
+        try { hamburger.focus({ preventScroll: true }); } catch { hamburger.focus(); }
+      }
       if ('inert' in sidebar) {
         if (hidden) sidebar.setAttribute('inert', '');
         else sidebar.removeAttribute('inert');
@@ -520,9 +526,12 @@ export function initNavigation() {
     // Strict '1' only — matches init.js and theme.js: truthy garbage (e.g. a
     // crafted "false") must not dismiss the banner forever.
     if (oldKey === '1') {
-      storageSet('naab_ethical_dismissed', '1');
-      // One-way migration: drop the legacy key (same rule as theme.js).
-      storageRemove('psak-ethical-dismissed');
+      // One-way migration: drop the legacy key only once the new key is
+      // actually persisted — if storageSet fails (quota/blocked), removing
+      // the legacy key would lose the dismissal entirely.
+      if (storageSet('naab_ethical_dismissed', '1')) {
+        storageRemove('psak-ethical-dismissed');
+      }
       document.documentElement.classList.add('banner-dismissed');
       return true;
     }
@@ -694,6 +703,9 @@ export function initNavigation() {
     topbar.classList.toggle('topbar-scrolled', y > 8);
     const active = document.activeElement;
     const searchWrap = topbar.querySelector('.tool-search');
+    // Keep visible while actively typing in the search field; other topbar
+    // buttons (e.g. #mobileSearchBtn after Escape closes search) must not
+    // pin the bar open on scroll. Tabbing into topbar reveals it via focusin.
     const searchFocused = !!(active && searchWrap && searchWrap.contains(active));
     const keepVisible =
       y <= 16 ||
@@ -833,6 +845,10 @@ export function resyncSidebarInert() {
     const isMobile = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
     const hidden = isMobile && !sidebar.classList.contains('open');
     if (!hidden) return;
+    const hamburger = document.getElementById('hamburger');
+    if (hamburger && sidebar.contains(document.activeElement)) {
+      try { hamburger.focus({ preventScroll: true }); } catch { hamburger.focus(); }
+    }
     hideSidebarForMobile(sidebar);
   } catch { /* best-effort */ }
 }

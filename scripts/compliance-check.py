@@ -198,6 +198,23 @@ def _is_external_pr(is_fork: bool, pr_association: str | None) -> bool:
         return True
     return (pr_association or "").strip().upper() not in INTERNAL_ASSOCIATIONS
 
+def _trailer_block(body: str) -> str:
+    """The commit-message trailer block: the LAST paragraph only.
+    A Signed-off-by / Co-authored-by line quoted in an earlier body
+    paragraph (release notes, a revert explanation, a pasted log) is
+    prose, not a trailer, and must neither satisfy DCO nor register a
+    co-author identity for the anti-spoofing check."""
+    lines = body.rstrip().splitlines()
+    start = 0
+    for i, ln in enumerate(lines):
+        if not ln.strip():
+            start = i + 1
+    # A commit message with no blank line separator has no trailer block
+    # (prevents a single-line subject "Signed-off-by: ..." from satisfying DCO).
+    if start == 0:
+        return ""
+    return "\n".join(lines[start:])
+
 def _dco_matches(signoff_emails: list[str], author_email: str, committer_email: str) -> bool:
     """A Signed-off-by trailer only counts when its email matches the
     commit author or committer — signing off as somebody else certifies
@@ -223,7 +240,13 @@ def verify_pr_commits(
     """Inspects PR commit authors and co-authors for anti-spoofing and DCO sign-offs."""
     local_errors: list[str] = []
     target_root = repo_root or ROOT
-    head_ref = pr_head or "HEAD"
+    head_ref = "HEAD" if pr_head is None else pr_head
+    if not (pr_base or "").strip() or not head_ref.strip():
+        # An explicitly empty --check-pr-base '' (e.g. an unset CI
+        # variable) must fail, never silently skip provenance checks.
+        err = "Refusing empty git ref for PR verification (check --check-pr-base/--check-pr-head)."
+        fail(err)
+        return [err]
     if pr_base.startswith("-") or head_ref.startswith("-"):
         err = f"Refusing invalid git ref starting with '-': {pr_base!r} / {head_ref!r}"
         fail(err)
@@ -257,9 +280,10 @@ def verify_pr_commits(
                 authors_to_check.add(committer_email.lower())
 
             signoff_emails: list[str] = []
-            for m_co in re.finditer(r'co-authored-by:\s*(.+?)<([^>]+)>', body, re.IGNORECASE):
+            trailers = _trailer_block(body)
+            for m_co in re.finditer(r'^co-authored-by:\s*(.+?)<([^>]+)>', trailers, re.IGNORECASE | re.MULTILINE):
                 authors_to_check.add(m_co.group(2).strip().lower())
-            for m_so in re.finditer(r'signed-off-by:\s*(.+?)<([^>]+)>', body, re.IGNORECASE):
+            for m_so in re.finditer(r'^signed-off-by:\s*(.+?)<([^>]+)>', trailers, re.IGNORECASE | re.MULTILINE):
                 signoff_emails.append(m_so.group(2).strip())
             has_dco = _dco_matches(signoff_emails, author_email, committer_email)
             if signoff_emails and not has_dco:
@@ -461,8 +485,22 @@ def run_self_tests() -> bool:
     else:
         print("  ok: [Scenario] DCO sign-off email must match author/committer -> As expected")
 
+    # Scenario 9: trailers count only in the trailer block (last paragraph)
+    _quoted = ("fix: thing\n\nReverts a commit that carried:\n"
+               "Signed-off-by: Someone <author@example.com>\n\n"
+               "No trailer block on this commit itself.\n")
+    _real = "fix: thing\n\nBody text.\n\nSigned-off-by: Someone <author@example.com>\n"
+    if "Signed-off-by" in _trailer_block(_quoted):
+        print("  FAIL: [Scenario] Quoted sign-off in body prose -> counted as trailer")
+        test_failures += 1
+    elif "Signed-off-by" not in _trailer_block(_real):
+        print("  FAIL: [Scenario] Real trailer-block sign-off -> not recognised")
+        test_failures += 1
+    else:
+        print("  ok: [Scenario] DCO/co-author trailers only in trailer block -> As expected")
+
     if test_failures == 0:
-        print("SUCCESS: All 8 security & compliance self-tests passed cleanly.\n")
+        print("SUCCESS: All 9 security & compliance self-tests passed cleanly.\n")
         return True
     else:
         print(f"FAILED: {test_failures} self-test scenario(s) failed.\n")
@@ -486,7 +524,7 @@ def main() -> None:
     check_license_integrity()
     check_source_headers()
     check_no_contractual_infrastructure()
-    if args.check_pr_base:
+    if args.check_pr_base is not None:
         verify_pr_commits(args.check_pr_base, args.pr_author, args.pr_association, args.is_fork, args.check_pr_head)
     check_legal_policies()
     check_repo_documentation()

@@ -102,8 +102,12 @@ export function isPrivateIpTarget(v) {
     if (h[0] === 0x2001 && h[1] === 0x0002 && h[2] === 0) return true;
     if (h[0] === 0x2001 && h[1] === 0x0db8) return true;
     if (h[0] === 0x3fff && (h[1] & 0xf000) === 0) return true;
-    // Teredo (2001::/32, RFC 4380) XOR-encodes the client IPv4 in the last 32 bits.
+    // Teredo (2001::/32, RFC 4380) embeds the server IPv4 in plain form in
+    // bits 32-63 and XOR-encodes the client IPv4 in the last 32 bits; a
+    // private address in either position is a private target.
     if (h[0] === 0x2001 && h[1] === 0x0000) {
+      const srv = ((h[2] << 16) | h[3]) >>> 0;
+      if (isPrivateIpTarget(`${(srv >>> 24) & 255}.${(srv >>> 16) & 255}.${(srv >>> 8) & 255}.${srv & 255}`)) return true;
       const n = (((h[6] ^ 0xffff) << 16) | (h[7] ^ 0xffff)) >>> 0;
       if (isPrivateIpTarget(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`)) return true;
     }

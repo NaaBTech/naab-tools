@@ -56,7 +56,7 @@ function normalizeCronAliases(str, isMonth = false, isDow = false) {
 /**
  * Parses a single cron field into an array of matching integer values
  */
-function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = false) {
+function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = false, allowQuestion = false) {
   const normalized = normalizeCronAliases(fieldStr.trim(), isMonth, isDow);
   if (!normalized) throw new Error('Field cannot be empty');
 
@@ -83,7 +83,16 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
     let start = minVal;
     let end = maxVal;
 
-    if (rangePart === '*' || rangePart === '?') {
+    if (rangePart === '?') {
+      // '?' ("no specific value") is a Quartz day-field marker only — it
+      // has no meaning in minute/hour/month, where it silently behaved
+      // like '*' ('? ? ? ? ?' parsed as every minute).
+      if (!allowQuestion) {
+        throw new Error("'?' is only allowed in the day-of-month and day-of-week fields");
+      }
+      start = minVal;
+      end = maxVal;
+    } else if (rangePart === '*') {
       start = minVal;
       end = maxVal;
     } else if (rangePart.includes('-')) {
@@ -128,7 +137,10 @@ function parseFieldNumbers(fieldStr, minVal, maxVal, isMonth = false, isDow = fa
         for (let k = 0; k < length; k += step) addVal((s0 + k) % 7);
       } else {
         const span = maxVal - minVal + 1;
-        const length = (maxVal - start) + (end - minVal) + 1;
+        // Inclusive count of both arms: start..maxVal plus minVal..end.
+        // The old +1 dropped the final wrapped value (months 12-1 gave
+        // [12] instead of [1, 12]; minutes 50-10 lost the 10).
+        const length = (maxVal - start + 1) + (end - minVal + 1);
         for (let k = 0; k < length; k += step) {
           addVal(minVal + ((start - minVal + k) % span));
         }
@@ -165,9 +177,9 @@ export function parseCron(expr) {
   try {
     const minutes = parseFieldNumbers(parts[0], 0, 59);
     const hours = parseFieldNumbers(parts[1], 0, 23);
-    const dom = parseFieldNumbers(parts[2], 1, 31);
+    const dom = parseFieldNumbers(parts[2], 1, 31, false, false, true);
     const months = parseFieldNumbers(parts[3], 1, 12, true);
-    const dow = parseFieldNumbers(parts[4], 0, 7, false, true);
+    const dow = parseFieldNumbers(parts[4], 0, 7, false, true, true);
 
     return {
       valid: true,
@@ -183,6 +195,24 @@ export function parseCron(expr) {
   } catch (err) {
     return { valid: false, error: err.message || 'Syntax error' };
   }
+}
+
+/**
+ * True when the schedule can never fire because the selected day-of-month
+ * does not exist in any selected month (0 0 31 2 *, 0 0 31 4,6,9,11 *).
+ * February counts as 29 days (leap years), so 0 0 29 2 * does occur. When
+ * both day fields are restricted the OR rule lets day-of-week rescue an
+ * impossible date (0 0 31 2 1 fires on February Mondays), and a star-led
+ * day field ANDs — but any real month/day lands on every weekday in some
+ * year, so only the month/day existence check decides.
+ */
+export function cronNeverOccurs(expr) {
+  const res = parseCron(expr);
+  if (!res.valid) return false;
+  const isStarField = (f) => typeof f === 'string' && (f.startsWith('*') || f.startsWith('?'));
+  if (!isStarField(res.fields.dom) && !isStarField(res.fields.dow)) return false;
+  const maxDay = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return !res.parsed.months.some((m) => res.parsed.dom.some((d) => d <= maxDay[m - 1]));
 }
 
 function fmtHour12Padded(h) {
@@ -205,7 +235,12 @@ export function explainCron(expr) {
   const month = normWild(res.fields.month);
   const dow = normWild(res.fields.dow);
   const isInt = (s) => /^\d+$/.test(s);
-  const stepMatch = (s) => /^[*?]\/(\d+)$/.exec(s);
+  // Steps are numbers: '*/01' is every 1, not "every 01" — normalize the
+  // captured digits before comparing/printing (parseCron already does).
+  const stepMatch = (s) => {
+    const m = /^[*?]\/(\d+)$/.exec(s);
+    return m ? String(Number(m[1])) : null;
+  };
   const minuteStep = stepMatch(minute);
   const hourStep = stepMatch(hour);
   const domStep = stepMatch(dom);
@@ -214,19 +249,19 @@ export function explainCron(expr) {
 
   // Time explanation
   let timeStr = '';
-  if ((minute === '*' || (minuteStep && minuteStep[1] === '1')) && hour === '*') {
+  if ((minute === '*' || (minuteStep === '1')) && hour === '*') {
     timeStr = 'Every minute';
   } else if (minuteStep && hour === '*') {
-    timeStr = `Every ${minuteStep[1]} minutes`;
+    timeStr = `Every ${minuteStep} minutes`;
   } else if (minuteStep && hour !== '*') {
-    const unit = minuteStep[1] === '1' ? 'Every minute' : `Every ${minuteStep[1]} minutes`;
+    const unit = minuteStep === '1' ? 'Every minute' : `Every ${minuteStep} minutes`;
     timeStr = hourRangeMatch
       ? `${unit}, between ${fmtHour12Padded(Number(hourRangeMatch[1]))} and ${fmtHour12Padded(Number(hourRangeMatch[2]))}`
       : `${unit}, during hour ${hour}`;
-  } else if (minute === '0' && (hour === '*' || (hourStep && hourStep[1] === '1'))) {
+  } else if (minute === '0' && (hour === '*' || (hourStep === '1'))) {
     timeStr = 'Every hour, on the hour';
   } else if (minute === '0' && hourStep) {
-    timeStr = `Every ${hourStep[1]} hours, on the hour`;
+    timeStr = `Every ${hourStep} hours, on the hour`;
   } else if (isInt(hour) && isInt(minute)) {
     const h = Number(hour);
     const m = Number(minute);
@@ -251,9 +286,17 @@ export function explainCron(expr) {
   // day" next to a restricted dow would contradict the AND day rule).
   let domStr = '';
   if (dom !== '*' && res.parsed.dom.length < 31) {
-    domStr = domStep
-      ? (domStep[1] === '1' ? '' : `every ${domStep[1]} days`)
-      : `on day ${dom} of the month`;
+    if (domStep === '1') {
+      domStr = '';
+    } else if (domStep === '2') {
+      // '*/2' selects odd-numbered days and resets every month (Jan 31 is
+      // followed by Feb 1) — "every 2 days" promised a continuous cycle.
+      domStr = 'on odd-numbered days of the month';
+    } else if (domStep) {
+      domStr = `on days ${res.parsed.dom.join(', ')} of the month`;
+    } else {
+      domStr = `on day ${dom} of the month`;
+    }
   }
 
   // Month
@@ -261,7 +304,7 @@ export function explainCron(expr) {
   if (month !== '*') {
     const normMonth = normalizeCronAliases(month, true, false);
     if (monStep) {
-      monStr = monStep[1] === '1' ? 'every month' : `every ${monStep[1]} months`;
+      monStr = monStep === '1' ? 'every month' : `every ${monStep} months`;
     } else if (isInt(normMonth)) {
       const mNum = Number(normMonth);
       monStr = (mNum >= 1 && mNum <= 12) ? `in ${MONTH_NAMES[mNum - 1]}` : `in month ${month}`;
@@ -272,10 +315,10 @@ export function explainCron(expr) {
 
   // Day of week
   let dowStr = '';
-  const dowStepMatch = /^[*?]\/(\d+)$/.exec(dow);
+  const dowStepMatch = stepMatch(dow);
   if (dow === '*' || res.parsed.dow.length >= 7) {
     dowStr = ''; // full week selected (e.g. *,1) — no restriction to name
-  } else if (dowStepMatch && dowStepMatch[1] === '1') {
+  } else if (dowStepMatch === '1') {
     dowStr = ''; // */1 dow is unrestricted for wording purposes (see dom)
   } else if (dowStepMatch) {
     // Name the actual days the step selects (*/2 -> Sun/Tue/Thu/Sat) instead
@@ -319,10 +362,15 @@ export function explainCron(expr) {
     return `${timeStr}, ${domStr}${mid}, or ${dowStr} (either day field matching is enough).`;
   }
   const qualifiers = [domStr, monStr, dowStr].filter(Boolean);
-  if (qualifiers.length > 0) {
-    return `${timeStr}, ${qualifiers.join(', ')}.`;
+  const base = qualifiers.length > 0
+    ? `${timeStr}, ${qualifiers.join(', ')}.`
+    : `${timeStr}.`;
+  // Impossible date (Feb 31): the explanation must not read like a real
+  // schedule while the next-runs list stays empty forever.
+  if (cronNeverOccurs(expr)) {
+    return `${base} Warning: this schedule never occurs — the selected day-of-month does not exist in the selected month(s).`;
   }
-  return `${timeStr}.`;
+  return base;
 }
 
 /**
@@ -463,7 +511,9 @@ export function initCrontabTool() {
     const nextRuns = getNextCronRuns(expr, new Date(), 5);
     if (cronNextRuns) {
       if (nextRuns.length === 0) {
-        cronNextRuns.innerHTML = '<li class="u-dim">No upcoming execution times found.</li>';
+        cronNextRuns.innerHTML = cronNeverOccurs(expr)
+          ? '<li class="u-dim">This schedule never occurs (the selected day does not exist in the selected month).</li>'
+          : '<li class="u-dim">No upcoming execution times found.</li>';
       } else {
         cronNextRuns.innerHTML = nextRuns.map((d) => {
           const iso = d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';

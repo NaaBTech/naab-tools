@@ -47,6 +47,13 @@ import { fileURLToPath } from 'node:url';
 import { isValidIsoDate } from './iso-date.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Reject unknown extra arguments: `verify-deploy.mjs <origin> --strict`
+// previously ignored the flag the operator believed was in force.
+if (process.argv.length > 3) {
+  console.error(`verify-deploy: unknown extra argument(s): ${process.argv.slice(3).join(' ')}`);
+  console.error('usage: node scripts/verify-deploy.mjs [origin]');
+  process.exit(1);
+}
 const DEFAULT_ORIGIN = 'https://naabtools.ir';
 let origin = (process.argv[2] || process.env.DEPLOY_URL || DEFAULT_ORIGIN).replace(/\/+$/, '');
 // Origin allowlist: an https origin whose host is a DNS name (labels with a
@@ -152,9 +159,13 @@ async function get(path, init = {}, { allowRedirect = true } = {}) {
     throw err;
   }
   let body = '';
+  let bodyBytes = Buffer.alloc(0);
   if (init.method !== 'HEAD') {
     try {
-      body = await res.text();
+      // Bytes first, text derived: byte-parity over PNG/ICO precache
+      // entries must compare real bytes, not lossy UTF-8 decodings.
+      bodyBytes = Buffer.from(await res.arrayBuffer());
+      body = bodyBytes.toString('utf8');
     } catch (e) {
       // Body-stream failures (reset mid-download, timeout) are environmental
       // like connect failures — classify them the same way instead of
@@ -164,7 +175,7 @@ async function get(path, init = {}, { allowRedirect = true } = {}) {
       throw err;
     }
   }
-  return { res, body, status: res.status, headers: res.headers, finalUrl: current.href, finalOrigin: current.origin };
+  return { res, body, bodyBytes, status: res.status, headers: res.headers, finalUrl: current.href, finalOrigin: current.origin };
 }
 
 async function check(name, fn) {
@@ -246,25 +257,60 @@ function localFile(rel) {
     return null; // verifier run outside a repo checkout: local parity skipped
   }
 }
+function localBytes(rel) {
+  try {
+    return readFileSync(resolve(ROOT, rel));
+  } catch {
+    return null;
+  }
+}
 const norm = (s) => String(s).replace(/\r\n/g, '\n');
 const sha256 = (s) => createHash('sha256').update(norm(s)).digest('hex');
+// Text assets compare CRLF-normalized (Windows working copies); binary
+// assets (PNG/ICO precache entries) compare byte-exact.
+const TEXT_EXT = /\.(?:html|css|js|mjs|cjs|json|webmanifest|svg|txt|xml)$/i;
+const parityDigest = (buf, path) => createHash('sha256')
+  .update(TEXT_EXT.test(path) ? norm(buf.toString('utf8')) : buf).digest('hex');
 
 /** Compare a deployed asset's bytes to the local file. Assets are served
  *  byte-identical on GitHub Pages/plain static hosts, so a mismatch means the
  *  deployment is stale or was built from different sources. */
 async function checkLocalParity(path) {
-  const local = localFile(path.replace(/^\//, ''));
+  const local = localBytes(path.replace(/^\//, ''));
   if (local === null) {
     warn(`deployed bytes match local ${path}`, 'local file unavailable (verifier run outside the repo) — parity skipped');
     return;
   }
-  const { res, body } = await get(path);
+  const { res, bodyBytes } = await get(path);
   if (res.status !== 200) {
     bad(`deployed bytes match local ${path}`, `status=${res.status}`);
     return;
   }
-  if (sha256(body) === sha256(local)) ok(`deployed bytes match local ${path}`);
+  if (parityDigest(bodyBytes, path) === parityDigest(local, path)) ok(`deployed bytes match local ${path}`);
   else bad(`deployed bytes match local ${path}`, 'deployed SHA-256 differs from the repository file — stale or partial deploy (re-check after redeploying)');
+}
+
+/** Every unique APP_SHELL file (+ sw.js itself) as a deployed path:
+ *  './' and './encoder/' map to their index.html. A six-file sample let
+ *  a partial deploy ship stale tool modules/pages unnoticed. */
+function parityPaths() {
+  const fallback = ['/css/style.css', '/js/app.js', '/js/core/init.js',
+    '/js/tools/hash.js', '/index.html', '/assets/manifest.webmanifest', '/sw.js'];
+  const sw = localFile('sw.js');
+  if (sw === null) return fallback;
+  const block = /const APP_SHELL = \[([\s\S]*?)\];/.exec(sw);
+  if (!block) return fallback;
+  const stripped = block[1].replace(/\/\/[^\n]*/g, '');
+  const entries = [...stripped.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+  if (!entries.length) return fallback;
+  const paths = new Set(['/sw.js']);
+  for (const e of entries) {
+    let rel = e.startsWith('./') ? e.slice(2) : e.replace(/^\//, '');
+    if (rel === '') rel = 'index.html';
+    else if (rel.endsWith('/')) rel += 'index.html';
+    paths.add('/' + rel);
+  }
+  return [...paths];
 }
 
 console.log(`== NaaB deploy check: ${origin} ==\n`);
@@ -277,21 +323,37 @@ await check('home page', async () => {
   const ct = res.headers.get('content-type') || '';
   if (/text\/html/i.test(ct)) ok('home page content-type is HTML');
   else bad('home page content-type is HTML', `got "${ct}"`);
-  // Strip HTML comments (repeatedly, incl. --!>) before canonical, meta CSP
-  // and <title> checks so a commented-out policy or tag cannot mask a live one.
-  let bodyNc = body;
-  for (let prev; prev !== bodyNc; ) {
-    prev = bodyNc;
-    bodyNc = bodyNc.replace(/<!--[\s\S]*?--!?>/g, '');
+  // Linear single-pass HTML comment stripper (handles --!>, <!-->, <!--->,
+  // and unterminated <!--) — avoids regex backtracking on adversarial input.
+  let bodyNc = '';
+  for (let i = 0; i < body.length; ) {
+    const start = body.indexOf('<!--', i);
+    if (start === -1) { bodyNc += body.slice(i); break; }
+    bodyNc += body.slice(i, start);
+    if (body[start + 4] === '>') { i = start + 5; continue; }
+    if (body.slice(start + 4, start + 6) === '->') { i = start + 6; continue; }
+    let j = start + 4;
+    let end = -1;
+    while (j < body.length) {
+      const dash = body.indexOf('--', j);
+      if (dash === -1) break;
+      if (body[dash + 2] === '>') { end = dash + 3; break; }
+      if (body[dash + 2] === '!' && body[dash + 3] === '>') { end = dash + 4; break; }
+      j = dash + 1;
+    }
+    if (end === -1) break;
+    i = end;
   }
-  const canon = /<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i.exec(bodyNc) || /<link[^>]+href="([^"]+)"[^>]+rel="canonical"/i.exec(bodyNc);
-  if (canon && /^https?:\/\//i.test(canon[1])) {
+  const canon = /<link\b[^>]*\brel\s*=\s*(?:["']canonical["']|canonical(?=[\s/>]))[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>"']+))/i.exec(bodyNc)
+    || /<link\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>"']+))[^>]*\brel\s*=\s*(?:["']canonical["']|canonical(?=[\s/>]))/i.exec(bodyNc);
+  const canonUrl = canon ? (canon[1] || canon[2] || canon[3] || '') : '';
+  if (canonUrl && /^https?:\/\//i.test(canonUrl)) {
     // Loopback previews serve the production canonical by design (same as the
     // sitemap URL check): verify presence there, exact root origin match in production.
-    if (isLoopback || canon[1] === origin + '/') ok('canonical URL present');
-    else bad('canonical URL matches the deployed origin', `canonical points at "${canon[1]}"`);
+    if (isLoopback || canonUrl === origin + '/') ok('canonical URL present');
+    else bad('canonical URL matches the deployed origin', `canonical points at "${canonUrl}"`);
   } else bad('canonical URL present');
-  const metaCsps = [...bodyNc.matchAll(/<meta[^>]+http-equiv=(["'])Content-Security-Policy\1[^>]*>/gi)];
+  const metaCsps = [...bodyNc.matchAll(/<meta\b[^>]*\bhttp-equiv\s*=\s*(?:(["'])Content-Security-Policy\1|Content-Security-Policy(?=[\s/>]))[^>]*>/gi)];
   if (metaCsps.length !== 1) bad('meta CSP present exactly once', `found ${metaCsps.length}`);
   else {
     const cm = /content=(["'])([\s\S]*?)\1/i.exec(metaCsps[0][0]);
@@ -321,10 +383,7 @@ for (const [path, expect] of [
 }
 
 // --- local parity: the deployment must be the repo's bytes ---------------
-for (const p of [
-  '/css/style.css', '/js/app.js', '/js/core/init.js', '/js/tools/hash.js',
-  '/index.html', '/assets/manifest.webmanifest',
-]) {
+for (const p of parityPaths()) {
   await check(`deployed bytes match local ${p}`, () => checkLocalParity(p));
 }
 
@@ -372,8 +431,22 @@ await check('robots.txt', async () => {
   const { res, body } = await get('/robots.txt');
   if (res.status !== 200) return bad('robots.txt returns 200', `status=${res.status}`);
   ok('robots.txt returns 200');
-  if (/^\s*Sitemap:\s*https?:\/\//im.test(body)) ok('robots.txt points at the sitemap');
-  else bad('robots.txt points at the sitemap');
+  // Exact production pointer, exactly once: a foreign Sitemap: line (or
+  // a second one) sends crawlers to somebody else's URL list, and
+  // Disallow: / deindexes the whole site. Both are hard failures on any
+  // host, loopback included (the file served is the production file).
+  const sitemapLines = body.split(/\r?\n/).map((l) => l.trim())
+    .filter((l) => /^sitemap:/i.test(l));
+  if (sitemapLines.length === 1 && sitemapLines[0] === 'Sitemap: https://naabtools.ir/sitemap.xml') {
+    ok('robots.txt points at the production sitemap exactly');
+  } else {
+    bad('robots.txt points at the production sitemap exactly',
+      `found ${JSON.stringify(sitemapLines)}`);
+  }
+  const robotsNoComments = body.split(/\r?\n/).map((l) => l.replace(/#.*$/, '').trim());
+  if (robotsNoComments.some((l) => /^Disallow:\s*\/(?:\*|\s|$)/i.test(l))) {
+    bad('robots.txt does not Disallow: /', 'the whole site is deindexed');
+  } else ok('robots.txt does not Disallow: /');
 });
 
 await check('security.txt', async () => {
@@ -412,10 +485,51 @@ await check('service worker', async () => {
   // Bare "must-revalidate" paired with a long max-age still caches sw.js fresh
   // for the entire max-age window. Require no-cache/no-store or max-age=0
   // (and reject conflicting positive max-age unless no-cache/no-store overrides it).
-  const hasRevalidateDirective = /\b(?:no-cache|no-store)\b/i.test(cc);
-  const hasZeroMaxAge = /\bmax-age=0\b/i.test(cc);
-  const hasPositiveMaxAge = /\bmax-age=[1-9]\d*\b/i.test(cc);
-  if (hasRevalidateDirective || (hasZeroMaxAge && !hasPositiveMaxAge)) ok('sw.js is not long-cached');
+  // Parse directives, don't substring-match: qualified no-cache="Field"
+  // only revalidates that field, x-no-cache is a different directive, and
+  // s-maxage lets a shared cache/CDN serve sw.js stale for its whole window.
+  // Quote-aware RFC 9110 Cache-Control tokenizer: prevents no-cache="a, no-cache",
+  // max-age=0, max-age=86400, and empty max-age="" bypasses.
+  const ccParts = [];
+  let tok = '';
+  let inQ = false;
+  for (let i = 0; i < cc.length; i++) {
+    const ch = cc[i];
+    if (inQ) {
+      if (ch === '\\' && i + 1 < cc.length) { tok += ch + cc[++i]; continue; }
+      if (ch === '"') inQ = false;
+      tok += ch;
+    } else if (ch === '"') {
+      inQ = true;
+      tok += ch;
+    } else if (ch === ',') {
+      if (tok.trim()) ccParts.push(tok.trim());
+      tok = '';
+    } else {
+      tok += ch;
+    }
+  }
+  if (tok.trim()) ccParts.push(tok.trim());
+  const directives = ccParts.map((d) => {
+    const eq = d.indexOf('=');
+    if (eq === -1) return { name: d.toLowerCase(), value: null };
+    const name = d.slice(0, eq).trim().toLowerCase();
+    let val = d.slice(eq + 1).trim();
+    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      val = val.slice(1, -1).replace(/\\(.)/g, '$1');
+    }
+    return { name, value: val };
+  });
+  const hasBare = (name) => directives.some((d) => d.name === name && d.value === null);
+  const allAges = (name) => directives.filter((d) => d.name === name).map((d) => d.value);
+  const parseAge = (v) => (v !== null && /^\d+$/.test(v) ? Number(v) : NaN);
+  const maxAges = allAges('max-age').map(parseAge);
+  const sMaxAges = allAges('s-maxage').map(parseAge);
+  const badAge = maxAges.some((n) => Number.isNaN(n)) || sMaxAges.some((n) => Number.isNaN(n));
+  const freshWindow = maxAges.some((n) => n > 0) || sMaxAges.some((n) => n > 0);
+  const zeroMaxAge = maxAges.length > 0 && maxAges.every((n) => n === 0) && sMaxAges.every((n) => n === 0);
+  const revalidates = !badAge && (hasBare('no-cache') || hasBare('no-store') || zeroMaxAge);
+  if (revalidates && !(freshWindow && !hasBare('no-cache') && !hasBare('no-store'))) ok('sw.js is not long-cached');
   else if (EXPECT_HEADERS) bad('sw.js is not long-cached (strict headers)', cc ? `"${cc}"` : 'Cache-Control header absent on a host expected to set .htaccess/_headers rules');
   else warn('sw.js cache-control', cc ? `"${cc}" — deploys may take a day to reach clients` : 'header absent (host default); rely on the SW update check');
 });
@@ -453,11 +567,22 @@ await check('security headers', async () => {
     ['x-frame-options', /^DENY$/i, 'DENY'],
     ['x-content-type-options', /^nosniff$/i, 'nosniff'],
     ['referrer-policy', /^no-referrer$/i, 'no-referrer'],
+    ['strict-transport-security', /^max-age=31536000$/i, 'max-age=31536000'],
+    ['permissions-policy',
+      /^geolocation=\(\), camera=\(\), microphone=\(\), payment=\(\), usb=\(\), fullscreen=\(\), browsing-topics=\(\)$/i,
+      'geolocation=(), camera=(), microphone=(), payment=(), usb=(), fullscreen=(), browsing-topics=()'],
+    ['cross-origin-opener-policy', /^same-origin$/i, 'same-origin'],
+    ['x-permitted-cross-domain-policies', /^none$/i, 'none'],
+    ['origin-agent-cluster', /^\?1$/, '?1'],
   ];
   for (const [h, wantRe, want] of expectedHeaders) {
     const v = headers.get(h);
     if (v === null || v === undefined || v === '') {
-      if (EXPECT_HEADERS) bad(`${h} header present (strict headers)`, 'absent on a host expected to set .htaccess/_headers rules');
+      // .htaccess sends HSTS only over HTTPS (env=HTTPS) by design; its
+      // absence on a plaintext loopback preview is correct, not drift.
+      if (h === 'strict-transport-security' && !origin.startsWith('https://')) {
+        warn(`${h} header`, 'absent over plaintext HTTP (env=HTTPS) — verified on the https origin');
+      } else if (EXPECT_HEADERS) bad(`${h} header present (strict headers)`, 'absent on a host expected to set .htaccess/_headers rules');
       else warn(`${h} header`, 'absent (set by .htaccess/_headers on supporting hosts)');
     } else if (wantRe.test(v.trim())) ok(`${h} header value is ${want}`);
     else bad(`${h} header value is ${want}`, `got "${v}"`);

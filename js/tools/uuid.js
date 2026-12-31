@@ -13,7 +13,7 @@
 
 /**
  * NaaB Tools — UUID Generator Tool Module
- * RFC 9562 compliant UUIDv4 (random) and UUIDv7 (48-bit Unix-ms time-ordered + 74 random bits).
+ * RFC 9562 compliant UUIDv4 (random) and UUIDv7 (48-bit Unix-ms time-ordered + 62 random bits + monotonic counter).
  * Generates ONLY on explicit button click (no auto-generate on load/change).
  */
 
@@ -35,9 +35,28 @@ export function initUuidTool() {
   if (!uuidGenBtn) return;
   const uuidCopyBtn = $('uuidCopy');
 
+  // Version/quantity the displayed UUIDs were generated with; changing
+  // either marks them stale (note + Copy disabled) until regenerated.
+  // Hyphens/uppercase only reformat in place and never stale the output.
+  let uuidLastSnapshot = null;
+  let uuidStale = false;
   function syncUuidCopy() {
     const out = $('uuidOutput');
-    if (uuidCopyBtn) uuidCopyBtn.disabled = !out || out.classList.contains('empty') || !out.textContent.trim();
+    if (uuidCopyBtn) uuidCopyBtn.disabled = uuidStale || !out || out.classList.contains('empty') || !out.textContent.trim();
+  }
+  function setUuidStale(stale) {
+    uuidStale = !!stale;
+    const note = $('uuidStale');
+    if (note) note.classList.toggle('is-hidden', !uuidStale);
+    const out = $('uuidOutput');
+    if (out) out.classList.toggle('is-stale', uuidStale);
+    syncUuidCopy();
+  }
+  function syncUuidStale() {
+    if (!uuidLastSnapshot) { setUuidStale(false); return; }
+    const out = $('uuidOutput');
+    const cur = `${$('uuidVer')?.value || ''}|${$('uuidCount')?.value || ''}`;
+    setUuidStale(cur !== uuidLastSnapshot && !!out && !out.classList.contains('empty'));
   }
 
   function formatUuidBytes(b) {
@@ -170,7 +189,8 @@ export function initUuidTool() {
 
     out.textContent = results.join('\n');
     out.classList.remove('empty');
-    syncUuidCopy();
+    uuidLastSnapshot = `${ver}|${clamped}`;
+    setUuidStale(false);
     // Random outputs never leave the page except via Copy.
     if (!skipFocus) focusResult(out);
     toast(`${clamped} UUID${clamped > 1 ? 's' : ''} (${ver.toUpperCase()}) generated`);
@@ -188,16 +208,24 @@ export function initUuidTool() {
     });
   }
 
-  // NOTE: intentionally no change-listener on version/count and no initial
-  // generateUUIDs() call — output appears only after clicking Generate.
+  // NOTE: version/count changes never auto-generate — they only mark
+  // generated UUIDs stale. No initial generateUUIDs() call either: output
+  // appears only after clicking Generate.
+  for (const id of ['uuidVer', 'uuidCount']) {
+    const el = $(id);
+    if (el) {
+      el.addEventListener('input', syncUuidStale);
+      el.addEventListener('change', syncUuidStale);
+    }
+  }
 
   if ($('uuidCopy')) {
     $('uuidCopy').addEventListener('click', async () => {
       const outEl = $('uuidOutput');
       if (!outEl) return;
       const v = outEl.textContent;
-      if (!v || outEl.classList.contains('empty')) {
-        toast('Nothing to copy — click Generate UUIDs first');
+      if (uuidStale || !v || outEl.classList.contains('empty')) {
+        toast(uuidStale ? 'Version/quantity changed — generate again before copying' : 'Nothing to copy — click Generate UUIDs first');
         return;
       }
       const ok = await copyText(v);

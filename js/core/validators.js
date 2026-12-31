@@ -70,7 +70,9 @@ export function isIPv6(str) {
 export function isDomain(str) {
   if (typeof str !== 'string') return false;
   // Normalize a trailing-dot FQDN (example.com.) before validation
-  const s = str.trim().toLowerCase().replace(/\.+$/, '');
+  // Strip at most ONE trailing dot (FQDN root): "example.com.." keeps an
+  // empty final label and stays invalid instead of normalizing to valid.
+  const s = str.trim().toLowerCase().replace(/\.$/, '');
   if (!s || s.length > 253 || /\s/.test(s)) return false;
   // Reject purely numeric dotted strings (they are IPs, not domains)
   if (/^[0-9.]+$/.test(s)) return false;
@@ -88,9 +90,10 @@ export function isDomain(str) {
   };
   if (!labels.every(labelOk)) return false;
   const tld = labels[labels.length - 1];
-  // Letters (incl. Unicode IDN), or internationalized punycode (xn--...) which mixes letters,
-  // digits and hyphens but never starts/ends with one
-  if (!/^(?:[a-z\u00a1-\uffff]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/u.test(tld)) return false;
+  // Letters (incl. Unicode IDN with combining marks like .भारत / .ලංකා),
+  // or internationalized punycode (xn--...) which mixes letters, digits and
+  // hyphens without starting/ending with one.
+  if (!/^(?:\p{L}[\p{L}\p{M}]{1,62}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/u.test(tld)) return false;
   // DNS limits apply to the ENCODED (punycode) wire form, not JS characters:
   // a 58-char CJK label passes the char check above but encodes past 63 bytes.
   if (/[^\x00-\x7F]/.test(s)) {
@@ -113,7 +116,9 @@ export function isDomain(str) {
 // reverse-shell target must be a plain connectable hostname.
 export function isHostname(str) {
   if (typeof str !== 'string') return false;
-  const s = str.trim().toLowerCase().replace(/\.+$/, '');
+  // Strip at most ONE trailing dot (FQDN root): "example.com.." keeps an
+  // empty final label and stays invalid instead of normalizing to valid.
+  const s = str.trim().toLowerCase().replace(/\.$/, '');
   if (!s || s.length > 253 || /\s/.test(s)) return false;
   if (/^[0-9.]+$/.test(s)) return false;
   if (s === 'localhost') return true;

@@ -51,18 +51,22 @@ export const SHOT_FONT_PX = 15;
 export const SHOT_EXPORT_SCALE = 2;
 export const SHOT_MAX_PIXELS = 16000000;
 
+// Comment/gutter colors meet WCAG AA (>= 4.5:1) against codeBg in both
+// themes: Midnight #6E7F95 on #050811 = 4.89:1, Paper #667085 on #FFFFFF
+// = 4.97:1 (the previous #64748B / #8A94A6 measured 4.21 / 3.06). The
+// margin over 4.5 covers the gutter/sheen overlays painted over codeBg.
 export const SHOT_THEMES = {
   midnight: {
-    bg: '#0a0f19', gutter: '#64748B', plain: '#F1F5F9',
-    keyword: '#F43F5E', str: '#38BDF8', comment: '#64748B', num: '#38BDF8',
+    bg: '#0a0f19', gutter: '#6E7F95', plain: '#F1F5F9',
+    keyword: '#F43F5E', str: '#38BDF8', comment: '#6E7F95', num: '#38BDF8',
     chromeBg: '#111827', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#E2E8F0',
     grad: ['#1E293B', '#0F172A'], card: '#0A0F19', cardBorder: 'rgba(255,255,255,0.14)',
     codeBg: '#050811', gutterBg: 'rgba(255,255,255,0.015)', codeSheen: 'rgba(56,189,248,0.03)',
     chipBg: 'rgba(56,189,248,0.14)', chipText: '#38BDF8', foot: '#94A3B8', footSite: '#38BDF8',
   },
   paper: {
-    bg: '#FBFCFD', gutter: '#8A94A6', plain: '#131A24',
-    keyword: '#0B5FCC', str: '#067A46', comment: '#8A94A6', num: '#7C3AED',
+    bg: '#FBFCFD', gutter: '#667085', plain: '#131A24',
+    keyword: '#0B5FCC', str: '#067A46', comment: '#667085', num: '#7C3AED',
     chromeBg: '#E8EEF4', dotR: '#FF5F57', dotY: '#FEBC2E', dotG: '#28C840', title: '#131A24',
     grad: ['#DCE7F7', '#F2F5F8'], card: '#FBFCFD', cardBorder: '#E2E8F0',
     codeBg: '#FFFFFF', gutterBg: 'rgba(15,23,42,0.025)', codeSheen: 'rgba(11,95,204,0.025)',
@@ -220,7 +224,7 @@ function tokenizeCss(src, state) {
     if (rest.length >= 10 && rest.slice(0, 10).toLowerCase() === '!important') { push(rest.slice(0, 10), 'keyword'); i += 10; continue; }
     const hex = rest.match(/^#[0-9a-fA-F]{3,8}\b/);
     if (hex) { push(hex[0], 'number'); i += hex[0].length; continue; }
-    const num = rest.match(/^(-?\d+\.?\d*(?:[eE][+-]?\d+)?(?:%|(?:px|r?em|vh|vw|vmin|vmax|s|ms|deg)\b)?)/);
+    const num = rest.match(/^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?:%|(?:px|r?em|vh|vw|vmin|vmax|s|ms|deg)\b)?)/);
     if (num && num[0] && /[0-9]/.test(num[0])) { push(num[0], 'number'); i += num[0].length; continue; }
     push(src[i], 'plain');
     i++;
@@ -278,7 +282,7 @@ function tokenizeGeneric(src, { kws, ci, slash, hash, dashdash, blockComment = t
       i = Math.min(j, n);
       continue;
     }
-    const num = rest.match(/^(0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?)/);
+    const num = rest.match(/^(0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
     if (num) {
       push(num[0], 'number');
       i += num[0].length;
@@ -411,6 +415,21 @@ export function initCodeshotTool() {
   const shotClearBtn = $('shotClear');
   let shotRendered = false;
   let shotRerenderTimer = null;
+  // Render generation: bumped whenever the painted image stops being the
+  // current one (edit, clear, option change, new render). Export captures
+  // it before the async toBlob and aborts if it changed meanwhile, so a
+  // slow encode can never download/copy a superseded screenshot.
+  let shotRenderGen = 0;
+  // Filename auto-fill tracking: each accepted drop updates the filename
+  // unless the user typed their own (a value differing from the last
+  // auto-filled name). Clearing the field re-enables auto-fill.
+  let shotFileAutoName = '';
+  let shotFileManual = !!(shotFile && shotFile.value.trim());
+  if (shotFile) {
+    shotFile.addEventListener('input', () => {
+      shotFileManual = !!shotFile.value.trim() && shotFile.value !== shotFileAutoName;
+    });
+  }
 
   function cancelPendingRerender() {
     if (shotRerenderTimer) {
@@ -420,7 +439,11 @@ export function initCodeshotTool() {
   }
 
   function clearShotPreview() {
+    shotRenderGen++;
     cancelPendingRerender();
+    // The status badges (Truncated / errors) describe the cleared image —
+    // leaving them up next to a blank canvas is stale state.
+    if (shotStatus) clearChildren(shotStatus);
     try {
       if (shotCanvas && typeof shotCanvas.getContext === 'function') {
         const ctx = shotCanvas.getContext('2d');
@@ -457,6 +480,7 @@ export function initCodeshotTool() {
   }
 
   function render(skipFocus = false) {
+    shotRenderGen++;
     cancelPendingRerender();
     if (!shotCanvas || !shotCode) return false;
     const opts = currentOpts();
@@ -793,10 +817,15 @@ export function initCodeshotTool() {
   if (shotDownloadBtn) {
     shotDownloadBtn.addEventListener('click', async () => {
       if (!shotRendered) { toast('Render a preview first'); return; }
+      const gen = shotRenderGen;
       try {
         const blob = await new Promise((res, rej) => {
           shotCanvas.toBlob((b) => (b ? res(b) : rej(new Error('render failed'))), 'image/png');
         });
+        if (gen !== shotRenderGen || !shotRendered) {
+          toast('Preview changed — render again before downloading');
+          return;
+        }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -816,6 +845,7 @@ export function initCodeshotTool() {
   if (shotCopyPngBtn) {
     shotCopyPngBtn.addEventListener('click', async () => {
       if (!shotRendered) { toast('Render a preview first'); return; }
+      const gen = shotRenderGen;
       try {
         if (typeof ClipboardItem === 'undefined') {
           toast('Image copy not supported here — use Download PNG');
@@ -824,6 +854,10 @@ export function initCodeshotTool() {
         const blob = await new Promise((res, rej) => {
           shotCanvas.toBlob((b) => (b ? res(b) : rej(new Error('render failed'))), 'image/png');
         });
+        if (gen !== shotRenderGen || !shotRendered) {
+          toast('Preview changed — render again before copying');
+          return;
+        }
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         toast('Image copied!');
       } catch {
@@ -845,6 +879,8 @@ export function initCodeshotTool() {
   if (shotClearBtn) {
     shotClearBtn.addEventListener('click', () => {
       if (shotFile) shotFile.value = '';
+      shotFileAutoName = '';
+      shotFileManual = false;
       if (shotCode) {
         shotCode.value = '';
         shotCode.dispatchEvent(new Event('input', { bubbles: true }));
@@ -863,7 +899,8 @@ export function initCodeshotTool() {
     const rerender = () => {
       if (shotCode && shotCode.value.trim()) {
         // Any option change invalidates the current image actions until the
-        // debounced re-render finishes.
+        // debounced re-render finishes (and any in-flight export of it).
+        shotRenderGen++;
         shotRendered = false;
         syncShotActions();
         // Debounce: tokenize+layout+canvas is heavy (up to 20k chars/2000 rows);
@@ -882,8 +919,11 @@ export function initCodeshotTool() {
 
   attachFileDrop(shotCode, (text, file) => {
     shotCode.value = text;
-    if (shotFile && !shotFile.value && file && file.name) {
+    // Every accepted drop names the shot after its file — unless the user
+    // typed a filename of their own, which a drop must not clobber.
+    if (shotFile && file && file.name && !shotFileManual) {
       shotFile.value = file.name;
+      shotFileAutoName = file.name;
     }
     shotCode.dispatchEvent(new Event('input', { bubbles: true }));
     render();

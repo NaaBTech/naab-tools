@@ -53,7 +53,10 @@ function emitOp(op, v) {
     // site:https://example.com/ — strip the scheme (and a root-only
     // trailing slash); a real path is kept (site:example.com/admin).
     core = core.replace(/^https?:\/\//i, '').replace(/^([^/\s]+)\/$/, '$1');
-    if (!core) return '';
+    // A scheme-only or punctuation-only remainder ("https:///", "/",
+    // "https://?a=b") has no host: emitting site:/ or site:?a=b would
+    // produce a meaningless operator instead of dropping the field.
+    if (!core || /^[/:?#]/.test(core) || !/[\p{L}\p{N}]/u.test(core)) return '';
   } else if (op === 'filetype') {
     // filetype:.pdf — the leading dot is extension punctuation, not part
     // of the type Google matches.

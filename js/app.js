@@ -61,25 +61,54 @@ function safeInit(fn, name) {
   }
 }
 
+const TOOL_LOAD_ERROR_TEXT = 'Failed to load this tool (network error). Please reload the page.';
+const TOOL_ERROR_TARGETS = {
+  encInput: 'encOutput', hashGenBtn: 'hashResults', aesGo: 'aesStatus',
+  rsGen: 'rsOutput', dorkSearchBtn: 'dorkPreview', jwtDecodeBtn: 'jwtStatus',
+  lookupBtn: 'lookupStatus', cidrCalc: 'cidrStatus', jsonParse: 'jsonStatus',
+  tsNowBtn: 'tsUtc', pwGenerate: 'pwOutput', uuidGenerate: 'uuidOutput',
+  cronInput: 'cronExplanation', chmodOctal: 'chmodCommandOutput',
+  contactForm: 'contactStatus', rxTest: 'rxStatus', diffCompare: 'diffStatus',
+  shotGo: 'shotStatus',
+};
+
+const toolErrorSnapshots = new Map();
+
 function showToolLoadError(toolName) {
   try {
-    const map = {
-      encInput: 'encOutput', hashGenBtn: 'hashResults', aesGo: 'aesStatus',
-      rsGen: 'rsOutput', dorkSearchBtn: 'dorkPreview', jwtDecodeBtn: 'jwtStatus',
-      lookupBtn: 'lookupStatus', cidrCalc: 'cidrStatus', jsonParse: 'jsonStatus',
-      tsNowBtn: 'tsUtc', pwGenerate: 'pwOutput', uuidGenerate: 'uuidOutput',
-      cronInput: 'cronExplanation', chmodOctal: 'chmodCommandOutput',
-      contactForm: 'contactStatus', rxTest: 'rxStatus', diffCompare: 'diffStatus',
-      shotGo: 'shotStatus',
-    };
-    const targetId = map[toolName];
+    const targetId = TOOL_ERROR_TARGETS[toolName];
     const el = targetId && document.getElementById(targetId);
     if (el) {
-      el.textContent = 'Failed to load this tool (network error). Please reload the page.';
+      if (!toolErrorSnapshots.has(targetId) && el.textContent !== TOOL_LOAD_ERROR_TEXT) {
+        toolErrorSnapshots.set(targetId, { text: el.textContent, hadEmpty: el.classList.contains('empty') });
+      }
+      el.textContent = TOOL_LOAD_ERROR_TEXT;
       el.classList.add('empty');
+      // Announce to screen readers when the target element is not a live region.
+      const isLive = (el.hasAttribute('aria-live') && el.getAttribute('aria-live') !== 'off') ||
+        el.getAttribute('role') === 'status' || el.getAttribute('role') === 'alert';
+      if (!isLive) {
+        const sr = document.getElementById('srStatus');
+        if (sr) sr.textContent = TOOL_LOAD_ERROR_TEXT;
+      }
     } else {
       toast('Tool failed to load — please reload the page.');
     }
+  } catch { /* best-effort */ }
+}
+
+// Undo showToolLoadError when the import eventually arrives: restore the
+// original placeholder/class we saved, never clobbering tool output.
+function clearToolLoadError(toolName) {
+  try {
+    const targetId = TOOL_ERROR_TARGETS[toolName];
+    const el = targetId && document.getElementById(targetId);
+    const snap = targetId ? toolErrorSnapshots.get(targetId) : null;
+    if (el && el.textContent === TOOL_LOAD_ERROR_TEXT) {
+      el.textContent = snap ? snap.text : '';
+      el.classList.toggle('empty', snap ? snap.hadEmpty : false);
+    }
+    if (targetId) toolErrorSnapshots.delete(targetId);
   } catch { /* best-effort */ }
 }
 
@@ -89,28 +118,48 @@ async function initTools() {
     if (!document.getElementById(sentinel)) continue;
     // Import timeout: a hung module fetch (captive portal, flaky network)
     // must surface the reload hint instead of leaving counters/outputs
-    // stuck at placeholders forever.
+    // stuck at placeholders forever. The timeout only controls the error
+    // surface and how long initTools waits — a module that resolves LATE
+    // (slow but successful) still initializes and clears the error state
+    // instead of leaving a working tool dead behind a reload hint.
     const IMPORT_TIMEOUT_MS = 15000;
-    const withTimeout = (p) => {
-      let timer = null;
-      const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`timed out after ${IMPORT_TIMEOUT_MS}ms`)), IMPORT_TIMEOUT_MS);
-      });
-      // Clear the timer once the import settles — otherwise every fast load
-      // leaves a 15 s timer (and its rejection) dangling for the page life.
-      return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+    const importPromise = import(path);
+    let timedOut = false;
+    let initialized = false;
+    const initModule = (mod) => {
+      if (initialized) return;
+      if (typeof mod[fnName] !== 'function') {
+        console.error(`[NaaB] ${fnName} missing in ${path}`);
+        showToolLoadError(sentinel);
+        return;
+      }
+      if (timedOut) clearToolLoadError(sentinel);
+      initialized = true;
+      safeInit(mod[fnName], fnName);
     };
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`timed out after ${IMPORT_TIMEOUT_MS}ms`)), IMPORT_TIMEOUT_MS);
+    });
+    // Clear the timer once the import settles — otherwise every fast load
+    // leaves a 15 s timer (and its rejection) dangling for the page life.
+    importPromise.then(
+      (mod) => {
+        clearTimeout(timer);
+        if (timedOut && !initialized) {
+          initModule(mod);
+          // Counters were already refreshed when initTools settled at the
+          // timeout; sync them again now that the tool actually exists.
+          if (initialized) safeInit(refreshCounters, 'counters-refresh');
+        }
+      },
+      () => clearTimeout(timer)
+    );
     jobs.push(
-      withTimeout(import(path)).then(
-        (mod) => {
-          if (typeof mod[fnName] !== 'function') {
-            console.error(`[NaaB] ${fnName} missing in ${path}`);
-            showToolLoadError(sentinel);
-            return;
-          }
-          safeInit(mod[fnName], fnName);
-        },
+      Promise.race([importPromise, timeout]).then(
+        (mod) => initModule(mod),
         (err) => {
+          timedOut = true;
           console.error(`[NaaB] failed to load ${path}:`, err);
           showToolLoadError(sentinel);
         }

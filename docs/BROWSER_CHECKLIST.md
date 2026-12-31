@@ -48,7 +48,7 @@ keyboard + screen-reader pass in `docs/A11Y.md`.
 ## How to run
 
 ```bash
-python -m http.server 8123          # any static server; loopback counts as a secure context
+python -m http.server --bind 127.0.0.1 8123  # any static server; loopback counts as a secure context
 # then open http://127.0.0.1:8123 in each browser
 ```
 
