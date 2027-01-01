@@ -10,7 +10,9 @@ Please report security issues privately — do not open a public issue.
 - Machine-readable contact: https://naabtools.ir/.well-known/security.txt
 
 Include the affected page/tool, steps to reproduce, and the potential
-impact. We will acknowledge receipt within 72 hours and keep you updated on remediation.
+impact. Reports are acknowledged on a best-effort basis through the
+private advisory or email thread, with no binding SLA or response-time
+guarantee (see the organization [`SECURITY.md`](https://github.com/NaaBTech/.github/blob/main/SECURITY.md)).
 
 ## Scope
 

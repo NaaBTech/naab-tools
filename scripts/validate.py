@@ -464,22 +464,27 @@ else:
         fail(f"CHANGELOG.md has no '## [{_ver}]' entry for VERSION {_ver}")
     else:
         ok(f"CHANGELOG entry for {_ver}")
-# README version drift: badge, release link and the Versioning section
-# must all pin to VERSION (a bumped VERSION with a stale badge/release
-# link advertises the wrong release).
+# README version drift: badge, release link (when pinned to a tag) and
+# the Versioning section must match VERSION (a bumped VERSION with a
+# stale badge/release link advertises the wrong release).
 if re.fullmatch(r"\d+\.\d+\.\d+", _ver):
     _readme_ver = (ROOT / "README.md").read_text(encoding="utf-8") if (ROOT / "README.md").exists() else ""
     _ver_pins = [
-        (r"badge/version-(\d+\.\d+\.\d+)-", "README version badge"),
-        (r"\[Release v(\d+\.\d+\.\d+)\]\(https://github\.com/NaaBTech/naab-tools/releases/tag/v(\d+\.\d+\.\d+)\)", "README release link"),
-        (r"currently\s*\n?\s*\*\*`(\d+\.\d+\.\d+)`\*\*", "README versioning section"),
-        (r"git tag v(\d+\.\d+\.\d+)", "README git tag example"),
+        (r"badge/version-(\d+\.\d+\.\d+)-", "README version badge", True),
+        (r"\[Release v(\d+\.\d+\.\d+)\]\(https://github\.com/NaaBTech/naab-tools/releases/tag/v(\d+\.\d+\.\d+)\)", "README release link", False),
+        (r"currently\s*\n?\s*\*\*`(\d+\.\d+\.\d+)`\*\*", "README versioning section", True),
+        (r"git tag v(\d+\.\d+\.\d+)", "README git tag example", True),
     ]
-    for _pat, _label in _ver_pins:
+    for _pat, _label, _required in _ver_pins:
         _found = re.findall(_pat, _readme_ver)
         _flat = [g for tup in _found for g in (tup if isinstance(tup, tuple) else (tup,))]
         if not _flat:
-            fail(f"{_label} missing (must pin to VERSION {_ver})")
+            if _required:
+                fail(f"{_label} missing (must pin to VERSION {_ver})")
+            elif _label == "README release link" and not re.search(
+                r"\[Releases\]\(https://github\.com/NaaBTech/naab-tools/releases\)", _readme_ver
+            ):
+                fail(f"{_label} missing (expected Releases index link or pin to VERSION {_ver})")
         elif any(v != _ver for v in _flat):
             fail(f"{_label} drift: found {sorted(set(_flat))}, VERSION is {_ver}")
     ok(f"README version pins match VERSION {_ver} (badge, release link, versioning, tag)")
@@ -1005,7 +1010,7 @@ _PINNED_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=(), fullscreen=(), browsing-topics=()",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Strict-Transport-Security": "max-age=31536000",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Permitted-Cross-Domain-Policies": "none",
     "Origin-Agent-Cluster": "?1",
 }
@@ -1151,9 +1156,9 @@ try:
     if _hd_csp != _ht_csp:
         _diff = sorted(set(_hd_csp) ^ set(_ht_csp)) or sorted(k for k in _ht_csp if _hd_csp.get(k) != _ht_csp[k])
         fail(f"_headers CSP differs from .htaccess CSP in directive(s): {', '.join(_diff)}")
-    if not any(ln[:1].isspace() and re.match(r"(?i)Strict-Transport-Security:\s*max-age=31536000\b", ln.strip())
+    if not any(ln[:1].isspace() and re.match(r"(?i)Strict-Transport-Security:\s*max-age=31536000; includeSubDomains$", ln.strip())
                for ln in _htext.splitlines()):
-        fail("_headers missing HSTS (max-age=31536000)")
+        fail("_headers missing exact HSTS (max-age=31536000; includeSubDomains, no preload)")
 except NameError:
     fail("_headers check ran before fetch-host discovery (order drift?)")
 except Exception as e:

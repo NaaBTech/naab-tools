@@ -567,7 +567,7 @@ await check('security headers', async () => {
     ['x-frame-options', /^DENY$/i, 'DENY'],
     ['x-content-type-options', /^nosniff$/i, 'nosniff'],
     ['referrer-policy', /^no-referrer$/i, 'no-referrer'],
-    ['strict-transport-security', /^max-age=31536000$/i, 'max-age=31536000'],
+    ['strict-transport-security', /^max-age=31536000; includeSubDomains$/i, 'max-age=31536000; includeSubDomains'],
     ['permissions-policy',
       /^geolocation=\(\), camera=\(\), microphone=\(\), payment=\(\), usb=\(\), fullscreen=\(\), browsing-topics=\(\)$/i,
       'geolocation=(), camera=(), microphone=(), payment=(), usb=(), fullscreen=(), browsing-topics=()'],

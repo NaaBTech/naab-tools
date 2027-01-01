@@ -184,7 +184,7 @@ def check_no_contractual_infrastructure() -> None:
 # ---------------------------------------------------------------------------
 # 4. Commit Provenance, Anti-Spoofing & DCO Verification
 # ---------------------------------------------------------------------------
-MAINTAINER_EMAILS = {"mamad.mh11@gmail.com", "tools@naabtech.ir", "legal@naabtech.ir", "compliance@naabtech.ir", "security@naabtech.ir"}
+MAINTAINER_EMAILS = {"info@naabtech.ir", "tools@naabtech.ir", "legal@naabtech.ir", "compliance@naabtech.ir", "security@naabtech.ir"}
 
 INTERNAL_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
 
@@ -425,7 +425,7 @@ def run_self_tests() -> bool:
             test_failures += 1
 
     # Scenario 1: Legitimate maintainer commit
-    evaluate_scenario("Maintainer commit from main repo", ["mamad.mh11@gmail.com"], ["js/tools/encoder.js"], True, "NaaBTech", "OWNER", False, False)
+    evaluate_scenario("Maintainer commit from main repo", ["info@naabtech.ir"], ["js/tools/encoder.js"], True, "NaaBTech", "OWNER", False, False)
 
     # Scenario 2: External contributor commit with valid DCO sign-off
     evaluate_scenario("Verified external contributor with valid DCO", ["contributor@example.com"], ["js/tools/hash.js"], True, "ext-contributor", "CONTRIBUTOR", True, False)
