@@ -41,7 +41,7 @@ clients being stranded on that shell; if it did not, skipping to
 
 ### Changed
 
-- Org consistency: brand-kit README logo (in `docs/brand/`, outside the
+- Org consistency: NaaB Tech brand logo (in `docs/brand/`, outside the
   shipped shell — this item alone needed no service-worker bump), evergreen
   README subtitle, "Part of NaaB Tech" footer, and `.gitignore` /
   `.gitattributes` hygiene.

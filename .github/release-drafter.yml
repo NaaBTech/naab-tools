@@ -25,7 +25,10 @@ categories:
   - title: '📦 Dependencies & Tooling'
     when:
       label: 'dependencies'
-change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
+# No change-template: omitting it uses the built-in default, which works
+# on both Release Drafter v7.11.0 (currently pinned via dbc9c068) and v8.
+# Bumping to Release Drafter v8 happens after the newer `.github` commit
+# is pushed and pinned in `.github/workflows/release-drafter.yml`.
 change-title-escapes: '\<*_&'
 template: |
   ## What's Changed

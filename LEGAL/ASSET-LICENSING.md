@@ -30,6 +30,8 @@ The following visual assets are expressly excluded from the AGPLv3 software lice
 | Asset Path | Asset Description | Format & Dimensions | Copyright Status | Applicable License |
 | :--- | :--- | :--- | :--- | :--- |
 | `assets/logo.svg` | Official NaaB Tech Logo & Monogram | Vector SVG | &copy; 2026 NaaB Tech | Proprietary Brand Asset License |
+| `docs/brand/logo-dark.svg` | Official NaaB Tools README Logo (Dark Mode) | Vector SVG | &copy; 2026 NaaB Tech | Proprietary Brand Asset License |
+| `docs/brand/logo-light.svg` | Official NaaB Tools README Logo (Light Mode) | Vector SVG | &copy; 2026 NaaB Tech | Proprietary Brand Asset License |
 | `assets/favicon.svg` | Official NaaB Tools Browser Favicon | Vector SVG | &copy; 2026 NaaB Tech | Proprietary Brand Asset License |
 | `favicon.ico` | Multi-resolution legacy favicon | ICO (16x16, 32x32, 48x48) | &copy; 2026 NaaB Tech | Proprietary Brand Asset License |
 | `assets/apple-touch-icon.png` | iOS Home-Screen Webclip Icon | PNG (180&times;180 px) | &copy; 2026 NaaB Tech | Proprietary Brand Asset License |

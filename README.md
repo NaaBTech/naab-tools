@@ -24,7 +24,7 @@
   <img src="./assets/og-image.png" alt="NaaB Tools — Fast. Private. Browser-native. Free developer and security tools running 100% client-side." width="760">
 </a>
 
-**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.1.2](https://github.com/NaaBTech/naab-tools/releases/tag/v1.1.2)** · **[Security Policy](./SECURITY.md)** · **[راهنمای شروع سریع فارسی](./docs/QUICKSTART-fa.md)**
+**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Releases](https://github.com/NaaBTech/naab-tools/releases)** · **[Security Policy](./SECURITY.md)** · **[راهنمای شروع سریع فارسی](./docs/QUICKSTART-fa.md)**
 
 </div>
 
@@ -50,8 +50,8 @@ firewall rules) ·
 diagnostics) ·
 [NaaB Security Checklist](https://github.com/NaaBTech/naab-security-checklist)
 (security controls knowledge base) ·
-[NaaB Smurf](https://github.com/NaaBTech/naab-smurf) (Dota 2 smurf
-detection)
+[NaaB Smurf](https://github.com/NaaBTech/naab-smurf) (Dota 2 draft
+workbench)
 
 ---
 
