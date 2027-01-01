@@ -1005,7 +1005,7 @@ _PINNED_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=(), fullscreen=(), browsing-topics=()",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Strict-Transport-Security": "max-age=31536000",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Permitted-Cross-Domain-Policies": "none",
     "Origin-Agent-Cluster": "?1",
 }
@@ -1151,9 +1151,9 @@ try:
     if _hd_csp != _ht_csp:
         _diff = sorted(set(_hd_csp) ^ set(_ht_csp)) or sorted(k for k in _ht_csp if _hd_csp.get(k) != _ht_csp[k])
         fail(f"_headers CSP differs from .htaccess CSP in directive(s): {', '.join(_diff)}")
-    if not any(ln[:1].isspace() and re.match(r"(?i)Strict-Transport-Security:\s*max-age=31536000\b", ln.strip())
+    if not any(ln[:1].isspace() and re.match(r"(?i)Strict-Transport-Security:\s*max-age=31536000; includeSubDomains$", ln.strip())
                for ln in _htext.splitlines()):
-        fail("_headers missing HSTS (max-age=31536000)")
+        fail("_headers missing exact HSTS (max-age=31536000; includeSubDomains, no preload)")
 except NameError:
     fail("_headers check ran before fetch-host discovery (order drift?)")
 except Exception as e:

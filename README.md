@@ -11,7 +11,7 @@
 [![Documentation lint](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/docs-lint.yml)
 [![CodeQL](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/NaaBTech/naab-tools/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/NaaBTech/naab-tools/badge)](https://scorecard.dev/viewer/?uri=github.com/NaaBTech/naab-tools)
-[![Version](https://img.shields.io/badge/version-1.1.1-informational.svg)](./VERSION)
+[![Version](https://img.shields.io/badge/version-1.1.2-informational.svg)](./VERSION)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![Privacy: 100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-success.svg)](./privacy/)
 
@@ -24,9 +24,34 @@
   <img src="./assets/og-image.png" alt="NaaB Tools — Fast. Private. Browser-native. Free developer and security tools running 100% client-side." width="760">
 </a>
 
-**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.1.1](https://github.com/NaaBTech/naab-tools/releases/tag/v1.1.1)** · **[Security Policy](./SECURITY.md)**
+**[Launch Live App (naabtools.ir)](https://naabtools.ir/)** · **[Release v1.1.2](https://github.com/NaaBTech/naab-tools/releases/tag/v1.1.2)** · **[Security Policy](./SECURITY.md)** · **[راهنمای شروع سریع فارسی](./docs/QUICKSTART-fa.md)**
 
 </div>
+
+**Status: Beta** — live at [naabtools.ir](https://naabtools.ir/) and
+installable as an offline PWA; **1.1.2** is prepared in this tree and is
+not yet tagged or deployed. **Quick start:** open the live app, pick a tool from the sidebar or
+press `Ctrl+K`, paste your input, and run it — everything except the
+explicitly user-triggered IP/DNS lookups happens locally in your browser,
+including offline after the first load.
+
+**Why NaaB Tools?** CyberChef and IT-Tools cover far more tools; NaaB
+Tools deliberately ships a smaller, security-focused set (17 tools) where
+every tool is audited to the same bar: zero tracking, zero third-party
+code, a strict CSP, an offline service worker, and Persian documentation
+for Iranian users — with the only network calls being the IP/DNS lookups
+you explicitly start, raced across several providers so a single filtered
+endpoint does not break the tool.
+
+**More from NaaB Tech:**
+[NaaB Gate](https://github.com/NaaBTech/naab-gate) (web application
+firewall rules) ·
+[NaaB SysCheck](https://github.com/NaaBTech/naab-syscheck) (system
+diagnostics) ·
+[NaaB Security Checklist](https://github.com/NaaBTech/naab-security-checklist)
+(security controls knowledge base) ·
+[NaaB Smurf](https://github.com/NaaBTech/naab-smurf) (Dota 2 smurf
+detection)
 
 ---
 
@@ -354,7 +379,7 @@ warning (exit 2 is not a red build).
 1. `node scripts/bump-sitemap.cjs` — regenerate Git-based `<lastmod>` values (CI fails past 120 days; `--check` reports drift).
 2. Bump `SW_VERSION` in `sw.js` whenever `css/`, `js/` or shell HTML changes — the service
    worker cache is version-purged on activate, so forgetting the bump strands users
-   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v15`, is internal
+   on old CSS/JS behind the SW cache. (`SW_VERSION`, e.g. `naab-v16`, is internal
    cache versioning and is independent of the product version below.)
 3. Keep the three CSP copies in sync: `.htaccess` (server), `_headers` (Pages/Netlify
    mirror) and the `ipdns/index.html` meta tag — `python scripts/validate.py` fails
@@ -409,12 +434,12 @@ for each of the 17 tools.
 ### 🏷️ Versioning & Release Workflow
 
 - The product version lives in [`VERSION`](./VERSION) — currently
-  **`1.1.1`**, released `2026-12-23`. (No `package.json` exists by policy: this
+  **`1.1.2`**, prepared `2027-01-01` (not yet tagged or deployed). (No `package.json` exists by policy: this
   is a zero-dependency static site, so there is nothing to keep in sync.)
 - Every release ships as a semantic version update (`PATCH` / `MINOR` / `MAJOR`
   per SemVer) — bump `VERSION`, add a dated section at the top of `CHANGELOG.md`,
   bump `SW_VERSION` in `sw.js` when static shell assets change (`node scripts/release.mjs --bump-sw`),
-  and tag the commit (`git tag v1.1.1`).
+  and tag the commit (`git tag v1.1.2`).
 - `python scripts/validate.py` enforces the bookkeeping: `VERSION` must be
   `MAJOR.MINOR.PATCH` and `CHANGELOG.md` must contain a `## [x.y.z]` entry.
 
@@ -422,7 +447,7 @@ for each of the 17 tools.
 
 Upload the production runtime files (`dist/` — which now includes `LICENSE` and `LEGAL/COPYRIGHT-POLICY.md` so hosted recipients receive the licence text and Section 7 terms — or the shipped root HTML/CSS/JS/assets, `.htaccess`, `_headers`, `robots.txt`, `sitemap.xml`, `sw.js`, `favicon.ico`, `LICENSE`, `LEGAL/COPYRIGHT-POLICY.md`, and `.well-known/security.txt`) directly to your web server document root (`public_html` / `htdocs`). **Domain-root deployment (`/`) is the only supported layout**: although most tool pages use relative asset paths, `404.html` references assets with root-absolute paths (`/css/style.css`, `/encoder/`), `.htaccess` uses `RewriteBase /` and `ErrorDocument /404.html`, and canonical/OG URLs plus the Service Worker scope are root-based (see the header note in `.htaccess`).
 
-TLS / apex: HSTS is sent (no redirect in `.htaccess` — terminate TLS at the host/CDN).
+TLS / apex: strong HSTS is sent — `Strict-Transport-Security: max-age=31536000; includeSubDomains` (no `preload`; on Apache only over HTTPS via `env=HTTPS`; no redirect in `.htaccess` — terminate TLS at the host/CDN). **Deploy warning:** deploy this only after auditing that **every** subdomain of the host serves valid HTTPS, because `includeSubDomains` forces HTTPS on all of them for a year in browsers that have seen the header; a subdomain still on plain HTTP (or with a broken certificate) becomes unreachable for those visitors.
 On classic Apache/DirectAdmin without a CDN, uncomment the www→apex block at the top
 of `.htaccess`; on GitHub/Cloudflare Pages configure the apex + `www` DNS records and
 the primary-domain redirect in the Pages dashboard instead (static hosts ignore `.htaccess`).
@@ -436,7 +461,7 @@ The topbar Share button shares the clean canonical page URL (no tool state or in
 ## 🛡️ Security & Privacy Policy
 
 1. **Zero Data Retention**: No database, no backend server, no local cookies (only `localStorage` for theme preference, ethical-banner dismissal, opt-in pinned sidebar tools, and the last five opened tools — plus the offline Service-Worker cache, exactly as disclosed in `privacy/`). Network exceptions are strictly user-initiated: **IP / DNS Lookup** queries go directly from your browser to public lookup APIs, **Google Dork Builder → "Open in Google"** opens Google Search with your built query in a new tab, and the **Contact** form opens your own email client via `mailto:` (or copies the message for manual sending).
-2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and HSTS. On static hosts without `.htaccess` (such as GitHub Pages), Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js` (or `_headers` on Cloudflare Pages / Netlify).
+2. **Strict Content Security Policy (CSP)**: Built-in meta CSP restricting scripts and styles to self (no `unsafe-inline` anywhere — all styling lives in `css/style.css`). Non-tool pages use `connect-src 'self'` only (least privilege); `ipdns/index.html` widens `connect-src` to the lookup APIs actually used (`ipwho.is`, `freeipapi.com`, `api.ipquery.io`, `api.ipify.org`, `api6.ipify.org`, `dns.google`, `doh.sb`, `api.hackertarget.com`, `cloudflare-dns.com`). On Apache/DirectAdmin hosts the `.htaccess` layer enforces the same API allow-list plus `frame-ancestors 'none'` (meta cannot enforce framing), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Opener-Policy`, and strong HSTS (`max-age=31536000; includeSubDomains`, no `preload`). On static hosts without `.htaccess` (such as GitHub Pages), Apache directives are inert, so enforcement there comes from the meta CSP plus the synchronous JS frame-bust in `js/core/init.js` (or `_headers` on Cloudflare Pages / Netlify).
 3. **DOM XSS Sanitization**: All user-rendered outputs and dynamic DOM nodes use text node binding or strict HTML entity escaping (`escapeHtml`).
 4. **Ethical Use Notice**: Security research and pentesting utilities are provided exclusively for authorized penetration testing, academic research, and defensive evaluation — with an on-page ethical-use banner on every security tool.
 

@@ -264,6 +264,27 @@ export function summarizeDohResults(rows) {
   return { outcome: 'partial', totalRecords };
 }
 
+// Pure helper (testable): bilingual failure message for the case where
+// EVERY provider of a kind is unreachable. On filtered networks (the
+// common case for Iranian users: DoH/ipify endpoints blocked, VPN or
+// ad-blocker interference) a bare English "unreachable" reads like the
+// tool itself is broken; naming the likely cause, the remedy and the
+// fact that the other tools keep working offline prevents that. No new
+// provider is added here: an unverified endpoint would widen the CSP
+// allowlist without evidence it is reachable from Iran.
+export function providerFailureMessage(kind) {
+  if (kind === 'dns') {
+    return 'All DNS providers are unreachable from your current network (regional filtering, VPN or an ad-blocker may be blocking them). Try another network; the other tools keep working offline. '
+      + 'هیچ‌کدام از ارائه‌دهنده‌های DNS از شبکه فعلی شما در دسترس نیستند (احتمالاً فیلترینگ، VPN یا افزونه مسدودکننده). شبکه را عوض کنید و دوباره تلاش کنید؛ بقیه ابزارها آفلاین کار می‌کنند.';
+  }
+  if (kind === 'public-ip') {
+    return 'Could not determine your public IP: every public-IP service is unreachable from your current network (regional filtering, VPN or an ad-blocker may be blocking them). Try another network. '
+      + 'IP عمومی شما مشخص نشد: هیچ‌کدام از سرویس‌های IP از شبکه فعلی در دسترس نیستند (احتمالاً فیلترینگ، VPN یا افزونه مسدودکننده)؛ با شبکه دیگری تلاش کنید.';
+  }
+  return 'IP location services are unreachable from your current network (regional filtering, VPN or an ad-blocker may be blocking them). Try again later or on another network. '
+    + 'سرویس‌های موقعیت‌یابی IP از شبکه فعلی شما در دسترس نیستند؛ بعداً یا با شبکه دیگر تلاش کنید.';
+}
+
 // Pure helper (testable): extract normalized geo/ASN rows across all
 // supported IP lookup providers (ipwho.is, freeipapi.com, api.ipquery.io).
 export function extractIpGeoFields(data, fallbackIp = '') {
@@ -551,7 +572,7 @@ async function lookupIp(ip, allowFocus = true) {
     } catch (e) {
       if (mySeq !== lookupSeq) return;
       resetLookupView();
-      setStatusBadge('err', 'Error', e.message + ' (IP services may be unreachable)');
+      setStatusBadge('err', 'Error', providerFailureMessage('ip'));
     } finally {
       // Only the latest lookup may re-enable the buttons — a stale IP
       // request must never enable them while a newer lookup is in flight
@@ -768,7 +789,7 @@ async function lookupIp(ip, allowFocus = true) {
       } else if (outcome === 'partial') {
         meta.textContent = `DNS lookup completed in ${elapsed} ms · Providers disagreed or gave incomplete answers — results below may be partial, try again to confirm.`;
       } else {
-        meta.textContent = `DNS lookup completed in ${elapsed} ms (all DNS providers unreachable — check adblocker/VPN/network).`;
+        meta.textContent = `DNS lookup completed in ${elapsed} ms. ${providerFailureMessage('dns')}`;
       }
       el.appendChild(meta);
 
@@ -784,7 +805,7 @@ async function lookupIp(ip, allowFocus = true) {
       else if (outcome === 'nxdomain') setStatusBadge('warn', 'Not Found', 'Domain does not exist (NXDOMAIN).');
       else if (outcome === 'servfail') setStatusBadge('warn', 'Server Failure', 'DNS servers refused the query (SERVFAIL).');
       else if (outcome === 'partial') setStatusBadge('warn', 'Partial', 'Providers gave mixed or incomplete answers — results may be partial.');
-      else setStatusBadge('warn', 'No Response', 'All DNS providers unreachable — check adblocker/VPN/network filtering.');
+      else setStatusBadge('warn', 'No Response', providerFailureMessage('dns'));
     } catch (e) {
       if (mySeq !== lookupSeq) return;
       resetLookupView();
@@ -1013,7 +1034,7 @@ async function lookupIp(ip, allowFocus = true) {
         // A failed detection must not leave the previous target's table and
         // Copy button beside the new error (same rule as lookupIp/Domain).
         resetLookupView();
-        setStatusBadge('err', 'Error', 'Could not determine public IP: ' + e.message);
+        setStatusBadge('err', 'Error', providerFailureMessage('public-ip'));
       } finally {
         // After a successful detection lookupIp() owns and releases the
         // buttons through its newer sequence. Only an unchanged sequence

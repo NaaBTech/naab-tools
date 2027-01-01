@@ -8,16 +8,45 @@ and the product version in [`VERSION`](./VERSION) follows
 
 ## [Unreleased]
 
-Post-1.1.1 deep-review rounds (2026-12-24/25 and 2026-12-28);
-`SW_VERSION` bumped to `naab-v15` (shell assets changed — the cache name
-must change with them or installation overwrites the live cache).
+### Changed
+
+- **HSTS strengthened** to `max-age=31536000; includeSubDomains`
+  (no `preload`; Apache sends it only over HTTPS via `env=HTTPS`) in
+  `.htaccess`, `_headers` and `dist/`, pinned exactly by
+  `scripts/validate.py` and `scripts/verify-deploy.mjs`.
+  **Deploy warning:** deploy only after auditing that every
+  subdomain of the host serves valid HTTPS — `includeSubDomains`
+  forces HTTPS on all of them for a year in browsers that have seen
+  the header.
+- IP/DNS tool: when every DNS, IP-location or public-IP provider is
+  unreachable (regional filtering, VPN or ad-blocker — the common case
+  on Iranian networks), the error is now bilingual English/Persian,
+  names the likely cause and the remedy, and notes that the other
+  tools keep working offline. No new provider endpoint was added: an
+  unverified endpoint would widen the CSP allowlist without evidence
+  it is reachable from Iran. Shell asset changed after 1.1.2 was
+  prepared but before its deploy, so `SW_VERSION` stays `naab-v16`;
+  deploy the full `dist/` together (if `naab-v16` ever reaches
+  production without this change, bump the SW version first).
+
+## [1.1.2] - 2027-01-01
+
+Patch release from the post-1.1.1 deep-review rounds (2026-12-24/25,
+2026-12-28 and the 2026-12-31 round-4 audit); `SW_VERSION` is `naab-v16`.
+Shell assets changed since 1.1.1, and round-4 shell fixes had landed
+under `naab-v15` without a verified deploy record, so the cache name is
+advanced once more: if `naab-v15` reached production, `naab-v16` prevents
+clients being stranded on that shell; if it did not, skipping to
+`naab-v16` is harmless and only causes a fresh precache.
 
 ### Changed
 
 - Org consistency: brand-kit README logo (in `docs/brand/`, outside the
   shipped shell — this item alone needed no service-worker bump), evergreen
   README subtitle, "Part of NaaB Tech" footer, and `.gitignore` /
-  `.gitattributes` hygiene. Product version stays `1.1.1` until `1.1.2` is cut.
+  `.gitattributes` hygiene.
+- README: status and positioning at the top, cross-links to the other
+  NaaB Tech projects, and a Persian quickstart (`docs/QUICKSTART-fa.md`).
 
 ### Fixed
 
@@ -54,6 +83,17 @@ must change with them or installation overwrites the live cache).
   build-dist fails closed on junk-named dirs and preflights before
   deleting `dist/`; a failed release no longer rebuilds `dist/` from a
   rejected tree; local E2E servers bind loopback only.
+
+- **Round-4 audit (2026-12-31)**: tool-load errors restore the original
+  placeholder and are announced to screen readers; the topbar no longer
+  stays pinned open by non-search focus; file-drop toasts only on a real
+  load; IDN TLDs with combining marks validate; Codeshot number
+  tokenizing rejects a trailing dot; Contact length caps run before
+  regex validation on Copy too; JWT PEM-header detection is stricter;
+  the Regex ReDoS guard is Unicode case-fold aware (Kelvin sign, long s,
+  Greek variants), treats `^` under `/m` as a line anchor, and no longer
+  reads an escaped `\-` as a range; build-dist preflights runtime
+  sources before touching `dist/`.
 
 ## [1.1.1] - 2026-12-23
 

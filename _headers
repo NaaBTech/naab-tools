@@ -10,6 +10,8 @@
 # and neither file can refuse TRACE (that needs server-level TraceEnable
 # Off on Apache). On Pages/Netlify those files must simply never deploy —
 # the release/dist checks are the guard there.
+# Strong HSTS (includeSubDomains, no preload): deploy only after auditing
+# that every subdomain serves valid HTTPS — see the README deploy warning.
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
@@ -19,7 +21,7 @@
   Cross-Origin-Opener-Policy: same-origin
   Origin-Agent-Cluster: ?1
   Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; connect-src 'self' https://ipwho.is https://freeipapi.com https://api.ipquery.io https://api.ipify.org https://api6.ipify.org https://dns.google https://doh.sb https://api.hackertarget.com https://cloudflare-dns.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
-  Strict-Transport-Security: max-age=31536000
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
 /*.html
   Cache-Control: no-cache, must-revalidate
 # Directory/root HTML (/ and /encoder/ style URLs) is not matched by

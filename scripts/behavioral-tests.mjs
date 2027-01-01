@@ -27,7 +27,7 @@ import { hasUnsafeIntegers, hasJsonOverflow, hasJsonNegativeZero, maxJsonDepth, 
 import { findMatches, hasNestedQuantifier, hasSlowShape, sanitizeFlags, formatRegexCopyItem, formatRegexCopy, maxOptionalChainRun, RX_MAX_MATCHES, RX_SLOW_TEXT } from '../js/tools/regex.js';
 import { diffLines, splitLines, wordDiff, formatDiffCopyLine, formatDiffCopy, DIFF_MAX_LINES } from '../js/tools/diff.js';
 import { buildDorkQuery, parseDorkQuery, isUnstructuredDork, quoteIfNeeded } from '../js/tools/dork.js';
-import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields, readCappedText } from '../js/tools/ipdns.js';
+import { summarizeDohResults, parseHackertargetDoh, isPrivateIpTarget, normalizeDohAnswer, domainToAscii, extractIpGeoFields, readCappedText, providerFailureMessage } from '../js/tools/ipdns.js';
 import { isValidContactEmail } from '../js/tools/contact.js';
 import { tokenizeLine, tokenizeLines, layoutShot, strCols, SHOT_LANGS } from '../js/tools/codeshot.js';
 import { formatOneUuid } from '../js/tools/uuid.js';
@@ -836,6 +836,16 @@ eq('hasSlowShape catches literal trailing space a+ ', hasSlowShape('a+ '), true)
   eq('doh mixed statuses partial', summarizeDohResults([{ success: true, count: 0, dnsStatus: 0 }, { success: true, count: 0, dnsStatus: 3 }]).outcome, 'partial');
   eq('doh failures ignored', summarizeDohResults([{ success: false, count: 0, dnsStatus: -1 }]).outcome, 'noresponse');
   eq('doh bad count coerced', summarizeDohResults([{ success: true, count: '3', dnsStatus: 0 }]).totalRecords, 3);
+  // Iran-network failure messaging: every all-providers-down message is
+  // bilingual, names filtering/VPN/ad-blocker as the likely cause and
+  // (for DNS) says the other tools keep working offline.
+  for (const kind of ['dns', 'ip', 'public-ip']) {
+    const msg = providerFailureMessage(kind);
+    eq(`provider failure ${kind} bilingual`, /[\u0600-\u06FF]/.test(msg) && /unreachable/.test(msg), true);
+    eq(`provider failure ${kind} names cause`, /filtering/.test(msg) && /VPN/.test(msg), true);
+  }
+  eq('provider failure dns offline note', providerFailureMessage('dns').includes('keep working offline'), true);
+  eq('provider failure unknown kind falls back to ip', providerFailureMessage('bogus'), providerFailureMessage('ip'));
   // Provider-shape fixtures: these are the exact JSON envelopes dns.google,
   // Cloudflare and DNS.SB return. A provider that renames or drops a field must
   // degrade to a "partial" result, never throw and never fake a clean answer.

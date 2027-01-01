@@ -1,48 +1,30 @@
-name-template: 'v$RESOLVED_VERSION'
-tag-template: 'v$RESOLVED_VERSION'
+# VERSION at the repository root is the source of truth for the release
+# version and tag. Release Drafter only drafts notes; set the draft name
+# and tag to v<VERSION> before publishing. Do not let labels resolve it.
+name-template: 'Next release — set from VERSION'
+tag-template: 'v0.0.0-set-from-VERSION'
 categories:
   - title: '🚀 Features & Improvements'
-    semver-increment: minor
     when:
       labels:
         - 'enhancement'
         - 'feature'
   - title: '🐛 Bug Fixes'
-    semver-increment: patch
     when:
       labels:
         - 'bug'
         - 'fix'
   - title: '🔒 Security Hardening'
-    semver-increment: patch
     when:
       label: 'security'
   - title: '📝 Documentation'
-    semver-increment: patch
     when:
       labels:
         - 'documentation'
         - 'docs'
   - title: '📦 Dependencies & Tooling'
-    semver-increment: patch
     when:
       label: 'dependencies'
-  - type: 'version-resolver'
-    semver-increment: 'major'
-    when:
-      labels:
-        - 'major'
-        - 'breaking-change'
-  - type: 'version-resolver'
-    semver-increment: 'minor'
-    when:
-      label: 'minor'
-  - type: 'version-resolver'
-    semver-increment: 'patch'
-    when:
-      label: 'patch'
-  - type: 'version-resolver'
-    semver-increment: 'patch'
 change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
 change-title-escapes: '\<*_&'
 template: |
