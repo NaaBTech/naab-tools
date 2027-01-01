@@ -49,9 +49,7 @@ firewall rules) ·
 [NaaB SysCheck](https://github.com/NaaBTech/naab-syscheck) (system
 diagnostics) ·
 [NaaB Security Checklist](https://github.com/NaaBTech/naab-security-checklist)
-(security controls knowledge base) ·
-[NaaB Smurf](https://github.com/NaaBTech/naab-smurf) (Dota 2 draft
-workbench)
+(security controls knowledge base)
 
 ---
 

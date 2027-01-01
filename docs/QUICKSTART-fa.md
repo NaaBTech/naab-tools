@@ -41,7 +41,6 @@ Reverse Shell، Google Dork، Code Screenshot و IP/DNS Lookup.
 پروژه‌های دیگر NaaB Tech:
 [NaaB Gate](https://github.com/NaaBTech/naab-gate) ·
 [NaaB SysCheck](https://github.com/NaaBTech/naab-syscheck) ·
-[NaaB Security Checklist](https://github.com/NaaBTech/naab-security-checklist) ·
-[NaaB Smurf](https://github.com/NaaBTech/naab-smurf)
+[NaaB Security Checklist](https://github.com/NaaBTech/naab-security-checklist)
 
 گزارش مشکل امنیتی: [SECURITY.md](../SECURITY.md)
